@@ -91,6 +91,7 @@ templ sidebar(p Page) {
 			@navLink(p, "/projects", p.T.T("nav.projects"), iconFolder())
 			if p.User != nil && p.User.IsRoot {
 				@navLink(p, "/users", p.T.T("nav.users"), iconUsers())
+				@navLink(p, "/case-types", p.T.T("casetypes.title"), iconTag())
 				@navLink(p, "/organization", p.T.T("nav.organization"), iconBuilding())
 			}
 			@navLink(p, "/account", p.T.T("nav.account"), iconUser())

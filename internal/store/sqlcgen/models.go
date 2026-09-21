@@ -8,6 +8,42 @@ import (
 	"database/sql"
 )
 
+type CaseStep struct {
+	ID        int64
+	VersionID int64
+	Position  int64
+	Action    string
+	Expected  string
+}
+
+type CaseTag struct {
+	VersionID int64
+	Tag       string
+}
+
+type CaseType struct {
+	ID        int64
+	Name      string
+	Active    int64
+	CreatedAt int64
+	UpdatedAt int64
+}
+
+type CaseVersion struct {
+	ID            int64
+	CaseID        int64
+	Version       int64
+	Status        string
+	Title         string
+	Preconditions string
+	Priority      string
+	TypeID        sql.NullInt64
+	Automated     int64
+	CreatedBy     sql.NullInt64
+	CreatedAt     int64
+	UpdatedAt     int64
+}
+
 type LoginAttempt struct {
 	ID    int64
 	Email string
@@ -52,6 +88,27 @@ type Session struct {
 	ExpiresAt int64
 	Ip        string
 	UserAgent string
+}
+
+type Suite struct {
+	ID        int64
+	ProjectID int64
+	ParentID  sql.NullInt64
+	Name      string
+	Position  int64
+	CreatedAt int64
+	UpdatedAt int64
+}
+
+type TestCase struct {
+	ID         int64
+	ProjectID  int64
+	SuiteID    int64
+	Seq        int64
+	Position   int64
+	ArchivedAt sql.NullInt64
+	CreatedAt  int64
+	UpdatedAt  int64
 }
 
 type User struct {

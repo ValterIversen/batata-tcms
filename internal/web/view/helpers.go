@@ -1,6 +1,7 @@
 package view
 
 import (
+	"encoding/json"
 	"fmt"
 	"strconv"
 	"strings"
@@ -136,6 +137,111 @@ func userURL(id int64, suffix ...string) string {
 }
 
 func idString(id int64) string { return strconv.FormatInt(id, 10) }
+
+// stepsState monta o estado do Alpine com os passos já preenchidos. Sempre
+// existe ao menos uma linha em branco para o usuário começar a digitar.
+func stepsState(steps []domain.Step) string {
+	type jsStep struct {
+		Action   string `json:"action"`
+		Expected string `json:"expected"`
+	}
+
+	items := make([]jsStep, 0, len(steps))
+	for _, step := range steps {
+		items = append(items, jsStep{Action: step.Action, Expected: step.Expected})
+	}
+	if len(items) == 0 {
+		items = append(items, jsStep{})
+	}
+
+	encoded, err := json.Marshal(items)
+	if err != nil {
+		return "{ steps: [{ action: '', expected: '' }] }"
+	}
+	return "{ steps: " + string(encoded) + " }"
+}
+
+// Os placeholders vão como expressão do Alpine, então precisam de aspas.
+func actionPlaceholder(p Page) string   { return quoteJS(p.T.T("cases.step_action")) }
+func expectedPlaceholder(p Page) string { return quoteJS(p.T.T("cases.step_expected")) }
+
+func quoteJS(value string) string {
+	encoded, err := json.Marshal(value)
+	if err != nil {
+		return "''"
+	}
+	return string(encoded)
+}
+
+// suiteOptionLabel indenta a suíte no campo de seleção para mostrar a
+// hierarquia.
+func suiteOptionLabel(node *domain.SuiteNode) string {
+	return strings.Repeat("— ", node.Depth) + node.Suite.Name
+}
+
+func caseFormTitle(p Page, data CaseFormData) string {
+	if data.Case == nil {
+		return p.T.T("cases.new")
+	}
+	return p.T.T("cases.edit")
+}
+
+func caseFormAction(data CaseFormData) string {
+	if data.Case == nil {
+		return projectURL(data.Project.ID, "cases")
+	}
+	return caseURL(data.Project.ID, data.Case.ID, "versions", idString(data.Version.ID))
+}
+
+func caseFormBackURL(data CaseFormData) string {
+	if data.Case == nil {
+		return projectURL(data.Project.ID, "cases")
+	}
+	return caseURL(data.Project.ID, data.Case.ID)
+}
+
+// casesURL abre a listagem de casos, opcionalmente filtrada por suíte.
+func casesURL(projectID, suiteID int64) string {
+	url := projectURL(projectID, "cases")
+	if suiteID != 0 {
+		url += "?suite=" + strconv.FormatInt(suiteID, 10)
+	}
+	return url
+}
+
+func newCaseURL(projectID, suiteID int64) string {
+	url := projectURL(projectID, "cases/new")
+	if suiteID != 0 {
+		url += "?suite=" + strconv.FormatInt(suiteID, 10)
+	}
+	return url
+}
+
+func caseURL(projectID, caseID int64, suffix ...string) string {
+	url := projectURL(projectID, "cases/"+strconv.FormatInt(caseID, 10))
+	for _, s := range suffix {
+		url += "/" + s
+	}
+	return url
+}
+
+// caseVersionURL abre o caso em uma versão específica do histórico.
+func caseVersionURL(projectID, caseID, versionID int64) string {
+	return caseURL(projectID, caseID) + "?version=" + strconv.FormatInt(versionID, 10)
+}
+
+// indentStyle desenha a hierarquia da árvore de suítes.
+func indentStyle(depth int) templ.SafeCSS {
+	return templ.SafeCSS(fmt.Sprintf("padding-left:%dpx;", 8+depth*14))
+}
+
+func countLabel(n int) string { return strconv.Itoa(n) }
+
+// hasFilters diz se algum filtro está ativo, para mostrar o botão de limpar.
+func hasFilters(filter domain.CaseFilter) bool {
+	return filter.Query != "" || filter.Status != "" || filter.Priority != "" ||
+		filter.TypeID != 0 || filter.Tag != "" || filter.IncludeArchived
+}
 
 func localeLabel(locale string) string {
 	switch locale {

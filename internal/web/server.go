@@ -92,6 +92,28 @@ func (s *Server) Routes() http.Handler {
 					r.Post("/edit", s.handleProjectUpdate)
 					r.Post("/members", s.handleProjectMemberSet)
 					r.Post("/members/remove", s.handleProjectMemberRemove)
+
+					// Suítes e casos de teste vivem dentro do projeto.
+					r.Post("/suites", s.handleSuiteCreate)
+					r.Post("/suites/{suiteID}/rename", s.handleSuiteRename)
+					r.Post("/suites/{suiteID}/move", s.handleSuiteMove)
+					r.Post("/suites/{suiteID}/delete", s.handleSuiteDelete)
+
+					r.Route("/cases", func(r chi.Router) {
+						r.Get("/", s.handleCaseList)
+						r.Get("/new", s.handleCaseNew)
+						r.Post("/", s.handleCaseCreate)
+						r.Get("/{caseID}", s.handleCaseDetail)
+						r.Post("/{caseID}/move", s.handleCaseMove)
+						r.Post("/{caseID}/duplicate", s.handleCaseDuplicate)
+						r.Post("/{caseID}/archive", s.handleCaseArchive)
+						r.Post("/{caseID}/restore", s.handleCaseRestore)
+						r.Post("/{caseID}/delete", s.handleCaseDelete)
+						r.Get("/{caseID}/versions/{versionID}/edit", s.handleCaseEdit)
+						r.Post("/{caseID}/versions/{versionID}", s.handleCaseUpdate)
+						r.Post("/{caseID}/versions/{versionID}/ready", s.handleCaseMarkReady)
+						r.Post("/{caseID}/versions/{versionID}/draft", s.handleCaseNewDraft)
+					})
 					r.With(auth.RequireRoot).Post("/archive", s.handleProjectArchive)
 					r.With(auth.RequireRoot).Post("/restore", s.handleProjectRestore)
 					r.With(auth.RequireRoot).Post("/delete", s.handleProjectDelete)
@@ -112,6 +134,13 @@ func (s *Server) Routes() http.Handler {
 
 			r.With(auth.RequireRoot).Get("/organization", s.handleOrganizationForm)
 			r.With(auth.RequireRoot).Post("/organization", s.handleOrganizationSubmit)
+
+			r.Route("/case-types", func(r chi.Router) {
+				r.Use(auth.RequireRoot)
+				r.Get("/", s.handleCaseTypeList)
+				r.Post("/", s.handleCaseTypeCreate)
+				r.Post("/{typeID}", s.handleCaseTypeUpdate)
+			})
 		})
 	})
 

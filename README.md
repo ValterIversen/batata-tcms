@@ -62,17 +62,20 @@ Tudo por variáveis de ambiente, todas opcionais:
 
 ## Funcionalidades
 
-**Disponível agora (Fase 1)**
+**Disponível agora**
 
 - [x] Configuração inicial da organização: nome, logo e paleta de 3 cores
 - [x] Usuários com senha temporária gerada pelo sistema (SMTP não é obrigatório)
 - [x] Permissões **por projeto**: Admin, Membro e Leitor, além do Root global
 - [x] Projetos com prefixo para IDs, arquivamento e exclusão
 - [x] Temas claro e escuro, em português e inglês
+- [x] Suítes em árvore, sem limite de profundidade, com arrastar e soltar
+- [x] Casos de teste com passos, prioridade, tipo, tags e IDs como `APP-123`
+- [x] Versionamento: versão pronta fica imutável e editar cria um novo rascunho
+- [x] Busca e filtros por texto, número, status, prioridade, tipo e tag
 
 **Em construção**
 
-- [ ] Suítes e casos de teste com versionamento
 - [ ] Planos de teste
 - [ ] Runs e execuções, com tela focada e atalhos de teclado
 - [ ] Bugs e bug report em PDF

@@ -1,0 +1,314 @@
+package view
+
+import "github.com/valteriversen/batata-tcms/internal/domain"
+
+// CasesData reúne tudo que a tela de casos de teste precisa.
+type CasesData struct {
+	Project   domain.Project
+	Access    domain.Access
+	Tree      []*domain.SuiteNode
+	Cases     []domain.CaseSummary
+	Types     []domain.CaseType
+	Tags      []string
+	Filter    domain.CaseFilter
+	TotalCase int
+	Form      Form
+}
+
+templ CasesPage(p Page, data CasesData) {
+	@AppLayout(p, data.Project.Name) {
+		<script src="/static/dnd.js" defer></script>
+		@caseBreadcrumb(p, data.Project)
+		<div class="grid gap-4 lg:grid-cols-[18rem_1fr]">
+			@suitePanel(p, data)
+			<div class="min-w-0">
+				@caseFilters(p, data)
+				@caseList(p, data)
+			</div>
+		</div>
+	}
+}
+
+templ caseBreadcrumb(p Page, project domain.Project) {
+	<div class="mb-4 flex flex-wrap items-center justify-between gap-2">
+		<div class="flex items-center gap-2 text-sm text-muted">
+			<a href="/projects" class="hover:text-body">{ p.T.T("projects.title") }</a>
+			<span>/</span>
+			<a href={ templ.SafeURL(projectURL(project.ID)) } class="hover:text-body">{ project.Name }</a>
+			<span>/</span>
+			<span class="text-body">{ p.T.T("cases.title") }</span>
+		</div>
+	</div>
+}
+
+// suitePanel é a árvore de suítes, que também recebe os itens arrastados.
+templ suitePanel(p Page, data CasesData) {
+	<aside class="card h-fit p-3">
+		<div class="mb-2 flex items-center justify-between px-1">
+			<h3 class="text-xs font-semibold uppercase tracking-wide text-muted">
+				{ p.T.T("suites.title") }
+			</h3>
+			if data.Access.CanEdit() {
+				<button
+					type="button"
+					class="btn-secondary btn-sm"
+					x-data
+					x-on:click="$refs.newSuite.classList.toggle('hidden'); $refs.newSuiteInput?.focus()"
+					title={ p.T.T("suites.new") }
+				>
+					@iconPlus()
+				</button>
+			}
+		</div>
+		if data.Access.CanEdit() {
+			<form
+				x-ref="newSuite"
+				method="post"
+				action={ templ.SafeURL(projectURL(data.Project.ID, "suites")) }
+				class="mb-2 hidden px-1"
+			>
+				<input type="hidden" name="_csrf" value={ p.CSRF }/>
+				<input
+					x-ref="newSuiteInput"
+					type="text"
+					name="name"
+					class="input py-1.5 text-sm"
+					placeholder={ p.T.T("suites.name") }
+					required
+				/>
+			</form>
+		}
+		<nav class="flex flex-col gap-0.5">
+			@suiteLink(p, data, 0, p.T.T("suites.all"), data.TotalCase, 0)
+			for _, node := range data.Tree {
+				@suiteNode(p, data, node)
+			}
+		</nav>
+		if len(data.Tree) == 0 {
+			<p class="px-2 py-3 text-xs text-muted">{ p.T.T("suites.empty_hint") }</p>
+		}
+	</aside>
+}
+
+templ suiteNode(p Page, data CasesData, node *domain.SuiteNode) {
+	@suiteLink(p, data, node.Suite.ID, node.Suite.Name, node.CaseCount, node.Depth)
+	for _, child := range node.Children {
+		@suiteNode(p, data, child)
+	}
+}
+
+templ suiteLink(p Page, data CasesData, suiteID int64, name string, count, depth int) {
+	<div
+		class={ "group flex items-center gap-1 rounded-lg",
+			templ.KV("bg-surface-3", data.Filter.SuiteID == suiteID) }
+		data-drop-suite={ idString(suiteID) }
+		data-drop-case-url={ projectURL(data.Project.ID, "cases/__id__/move") }
+		data-drop-suite-url={ projectURL(data.Project.ID, "suites/__id__/move") }
+		if suiteID != 0 && data.Access.CanEdit() {
+			draggable="true"
+			data-drag-kind="suite"
+			data-drag-id={ idString(suiteID) }
+		}
+	>
+		<a
+			href={ templ.SafeURL(casesURL(data.Project.ID, suiteID)) }
+			class="flex min-w-0 flex-1 items-center gap-1.5 px-2 py-1.5 text-sm"
+			style={ indentStyle(depth) }
+		>
+			<span class="truncate">{ name }</span>
+			<span class="ml-auto shrink-0 text-xs text-muted">{ countLabel(count) }</span>
+		</a>
+		if suiteID != 0 && data.Access.CanEdit() {
+			@suiteMenu(p, data, suiteID, name)
+		}
+	</div>
+}
+
+// suiteMenu traz renomear, criar subsuíte e excluir.
+templ suiteMenu(p Page, data CasesData, suiteID int64, name string) {
+	<div class="relative" x-data="{ open: false }" x-on:keydown.escape="open = false">
+		<button
+			type="button"
+			class="rounded px-1.5 py-1 text-muted opacity-0 group-hover:opacity-100 hover:bg-surface hover:text-body focus:opacity-100"
+			x-on:click="open = !open"
+			aria-label={ p.T.T("common.actions") }
+		>
+			···
+		</button>
+		<div
+			x-show="open"
+			x-on:click.outside="open = false"
+			class="card absolute right-0 z-20 mt-1 w-56 p-2 text-sm"
+			style="display: none"
+		>
+			<form method="post" action={ templ.SafeURL(projectURL(data.Project.ID, "suites/"+idString(suiteID)+"/rename")) } class="mb-2">
+				<input type="hidden" name="_csrf" value={ p.CSRF }/>
+				<label class="mb-1 block text-xs text-muted">{ p.T.T("suites.rename") }</label>
+				<input type="text" name="name" class="input py-1.5 text-sm" value={ name } required/>
+			</form>
+			<form method="post" action={ templ.SafeURL(projectURL(data.Project.ID, "suites")) } class="mb-2">
+				<input type="hidden" name="_csrf" value={ p.CSRF }/>
+				<input type="hidden" name="parent_id" value={ idString(suiteID) }/>
+				<label class="mb-1 block text-xs text-muted">{ p.T.T("suites.new_sub") }</label>
+				<input type="text" name="name" class="input py-1.5 text-sm" placeholder={ p.T.T("suites.name") } required/>
+			</form>
+			<form
+				method="post"
+				action={ templ.SafeURL(projectURL(data.Project.ID, "suites/"+idString(suiteID)+"/delete")) }
+				onsubmit="return confirm(this.dataset.confirm)"
+				data-confirm={ p.T.T("common.confirm_delete") }
+			>
+				<input type="hidden" name="_csrf" value={ p.CSRF }/>
+				<button type="submit" class="btn-danger btn-sm w-full">{ p.T.T("common.delete") }</button>
+			</form>
+		</div>
+	</div>
+}
+
+templ caseFilters(p Page, data CasesData) {
+	<form method="get" class="card mb-3 flex flex-wrap items-end gap-2 p-3">
+		<input type="hidden" name="suite" value={ idString(data.Filter.SuiteID) }/>
+		<div class="min-w-48 flex-1">
+			<input
+				type="search"
+				name="q"
+				class="input"
+				placeholder={ p.T.T("cases.search") }
+				value={ data.Filter.Query }
+			/>
+		</div>
+		<select name="status" class="input w-auto">
+			<option value="">{ p.T.T("cases.all_status") }</option>
+			for _, status := range []domain.CaseStatus{domain.StatusDraft, domain.StatusReady, domain.StatusObsolete} {
+				<option value={ string(status) } selected?={ data.Filter.Status == status }>
+					{ p.T.T("status." + string(status)) }
+				</option>
+			}
+		</select>
+		<select name="priority" class="input w-auto">
+			<option value="">{ p.T.T("cases.all_priorities") }</option>
+			for _, priority := range domain.Priorities {
+				<option value={ string(priority) } selected?={ data.Filter.Priority == priority }>
+					{ p.T.T("priority." + string(priority)) }
+				</option>
+			}
+		</select>
+		if len(data.Types) > 0 {
+			<select name="type" class="input w-auto">
+				<option value="">{ p.T.T("cases.all_types") }</option>
+				for _, caseType := range data.Types {
+					<option value={ idString(caseType.ID) } selected?={ data.Filter.TypeID == caseType.ID }>
+						{ caseType.Name }
+					</option>
+				}
+			</select>
+		}
+		if len(data.Tags) > 0 {
+			<select name="tag" class="input w-auto">
+				<option value="">{ p.T.T("cases.all_tags") }</option>
+				for _, tag := range data.Tags {
+					<option value={ tag } selected?={ data.Filter.Tag == tag }>{ tag }</option>
+				}
+			</select>
+		}
+		<label class="flex cursor-pointer items-center gap-2 text-sm text-muted">
+			<input type="checkbox" name="archived" value="1" class="rounded border-line" checked?={ data.Filter.IncludeArchived }/>
+			{ p.T.T("cases.show_archived") }
+		</label>
+		<button type="submit" class="btn-secondary">{ p.T.T("common.search") }</button>
+		if hasFilters(data.Filter) {
+			<a href={ templ.SafeURL(casesURL(data.Project.ID, data.Filter.SuiteID)) } class="btn-secondary">
+				{ p.T.T("cases.clear_filters") }
+			</a>
+		}
+	</form>
+}
+
+templ caseList(p Page, data CasesData) {
+	<div class="mb-3 flex items-center justify-between">
+		<p class="text-sm text-muted">{ countLabel(len(data.Cases)) }</p>
+		if data.Access.CanEdit() {
+			<a href={ templ.SafeURL(newCaseURL(data.Project.ID, data.Filter.SuiteID)) } class="btn-primary btn-sm">
+				@iconPlus()
+				{ p.T.T("cases.new") }
+			</a>
+		}
+	</div>
+	if len(data.Cases) == 0 {
+		@EmptyState(p.T.T("cases.empty"), p.T.T("cases.empty_hint")) {
+			if data.Access.CanEdit() {
+				<a href={ templ.SafeURL(newCaseURL(data.Project.ID, data.Filter.SuiteID)) } class="btn-primary mt-3">
+					@iconPlus()
+					{ p.T.T("cases.new") }
+				</a>
+			}
+		}
+	} else {
+		<div class="card overflow-hidden">
+			<table class="w-full">
+				<tbody class="divide-line divide-y">
+					for _, summary := range data.Cases {
+						<tr
+							class="hover:bg-surface-2"
+							if data.Access.CanEdit() {
+								draggable="true"
+								data-drag-kind="case"
+								data-drag-id={ idString(summary.Case.ID) }
+							}
+						>
+							<td class="table-cell w-24 font-mono text-xs text-muted">
+								{ domain.CaseKey(data.Project.Key, summary.Case.Seq) }
+							</td>
+							<td class="table-cell">
+								<a
+									href={ templ.SafeURL(caseURL(data.Project.ID, summary.Case.ID)) }
+									class="font-medium hover:underline"
+								>
+									{ summary.Version.Title }
+								</a>
+								<div class="mt-1 flex flex-wrap items-center gap-1.5">
+									@StatusBadge(p, summary.Version.Status)
+									@PriorityBadge(p, summary.Version.Priority)
+									if summary.Version.TypeName != "" {
+										<span class="badge bg-surface-3 text-muted">{ summary.Version.TypeName }</span>
+									}
+									if summary.Version.Automated {
+										<span class="badge bg-surface-3 text-muted">{ p.T.T("cases.automated") }</span>
+									}
+									if summary.Case.Archived {
+										<span class="badge bg-surface-3 text-muted">{ p.T.T("projects.archived") }</span>
+									}
+								</div>
+							</td>
+							<td class="table-cell w-20 text-right text-xs text-muted">
+								v{ idString(summary.Version.Version) }
+							</td>
+						</tr>
+					}
+				</tbody>
+			</table>
+		</div>
+	}
+}
+
+templ StatusBadge(p Page, status domain.CaseStatus) {
+	<span
+		class={ "badge",
+			templ.KV("bg-surface-3 text-muted", status == domain.StatusDraft),
+			templ.KV("bg-accent/15 text-accent", status == domain.StatusReady),
+			templ.KV("bg-danger/10 text-danger", status == domain.StatusObsolete) }
+	>
+		{ p.T.T("status." + string(status)) }
+	</span>
+}
+
+templ PriorityBadge(p Page, priority domain.Priority) {
+	<span
+		class={ "badge",
+			templ.KV("bg-surface-3 text-muted", priority == domain.PriorityLow || priority == domain.PriorityMedium),
+			templ.KV("bg-brand/15 text-brand", priority == domain.PriorityHigh),
+			templ.KV("bg-danger/10 text-danger", priority == domain.PriorityCritical) }
+	>
+		{ p.T.T("priority." + string(priority)) }
+	</span>
+}
