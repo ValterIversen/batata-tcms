@@ -1,0 +1,36 @@
+services:
+  batata:
+    image: ghcr.io/batata-tcms/batata-tcms:latest
+    # Para construir a partir do código local, troque a linha acima por:
+    # build: .
+    restart: unless-stopped
+    environment:
+      # Informe a URL pública para que os cookies usem HTTPS.
+      BATATA_URL: ${BATATA_URL:-http://localhost:8080}
+    volumes:
+      - batata-data:/data
+    # Sem o Caddy (acesso direto na porta 8080), descomente:
+    # ports:
+    #   - "8080:8080"
+
+  # HTTPS automático com Let's Encrypt. Aponte seu domínio para este servidor
+  # e defina BATATA_DOMAIN no arquivo .env.
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      BATATA_DOMAIN: ${BATATA_DOMAIN:-localhost}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      - batata
+
+volumes:
+  batata-data:
+  caddy-data:
+  caddy-config:

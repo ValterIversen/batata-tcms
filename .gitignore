@@ -1,0 +1,8 @@
+/bin/
+/data/
+/dist/
+# Gerados pelo build: `make generate` recria os dois.
+*_templ.go
+internal/assets/static/app.css
+.env
+.DS_Store

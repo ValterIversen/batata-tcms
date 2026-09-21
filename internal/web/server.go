@@ -1,0 +1,231 @@
+package web
+
+import (
+	"errors"
+	"io/fs"
+	"log/slog"
+	"net/http"
+	"time"
+
+	"github.com/go-chi/chi/v5"
+	"github.com/go-chi/chi/v5/middleware"
+
+	"github.com/batata-tcms/batata-tcms/internal/auth"
+	"github.com/batata-tcms/batata-tcms/internal/config"
+	"github.com/batata-tcms/batata-tcms/internal/domain"
+	"github.com/batata-tcms/batata-tcms/internal/i18n"
+	"github.com/batata-tcms/batata-tcms/internal/service"
+	"github.com/batata-tcms/batata-tcms/internal/web/view"
+)
+
+// Server monta as rotas HTML da aplicação.
+type Server struct {
+	svc      *service.Services
+	bundle   *i18n.Bundle
+	sessions *auth.Manager
+	assets   fs.FS
+	log      *slog.Logger
+	cfg      config.Config
+	oneshot  *oneshotStore
+}
+
+func NewServer(svc *service.Services, bundle *i18n.Bundle, sessions *auth.Manager, assets fs.FS, log *slog.Logger, cfg config.Config) *Server {
+	return &Server{
+		svc:      svc,
+		bundle:   bundle,
+		sessions: sessions,
+		assets:   assets,
+		log:      log,
+		cfg:      cfg,
+		oneshot:  newOneshotStore(2 * time.Minute),
+	}
+}
+
+const passwordPath = "/account/password"
+
+func (s *Server) Routes() http.Handler {
+	r := chi.NewRouter()
+
+	r.Use(middleware.RequestID)
+	r.Use(middleware.RealIP)
+	r.Use(middleware.Recoverer)
+	r.Use(middleware.Compress(5))
+
+	// Arquivos estáticos são imutáveis: a URL carrega a versão do build.
+	r.Handle("/static/*", s.staticHandler())
+	r.Get("/logo", s.handleLogo)
+	r.Get("/healthz", func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte("ok"))
+	})
+
+	r.Group(func(r chi.Router) {
+		r.Use(s.sessions.Load)
+		r.Use(auth.VerifyCSRF)
+		r.Use(s.requireSetup)
+
+		// Telas públicas.
+		r.Get("/setup", s.handleSetupForm)
+		r.Post("/setup", s.handleSetupSubmit)
+		r.Get("/login", s.handleLoginForm)
+		r.Post("/login", s.handleLoginSubmit)
+		r.Post("/logout", s.handleLogout)
+
+		// Telas autenticadas.
+		r.Group(func(r chi.Router) {
+			r.Use(auth.RequireUser(passwordPath))
+
+			r.Get("/", s.handleDashboard)
+
+			r.Get("/account", s.handleAccountForm)
+			r.Post("/account", s.handleAccountSubmit)
+			r.Get(passwordPath, s.handlePasswordForm)
+			r.Post(passwordPath, s.handlePasswordSubmit)
+
+			r.Route("/projects", func(r chi.Router) {
+				r.Get("/", s.handleProjectList)
+				r.With(auth.RequireRoot).Get("/new", s.handleProjectNew)
+				r.With(auth.RequireRoot).Post("/", s.handleProjectCreate)
+				r.Route("/{projectID}", func(r chi.Router) {
+					r.Get("/", s.handleProjectDetail)
+					r.Get("/edit", s.handleProjectEdit)
+					r.Post("/edit", s.handleProjectUpdate)
+					r.Post("/members", s.handleProjectMemberSet)
+					r.Post("/members/remove", s.handleProjectMemberRemove)
+					r.With(auth.RequireRoot).Post("/archive", s.handleProjectArchive)
+					r.With(auth.RequireRoot).Post("/restore", s.handleProjectRestore)
+					r.With(auth.RequireRoot).Post("/delete", s.handleProjectDelete)
+				})
+			})
+
+			r.Route("/users", func(r chi.Router) {
+				r.Use(auth.RequireRoot)
+				r.Get("/", s.handleUserList)
+				r.Get("/new", s.handleUserNew)
+				r.Post("/", s.handleUserCreate)
+				r.Get("/{userID}/edit", s.handleUserEdit)
+				r.Post("/{userID}/edit", s.handleUserUpdate)
+				r.Post("/{userID}/active", s.handleUserSetActive)
+				r.Post("/{userID}/delete", s.handleUserDelete)
+				r.Post("/{userID}/reset-password", s.handleUserResetPassword)
+			})
+
+			r.With(auth.RequireRoot).Get("/organization", s.handleOrganizationForm)
+			r.With(auth.RequireRoot).Post("/organization", s.handleOrganizationSubmit)
+		})
+	})
+
+	r.NotFound(func(w http.ResponseWriter, r *http.Request) {
+		s.renderStatus(w, r, http.StatusNotFound)
+	})
+
+	return r
+}
+
+// requireSetup leva para a tela de configuração inicial enquanto a organização
+// não existir, e a esconde depois que ela é criada.
+func (s *Server) requireSetup(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		needs, err := s.svc.NeedsSetup(r.Context())
+		if err != nil {
+			s.fail(w, r, err)
+			return
+		}
+
+		switch {
+		case needs && r.URL.Path != "/setup":
+			http.Redirect(w, r, "/setup", http.StatusSeeOther)
+		case !needs && r.URL.Path == "/setup":
+			http.Redirect(w, r, "/", http.StatusSeeOther)
+		default:
+			next.ServeHTTP(w, r)
+		}
+	})
+}
+
+// page monta o contexto comum das telas: idioma, usuário, organização, tema,
+// CSRF e a mensagem passageira.
+func (s *Server) page(w http.ResponseWriter, r *http.Request) view.Page {
+	ctx := r.Context()
+	user := auth.UserFrom(ctx)
+
+	var org domain.Organization
+	if o, err := s.svc.GetOrganization(ctx); err == nil {
+		org = o
+	}
+
+	userLocale := ""
+	theme := "system"
+	if user != nil {
+		userLocale = user.Locale
+		theme = user.Theme
+	}
+
+	locale := i18n.Resolve(userLocale, org.DefaultLocale, r)
+
+	return view.Page{
+		T:     s.bundle.For(locale),
+		User:  user,
+		Org:   org,
+		CSRF:  auth.CSRFToken(ctx),
+		Path:  r.URL.Path,
+		Theme: theme,
+		Flash: s.popFlash(w, r),
+	}
+}
+
+// render escreve um componente templ na resposta.
+func (s *Server) render(w http.ResponseWriter, r *http.Request, component templComponent) {
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	if err := component.Render(r.Context(), w); err != nil {
+		s.log.ErrorContext(r.Context(), "falha ao renderizar", "erro", err, "rota", r.URL.Path)
+	}
+}
+
+// fail traduz os erros de domínio em páginas de erro.
+func (s *Server) fail(w http.ResponseWriter, r *http.Request, err error) {
+	switch {
+	case errors.Is(err, domain.ErrNotFound):
+		s.renderStatus(w, r, http.StatusNotFound)
+	case errors.Is(err, domain.ErrForbidden):
+		s.renderStatus(w, r, http.StatusForbidden)
+	default:
+		s.log.ErrorContext(r.Context(), "erro interno", "erro", err, "rota", r.URL.Path)
+		s.renderStatus(w, r, http.StatusInternalServerError)
+	}
+}
+
+func (s *Server) renderStatus(w http.ResponseWriter, r *http.Request, status int) {
+	p := s.page(w, r)
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.WriteHeader(status)
+	if err := view.ErrorPage(p, status).Render(r.Context(), w); err != nil {
+		s.log.ErrorContext(r.Context(), "falha ao renderizar erro", "erro", err)
+	}
+}
+
+func (s *Server) staticHandler() http.Handler {
+	fileServer := http.FileServer(http.FS(s.assets))
+	return http.StripPrefix("/static/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// A URL já carrega a versão do build, então o cache pode ser longo.
+		if r.URL.Query().Get("v") != "" {
+			w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+		}
+		fileServer.ServeHTTP(w, r)
+	}))
+}
+
+// handleLogo serve a logo guardada no banco.
+func (s *Server) handleLogo(w http.ResponseWriter, r *http.Request) {
+	logo, mime, err := s.svc.OrganizationLogo(r.Context())
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	if mime == "" {
+		mime = "application/octet-stream"
+	}
+	w.Header().Set("Content-Type", mime)
+	w.Header().Set("Cache-Control", "no-cache")
+	_, _ = w.Write(logo)
+}

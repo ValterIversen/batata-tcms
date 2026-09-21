@@ -1,0 +1,141 @@
+package view
+
+import "github.com/batata-tcms/batata-tcms/internal/domain"
+
+templ UsersPage(p Page, users []domain.User, tempPassword, tempUser string) {
+	@AppLayout(p, p.T.T("users.title")) {
+		if tempPassword != "" {
+			@TempPasswordCard(p, tempUser, tempPassword)
+		}
+		@PageHeader(p.T.T("users.title"), "") {
+			<a href="/users/new" class="btn-primary btn-sm">
+				@iconPlus()
+				{ p.T.T("users.new") }
+			</a>
+		}
+		<div class="card overflow-hidden">
+			<table class="w-full">
+				<thead class="border-line border-b bg-surface-2">
+					<tr>
+						<th class="table-header">{ p.T.T("common.name") }</th>
+						<th class="table-header hidden sm:table-cell">{ p.T.T("common.status") }</th>
+						<th class="table-header"></th>
+					</tr>
+				</thead>
+				<tbody class="divide-line divide-y">
+					for _, u := range users {
+						<tr class="hover:bg-surface-2">
+							<td class="table-cell">
+								<div class="flex items-center gap-2">
+									<p class="font-medium">{ u.Name }</p>
+									if u.IsRoot {
+										<span class="badge bg-brand/15 text-brand">{ p.T.T("role.root") }</span>
+									}
+								</div>
+								<p class="text-xs text-muted">{ u.Email }</p>
+							</td>
+							<td class="table-cell hidden sm:table-cell">
+								if u.Active {
+									<span class="badge bg-accent/15 text-accent">{ p.T.T("common.active") }</span>
+								} else {
+									<span class="badge bg-surface-3 text-muted">{ p.T.T("common.inactive") }</span>
+								}
+								if u.MustChangePassword {
+									<span class="badge ml-1 bg-surface-3 text-muted">{ p.T.T("users.must_change") }</span>
+								}
+							</td>
+							<td class="table-cell">
+								<div class="flex flex-wrap items-center justify-end gap-2">
+									<a href={ templ.SafeURL(userURL(u.ID, "edit")) } class="text-sm text-muted hover:text-body">
+										{ p.T.T("common.edit") }
+									</a>
+									if !u.IsRoot {
+										@userActions(p, u)
+									}
+								</div>
+							</td>
+						</tr>
+					}
+				</tbody>
+			</table>
+		</div>
+	}
+}
+
+templ userActions(p Page, u domain.User) {
+	<form method="post" action={ templ.SafeURL(userURL(u.ID, "reset-password")) }>
+		<input type="hidden" name="_csrf" value={ p.CSRF }/>
+		<button type="submit" class="btn-secondary btn-sm">{ p.T.T("users.reset_password") }</button>
+	</form>
+	<form method="post" action={ templ.SafeURL(userURL(u.ID, "active")) }>
+		<input type="hidden" name="_csrf" value={ p.CSRF }/>
+		<input type="hidden" name="active" value={ toggleActiveValue(u.Active) }/>
+		<button type="submit" class="btn-secondary btn-sm">
+			if u.Active {
+				{ p.T.T("users.deactivate") }
+			} else {
+				{ p.T.T("users.activate") }
+			}
+		</button>
+	</form>
+	<form
+		method="post"
+		action={ templ.SafeURL(userURL(u.ID, "delete")) }
+		onsubmit="return confirm(this.dataset.confirm)"
+		data-confirm={ p.T.T("common.confirm_delete") }
+	>
+		<input type="hidden" name="_csrf" value={ p.CSRF }/>
+		<button type="submit" class="btn-danger btn-sm">{ p.T.T("common.delete") }</button>
+	</form>
+}
+
+templ UserFormPage(p Page, form Form, user *domain.User) {
+	@AppLayout(p, userFormTitle(p, user)) {
+		<div class="max-w-lg">
+			@BackLink("/users", p.T.T("users.title"))
+			<form method="post" action={ templ.SafeURL(userFormAction(user)) } class="card p-6">
+				<input type="hidden" name="_csrf" value={ p.CSRF }/>
+				<div class="space-y-4">
+					<div>
+						<label class="label" for="name">{ p.T.T("common.name") }</label>
+						<input
+							id="name"
+							name="name"
+							type="text"
+							class={ form.InputClass("name") }
+							value={ form.Value("name") }
+							required
+							autofocus
+						/>
+						@FieldError(p.T, form, "name")
+					</div>
+					<div>
+						<label class="label" for="email">{ p.T.T("common.email") }</label>
+						<input
+							id="email"
+							name="email"
+							type="email"
+							class={ form.InputClass("email") }
+							value={ form.Value("email") }
+							required
+						/>
+						@FieldError(p.T, form, "email")
+					</div>
+					<div>
+						<label class="label" for="locale">{ p.T.T("common.language") }</label>
+						@localeSelect(p, "locale", form.Value("locale"))
+					</div>
+					if user == nil {
+						<p class="rounded-lg bg-surface-2 px-3.5 py-3 text-xs text-muted">
+							{ p.T.T("users.temp_password_hint") }
+						</p>
+					}
+				</div>
+				<div class="mt-6 flex gap-2">
+					<button type="submit" class="btn-primary">{ p.T.T("common.save") }</button>
+					<a href="/users" class="btn-secondary">{ p.T.T("common.cancel") }</a>
+				</div>
+			</form>
+		</div>
+	}
+}

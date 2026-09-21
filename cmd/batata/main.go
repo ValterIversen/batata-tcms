@@ -1,0 +1,126 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"log/slog"
+	"net/http"
+	"os"
+	"os/signal"
+	"syscall"
+	"time"
+
+	"github.com/batata-tcms/batata-tcms/internal/assets"
+	"github.com/batata-tcms/batata-tcms/internal/auth"
+	"github.com/batata-tcms/batata-tcms/internal/config"
+	"github.com/batata-tcms/batata-tcms/internal/i18n"
+	"github.com/batata-tcms/batata-tcms/internal/service"
+	"github.com/batata-tcms/batata-tcms/internal/store"
+	"github.com/batata-tcms/batata-tcms/internal/web"
+	"github.com/batata-tcms/batata-tcms/internal/web/view"
+)
+
+// version é preenchida no build pelo GoReleaser.
+var version = "dev"
+
+func main() {
+	log := slog.New(slog.NewTextHandler(os.Stdout, &slog.HandlerOptions{Level: slog.LevelInfo}))
+
+	if err := run(log); err != nil {
+		log.Error("encerrando por erro", "erro", err)
+		os.Exit(1)
+	}
+}
+
+func run(log *slog.Logger) error {
+	cfg := config.Load()
+
+	db, err := store.Open(cfg.DatabasePath())
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+
+	st := store.New(db)
+	svc := service.New(st)
+
+	bundle, err := i18n.Load()
+	if err != nil {
+		return err
+	}
+
+	staticFS, err := assets.FS()
+	if err != nil {
+		return err
+	}
+	view.AssetVersion = assets.Version()
+
+	sessions := auth.NewManager(st, cfg.SessionTTL, cfg.SecureCookie)
+	server := web.NewServer(svc, bundle, sessions, staticFS, log, cfg)
+
+	httpServer := &http.Server{
+		Addr:              ":" + cfg.Port,
+		Handler:           server.Routes(),
+		ReadHeaderTimeout: 10 * time.Second,
+		ReadTimeout:       30 * time.Second,
+		WriteTimeout:      60 * time.Second,
+		IdleTimeout:       2 * time.Minute,
+	}
+
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	go cleanupLoop(ctx, st, log)
+
+	errs := make(chan error, 1)
+	go func() {
+		log.Info("batata tcms no ar",
+			"versao", version,
+			"porta", cfg.Port,
+			"banco", cfg.DatabasePath(),
+		)
+		if err := httpServer.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			errs <- err
+		}
+	}()
+
+	select {
+	case err := <-errs:
+		return err
+	case <-ctx.Done():
+		log.Info("encerrando o servidor")
+	}
+
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+
+	return httpServer.Shutdown(shutdownCtx)
+}
+
+// cleanupLoop remove sessões expiradas e tentativas de login antigas, para que
+// as tabelas não cresçam sem limite.
+func cleanupLoop(ctx context.Context, st *store.Store, log *slog.Logger) {
+	ticker := time.NewTicker(time.Hour)
+	defer ticker.Stop()
+
+	cleanup := func() {
+		now := time.Now().UTC()
+		if err := st.DeleteExpiredSessions(ctx, now); err != nil {
+			log.Warn("falha ao limpar sessões", "erro", err)
+		}
+		if err := st.DeleteOldLoginAttempts(ctx, now.Add(-24*time.Hour)); err != nil {
+			log.Warn("falha ao limpar tentativas de login", "erro", err)
+		}
+	}
+
+	cleanup()
+
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			cleanup()
+		}
+	}
+}

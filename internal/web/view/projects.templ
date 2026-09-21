@@ -1,0 +1,276 @@
+package view
+
+import "github.com/batata-tcms/batata-tcms/internal/domain"
+
+templ ProjectsPage(p Page, projects []domain.ProjectMembership, includeArchived bool) {
+	@AppLayout(p, p.T.T("projects.title")) {
+		@PageHeader(p.T.T("projects.title"), "") {
+			<div class="flex items-center gap-3">
+				<label class="flex cursor-pointer items-center gap-2 text-sm text-muted">
+					<input
+						type="checkbox"
+						class="rounded border-line"
+						checked?={ includeArchived }
+						onchange="location.search = this.checked ? '?archived=1' : ''"
+					/>
+					{ p.T.T("projects.show_archived") }
+				</label>
+				if p.User.IsRoot {
+					<a href="/projects/new" class="btn-primary btn-sm">
+						@iconPlus()
+						{ p.T.T("projects.new") }
+					</a>
+				}
+			</div>
+		}
+		if len(projects) == 0 {
+			@EmptyState(p.T.T("projects.empty"), p.T.T("projects.empty_hint")) {
+				if p.User.IsRoot {
+					<a href="/projects/new" class="btn-primary mt-3">
+						@iconPlus()
+						{ p.T.T("projects.new") }
+					</a>
+				}
+			}
+		} else {
+			<div class="card overflow-hidden">
+				<table class="w-full">
+					<thead class="border-line border-b bg-surface-2">
+						<tr>
+							<th class="table-header">{ p.T.T("projects.key") }</th>
+							<th class="table-header">{ p.T.T("common.name") }</th>
+							<th class="table-header hidden sm:table-cell">{ p.T.T("common.role") }</th>
+							<th class="table-header"></th>
+						</tr>
+					</thead>
+					<tbody class="divide-line divide-y">
+						for _, m := range projects {
+							<tr class="hover:bg-surface-2">
+								<td class="table-cell font-mono text-xs text-muted">{ m.Project.Key }</td>
+								<td class="table-cell">
+									<a href={ templ.SafeURL(projectURL(m.Project.ID)) } class="font-medium hover:underline">
+										{ m.Project.Name }
+									</a>
+									if m.Project.Archived {
+										<span class="badge ml-2 bg-surface-3 text-muted">{ p.T.T("projects.archived") }</span>
+									}
+								</td>
+								<td class="table-cell hidden sm:table-cell">
+									@RoleBadge(p, m.Role)
+								</td>
+								<td class="table-cell text-right">
+									<a href={ templ.SafeURL(projectURL(m.Project.ID)) } class="text-sm text-muted hover:text-body">
+										{ p.T.T("common.edit") }
+									</a>
+								</td>
+							</tr>
+						}
+					</tbody>
+				</table>
+			</div>
+		}
+	}
+}
+
+// ProjectFormPage serve tanto para criar quanto para editar.
+templ ProjectFormPage(p Page, form Form, project *domain.Project) {
+	@AppLayout(p, projectFormTitle(p, project)) {
+		<div class="max-w-lg">
+			@BackLink("/projects", p.T.T("projects.title"))
+			<form method="post" action={ templ.SafeURL(projectFormAction(project)) } class="card p-6">
+				<input type="hidden" name="_csrf" value={ p.CSRF }/>
+				<div class="space-y-4">
+					<div>
+						<label class="label" for="key">{ p.T.T("projects.key") }</label>
+						<input
+							id="key"
+							name="key"
+							type="text"
+							class={ form.InputClass("key") + " font-mono uppercase" }
+							value={ form.Value("key") }
+							maxlength="10"
+							required
+							autofocus
+						/>
+						<p class="hint">{ p.T.T("projects.key_hint") }</p>
+						@FieldError(p.T, form, "key")
+					</div>
+					<div>
+						<label class="label" for="name">{ p.T.T("common.name") }</label>
+						<input
+							id="name"
+							name="name"
+							type="text"
+							class={ form.InputClass("name") }
+							value={ form.Value("name") }
+							required
+						/>
+						@FieldError(p.T, form, "name")
+					</div>
+					<div>
+						<label class="label" for="description">
+							{ p.T.T("common.description") }
+							<span class="font-normal text-muted">({ p.T.T("common.optional") })</span>
+						</label>
+						<textarea
+							id="description"
+							name="description"
+							rows="3"
+							class={ form.InputClass("description") }
+						>{ form.Value("description") }</textarea>
+					</div>
+				</div>
+				<div class="mt-6 flex gap-2">
+					<button type="submit" class="btn-primary">{ p.T.T("common.save") }</button>
+					<a href="/projects" class="btn-secondary">{ p.T.T("common.cancel") }</a>
+				</div>
+			</form>
+		</div>
+	}
+}
+
+// ProjectDetailPage mostra os dados do projeto e a gestão de membros.
+templ ProjectDetailPage(p Page, project domain.Project, access domain.Access, members []domain.Member, candidates []domain.User, form Form, tempPassword string, tempUser string) {
+	@AppLayout(p, project.Name) {
+		@BackLink("/projects", p.T.T("projects.title"))
+		if tempPassword != "" {
+			@TempPasswordCard(p, tempUser, tempPassword)
+		}
+		<div class="mb-5 flex flex-wrap items-start justify-between gap-3">
+			<div>
+				<div class="flex items-center gap-2">
+					<span class="badge bg-surface-3 font-mono text-muted">{ project.Key }</span>
+					if project.Archived {
+						<span class="badge bg-surface-3 text-muted">{ p.T.T("projects.archived") }</span>
+					}
+				</div>
+				<h2 class="mt-2 text-lg font-semibold">{ project.Name }</h2>
+				if project.Description != "" {
+					<p class="mt-1 max-w-2xl text-sm text-muted">{ project.Description }</p>
+				}
+			</div>
+			<div class="flex flex-wrap gap-2">
+				if access.CanAdmin() {
+					<a href={ templ.SafeURL(projectURL(project.ID, "edit")) } class="btn-secondary btn-sm">
+						{ p.T.T("common.edit") }
+					</a>
+				}
+				if p.User.IsRoot {
+					@archiveButtons(p, project)
+				}
+			</div>
+		</div>
+		<section class="card overflow-hidden">
+			<div class="border-line flex items-center justify-between border-b px-4 py-3">
+				<h3 class="text-sm font-semibold">{ p.T.T("projects.members") }</h3>
+			</div>
+			if len(members) == 0 {
+				<p class="px-4 py-6 text-center text-sm text-muted">{ p.T.T("projects.no_members") }</p>
+			} else {
+				<table class="w-full">
+					<tbody class="divide-line divide-y">
+						for _, m := range members {
+							<tr class="hover:bg-surface-2">
+								<td class="table-cell">
+									<p class="font-medium">{ m.UserName }</p>
+									<p class="text-xs text-muted">{ m.UserEmail }</p>
+								</td>
+								<td class="table-cell">
+									if access.CanAdmin() {
+										<form method="post" action={ templ.SafeURL(projectURL(project.ID, "members")) } class="flex items-center gap-2">
+											<input type="hidden" name="_csrf" value={ p.CSRF }/>
+											<input type="hidden" name="user_id" value={ idString(m.UserID) }/>
+											@roleSelectCompact(p, m.Role)
+											<button type="submit" class="btn-secondary btn-sm">{ p.T.T("common.save") }</button>
+										</form>
+									} else {
+										@RoleBadge(p, m.Role)
+									}
+								</td>
+								<td class="table-cell text-right">
+									if access.CanAdmin() {
+										<form
+											method="post"
+											action={ templ.SafeURL(projectURL(project.ID, "members/remove")) }
+											onsubmit="return confirm(this.dataset.confirm)"
+											data-confirm={ p.T.T("common.confirm_delete") }
+										>
+											<input type="hidden" name="_csrf" value={ p.CSRF }/>
+											<input type="hidden" name="user_id" value={ idString(m.UserID) }/>
+											<button type="submit" class="btn-danger btn-sm">{ p.T.T("common.delete") }</button>
+										</form>
+									}
+								</td>
+							</tr>
+						}
+					</tbody>
+				</table>
+			}
+			if access.CanAdmin() {
+				<div class="border-line border-t bg-surface-2 px-4 py-4">
+					@addMemberForm(p, project, candidates, form)
+				</div>
+			}
+		</section>
+	}
+}
+
+templ addMemberForm(p Page, project domain.Project, candidates []domain.User, form Form) {
+	<form method="post" action={ templ.SafeURL(projectURL(project.ID, "members")) } class="flex flex-wrap items-end gap-2">
+		<input type="hidden" name="_csrf" value={ p.CSRF }/>
+		<div class="min-w-48 flex-1">
+			<label class="label text-xs" for="user_id">{ p.T.T("projects.add_member") }</label>
+			if len(candidates) == 0 {
+				<p class="text-sm text-muted">{ p.T.T("projects.all_users_added") }</p>
+			} else {
+				<select id="user_id" name="user_id" class="input" required>
+					<option value="">{ p.T.T("projects.select_user") }</option>
+					for _, u := range candidates {
+						<option value={ idString(u.ID) }>{ u.Name } — { u.Email }</option>
+					}
+				</select>
+			}
+		</div>
+		if len(candidates) > 0 {
+			<div class="w-40">
+				<label class="label text-xs" for="role">{ p.T.T("common.role") }</label>
+				@roleSelect(p, "role", domain.RoleMember)
+			</div>
+			<button type="submit" class="btn-primary">{ p.T.T("projects.add_member") }</button>
+		}
+		@FieldError(p.T, form, "role")
+	</form>
+}
+
+templ roleSelectCompact(p Page, selected domain.Role) {
+	<select name="role" class="input w-36 py-1.5 text-xs">
+		for _, role := range []domain.Role{domain.RoleAdmin, domain.RoleMember, domain.RoleViewer} {
+			<option value={ string(role) } selected?={ selected == role }>
+				{ p.T.T(roleKey(role)) }
+			</option>
+		}
+	</select>
+}
+
+templ archiveButtons(p Page, project domain.Project) {
+	if project.Archived {
+		<form method="post" action={ templ.SafeURL(projectURL(project.ID, "restore")) }>
+			<input type="hidden" name="_csrf" value={ p.CSRF }/>
+			<button type="submit" class="btn-secondary btn-sm">{ p.T.T("common.restore") }</button>
+		</form>
+		<form
+			method="post"
+			action={ templ.SafeURL(projectURL(project.ID, "delete")) }
+			onsubmit="return confirm(this.dataset.confirm)"
+			data-confirm={ p.T.T("common.confirm_delete") }
+		>
+			<input type="hidden" name="_csrf" value={ p.CSRF }/>
+			<button type="submit" class="btn-danger btn-sm">{ p.T.T("common.delete") }</button>
+		</form>
+	} else {
+		<form method="post" action={ templ.SafeURL(projectURL(project.ID, "archive")) }>
+			<input type="hidden" name="_csrf" value={ p.CSRF }/>
+			<button type="submit" class="btn-secondary btn-sm">{ p.T.T("common.archive") }</button>
+		</form>
+	}
+}

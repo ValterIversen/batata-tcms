@@ -1,0 +1,122 @@
+package view
+
+templ LoginPage(p Page, form Form) {
+	@AuthLayout(p, p.T.T("login.title")) {
+		<form method="post" action="/login" class="card p-6">
+			<input type="hidden" name="_csrf" value={ p.CSRF }/>
+			<p class="mb-5 text-sm text-muted">{ p.T.T("login.subtitle") }</p>
+			<div class="space-y-4">
+				<div>
+					<label class="label" for="email">{ p.T.T("common.email") }</label>
+					<input
+						id="email"
+						name="email"
+						type="email"
+						autocomplete="username"
+						class={ form.InputClass("email") }
+						value={ form.Value("email") }
+						required
+						autofocus
+					/>
+					@FieldError(p.T, form, "email")
+				</div>
+				<div>
+					<label class="label" for="password">{ p.T.T("login.password") }</label>
+					<input
+						id="password"
+						name="password"
+						type="password"
+						autocomplete="current-password"
+						class={ form.InputClass("password") }
+						required
+					/>
+					@FieldError(p.T, form, "password")
+				</div>
+			</div>
+			<button type="submit" class="btn-primary mt-6 w-full">{ p.T.T("login.submit") }</button>
+		</form>
+	}
+}
+
+// ChangePasswordPage atende tanto a troca voluntária quanto a obrigatória de
+// quem recebeu senha temporária.
+templ ChangePasswordPage(p Page, form Form, forced bool) {
+	if forced {
+		@AuthLayout(p, p.T.T("password.title")) {
+			@changePasswordForm(p, form, true)
+		}
+	} else {
+		@AppLayout(p, p.T.T("password.title")) {
+			<div class="max-w-lg">
+				@changePasswordForm(p, form, false)
+			</div>
+		}
+	}
+}
+
+templ changePasswordForm(p Page, form Form, forced bool) {
+	<form method="post" action="/account/password" class="card p-6">
+		<input type="hidden" name="_csrf" value={ p.CSRF }/>
+		if forced {
+			<p class="mb-5 rounded-lg border border-danger/30 bg-danger/10 px-3.5 py-3 text-sm">
+				{ p.T.T("password.forced") }
+			</p>
+		}
+		<div class="space-y-4">
+			<div>
+				<label class="label" for="current_password">{ p.T.T("password.current") }</label>
+				<input
+					id="current_password"
+					name="current_password"
+					type="password"
+					autocomplete="current-password"
+					class={ form.InputClass("current_password") }
+					required
+					autofocus
+				/>
+				@FieldError(p.T, form, "current_password")
+			</div>
+			<div>
+				<label class="label" for="new_password">{ p.T.T("password.new") }</label>
+				<input
+					id="new_password"
+					name="new_password"
+					type="password"
+					autocomplete="new-password"
+					minlength="8"
+					class={ form.InputClass("new_password") }
+					required
+				/>
+				@FieldError(p.T, form, "new_password")
+			</div>
+			<div>
+				<label class="label" for="confirm_password">{ p.T.T("password.confirm") }</label>
+				<input
+					id="confirm_password"
+					name="confirm_password"
+					type="password"
+					autocomplete="new-password"
+					minlength="8"
+					class={ form.InputClass("confirm_password") }
+					required
+				/>
+				@FieldError(p.T, form, "confirm_password")
+			</div>
+		</div>
+		<div class="mt-6 flex gap-2">
+			<button type="submit" class="btn-primary">{ p.T.T("password.submit") }</button>
+			if forced {
+				// O botão fica ligado ao formulário de logout que vem depois,
+				// já que um form não pode conter outro.
+				<button type="submit" form="logout-form" class="btn-secondary">
+					{ p.T.T("login.logout") }
+				</button>
+			}
+		</div>
+	</form>
+	if forced {
+		<form id="logout-form" method="post" action="/logout" class="hidden">
+			<input type="hidden" name="_csrf" value={ p.CSRF }/>
+		</form>
+	}
+}

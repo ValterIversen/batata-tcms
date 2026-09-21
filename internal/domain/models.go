@@ -1,0 +1,57 @@
+package domain
+
+import "time"
+
+// Organization é o registro único de configuração da instalação.
+type Organization struct {
+	Name           string
+	HasLogo        bool
+	LogoMime       string
+	ColorPrimary   string
+	ColorSecondary string
+	ColorAccent    string
+	DefaultLocale  string
+	CreatedAt      time.Time
+	UpdatedAt      time.Time
+}
+
+type User struct {
+	ID                 int64
+	Email              string
+	Name               string
+	IsRoot             bool
+	MustChangePassword bool
+	Locale             string
+	Theme              string
+	Active             bool
+	CreatedAt          time.Time
+	UpdatedAt          time.Time
+}
+
+type Project struct {
+	ID          int64
+	Key         string
+	Name        string
+	Description string
+	Archived    bool
+	ArchivedAt  time.Time
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
+}
+
+// ProjectMembership é um projeto acompanhado do papel do usuário nele.
+type ProjectMembership struct {
+	Project Project
+	Role    Role
+}
+
+// Member é a participação de um usuário em um projeto, com os dados do usuário
+// já carregados para exibição.
+type Member struct {
+	UserID     int64
+	UserName   string
+	UserEmail  string
+	UserActive bool
+	Role       Role
+	CreatedAt  time.Time
+}

@@ -1,0 +1,158 @@
+package web
+
+import (
+	"errors"
+	"net/http"
+
+	"github.com/batata-tcms/batata-tcms/internal/auth"
+	"github.com/batata-tcms/batata-tcms/internal/domain"
+	"github.com/batata-tcms/batata-tcms/internal/service"
+	"github.com/batata-tcms/batata-tcms/internal/web/view"
+)
+
+// handleSetupForm mostra a tela de boas-vindas com a paleta padrão.
+func (s *Server) handleSetupForm(w http.ResponseWriter, r *http.Request) {
+	form := view.NewForm()
+	form.Values["color_primary"] = "#2563eb"
+	form.Values["color_secondary"] = "#0f172a"
+	form.Values["color_accent"] = "#16a34a"
+
+	s.render(w, r, view.SetupPage(s.page(w, r), form))
+}
+
+func (s *Server) handleSetupSubmit(w http.ResponseWriter, r *http.Request) {
+	if err := r.ParseMultipartForm(maxLogoBytes); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+
+	form := view.FormFrom(formValues(r,
+		"org_name", "color_primary", "color_secondary", "color_accent",
+		"locale", "root_name", "root_email",
+	))
+
+	logo, mime, err := uploadedImage(r, "logo")
+	if err != nil {
+		form.Errors["logo"] = "err.logo_format"
+		s.render(w, r, view.SetupPage(s.page(w, r), form))
+		return
+	}
+
+	user, err := s.svc.Setup(r.Context(), service.SetupInput{
+		OrgName:        form.Value("org_name"),
+		ColorPrimary:   form.Value("color_primary"),
+		ColorSecondary: form.Value("color_secondary"),
+		ColorAccent:    form.Value("color_accent"),
+		Locale:         form.Value("locale"),
+		Logo:           logo,
+		LogoMime:       mime,
+		RootName:       form.Value("root_name"),
+		RootEmail:      form.Value("root_email"),
+		RootPassword:   r.FormValue("root_password"),
+	})
+	if err != nil {
+		var verr *domain.ValidationError
+		if errors.As(err, &verr) {
+			s.render(w, r, view.SetupPage(s.page(w, r), form.WithValidation(err)))
+			return
+		}
+		if errors.Is(err, service.ErrAlreadySetup) {
+			http.Redirect(w, r, "/", http.StatusSeeOther)
+			return
+		}
+		s.fail(w, r, err)
+		return
+	}
+
+	// Já entra logado: a organização acabou de ser criada por esta pessoa.
+	if err := s.sessions.Start(r.Context(), w, r, user); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+
+	s.setFlash(w, "success", "setup.done")
+	http.Redirect(w, r, "/", http.StatusSeeOther)
+}
+
+func (s *Server) handleLoginForm(w http.ResponseWriter, r *http.Request) {
+	if auth.UserFrom(r.Context()) != nil {
+		http.Redirect(w, r, "/", http.StatusSeeOther)
+		return
+	}
+	s.render(w, r, view.LoginPage(s.page(w, r), view.NewForm()))
+}
+
+func (s *Server) handleLoginSubmit(w http.ResponseWriter, r *http.Request) {
+	form := view.FormFrom(formValues(r, "email"))
+
+	user, err := s.svc.Authenticate(r.Context(), form.Value("email"), r.FormValue("password"), r.RemoteAddr)
+	if err != nil {
+		page := s.page(w, r)
+		switch {
+		case errors.Is(err, service.ErrInvalidCredentials):
+			page.Flash = view.Error(page.T.T("login.invalid"))
+		case errors.Is(err, service.ErrAccountLocked):
+			page.Flash = view.Error(page.T.T("login.locked"))
+		case errors.Is(err, service.ErrAccountInactive):
+			page.Flash = view.Error(page.T.T("login.inactive"))
+		default:
+			s.fail(w, r, err)
+			return
+		}
+		w.WriteHeader(http.StatusUnauthorized)
+		s.render(w, r, view.LoginPage(page, form))
+		return
+	}
+
+	if err := s.sessions.Start(r.Context(), w, r, user); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+
+	if user.MustChangePassword {
+		http.Redirect(w, r, passwordPath, http.StatusSeeOther)
+		return
+	}
+	http.Redirect(w, r, "/", http.StatusSeeOther)
+}
+
+func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request) {
+	if err := s.sessions.End(r.Context(), w, r); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	http.Redirect(w, r, "/login", http.StatusSeeOther)
+}
+
+func (s *Server) handlePasswordForm(w http.ResponseWriter, r *http.Request) {
+	p := s.page(w, r)
+	s.render(w, r, view.ChangePasswordPage(p, view.NewForm(), p.User.MustChangePassword))
+}
+
+func (s *Server) handlePasswordSubmit(w http.ResponseWriter, r *http.Request) {
+	p := s.page(w, r)
+	form := view.NewForm()
+
+	current := r.FormValue("current_password")
+	next := r.FormValue("new_password")
+	confirm := r.FormValue("confirm_password")
+
+	if next != confirm {
+		form.Errors["confirm_password"] = "err.password_mismatch"
+		s.render(w, r, view.ChangePasswordPage(p, form, p.User.MustChangePassword))
+		return
+	}
+
+	if err := s.svc.ChangePassword(r.Context(), p.User.ID, current, next); err != nil {
+		var verr *domain.ValidationError
+		if errors.As(err, &verr) {
+			s.render(w, r, view.ChangePasswordPage(p, form.WithValidation(err), p.User.MustChangePassword))
+			return
+		}
+		s.fail(w, r, err)
+		return
+	}
+
+	s.setFlash(w, "success", "password.changed")
+	http.Redirect(w, r, "/account", http.StatusSeeOther)
+}

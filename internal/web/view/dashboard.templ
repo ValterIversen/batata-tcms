@@ -1,0 +1,57 @@
+package view
+
+import "github.com/batata-tcms/batata-tcms/internal/domain"
+
+templ DashboardPage(p Page, projects []domain.ProjectMembership) {
+	@AppLayout(p, p.T.T("dashboard.title")) {
+		<div class="mb-6">
+			<h2 class="text-xl font-semibold">{ p.T.T("dashboard.welcome", firstName(p.User.Name)) }</h2>
+			<p class="mt-1 text-sm text-muted">{ p.T.T("dashboard.coming_soon") }</p>
+		</div>
+		<section>
+			<div class="mb-3 flex items-center justify-between">
+				<h3 class="text-sm font-semibold uppercase tracking-wide text-muted">
+					{ p.T.T("dashboard.your_projects") }
+				</h3>
+				if p.User.IsRoot {
+					<a href="/projects/new" class="btn-secondary btn-sm">
+						@iconPlus()
+						{ p.T.T("projects.new") }
+					</a>
+				}
+			</div>
+			if len(projects) == 0 {
+				@EmptyState(p.T.T("dashboard.no_projects"), p.T.T("projects.empty_hint")) {
+					if p.User.IsRoot {
+						<a href="/projects/new" class="btn-primary mt-3">
+							@iconPlus()
+							{ p.T.T("dashboard.step_project") }
+						</a>
+					}
+				}
+			} else {
+				<div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+					for _, m := range projects {
+						@projectCard(p, m)
+					}
+				</div>
+			}
+		</section>
+	}
+}
+
+templ projectCard(p Page, m domain.ProjectMembership) {
+	<a href={ templ.SafeURL(projectURL(m.Project.ID)) } class="card block p-4 transition-shadow hover:shadow-md">
+		<div class="flex items-start justify-between gap-2">
+			<span class="badge bg-surface-3 font-mono text-muted">{ m.Project.Key }</span>
+			@RoleBadge(p, m.Role)
+		</div>
+		<p class="mt-2.5 font-medium">{ m.Project.Name }</p>
+		if m.Project.Description != "" {
+			<p class="mt-1 line-clamp-2 text-sm text-muted">{ m.Project.Description }</p>
+		}
+		if m.Project.Archived {
+			<span class="badge mt-2 bg-surface-3 text-muted">{ p.T.T("projects.archived") }</span>
+		}
+	</a>
+}

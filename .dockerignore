@@ -1,0 +1,12 @@
+.git
+.github
+bin
+data
+dist
+docs
+*.md
+!README.md
+.env
+.DS_Store
+internal/assets/static/app.css
+**/*_templ.go

@@ -1,0 +1,132 @@
+package view
+
+// SetupPage é a tela de boas-vindas: cria a organização e o usuário Root em um
+// único passo.
+templ SetupPage(p Page, form Form) {
+	@AuthLayout(p, p.T.T("setup.welcome")) {
+		<form method="post" action="/setup" enctype="multipart/form-data" class="card p-6">
+			<input type="hidden" name="_csrf" value={ p.CSRF }/>
+			<p class="mb-6 text-sm text-muted">{ p.T.T("setup.subtitle") }</p>
+			<section class="space-y-4">
+				<h2 class="text-sm font-semibold uppercase tracking-wide text-muted">
+					{ p.T.T("setup.org_section") }
+				</h2>
+				<div>
+					<label class="label" for="org_name">{ p.T.T("setup.org_name") }</label>
+					<input
+						id="org_name"
+						name="org_name"
+						type="text"
+						class={ form.InputClass("org_name") }
+						value={ form.Value("org_name") }
+						required
+						autofocus
+					/>
+					@FieldError(p.T, form, "org_name")
+				</div>
+				<div>
+					<label class="label" for="logo">
+						{ p.T.T("setup.logo") }
+						<span class="font-normal text-muted">({ p.T.T("common.optional") })</span>
+					</label>
+					<input
+						id="logo"
+						name="logo"
+						type="file"
+						accept="image/png,image/jpeg,image/svg+xml,image/webp"
+						class={ form.InputClass("logo") }
+					/>
+					<p class="hint">{ p.T.T("setup.logo_hint") }</p>
+					@FieldError(p.T, form, "logo")
+				</div>
+				<div>
+					<span class="label">{ p.T.T("setup.colors") }</span>
+					<div class="grid grid-cols-3 gap-3">
+						@colorField(p, form, "color_primary", p.T.T("setup.color_primary"), "#2563eb")
+						@colorField(p, form, "color_secondary", p.T.T("setup.color_secondary"), "#0f172a")
+						@colorField(p, form, "color_accent", p.T.T("setup.color_accent"), "#16a34a")
+					</div>
+				</div>
+			</section>
+			<section class="mt-8 space-y-4">
+				<div>
+					<h2 class="text-sm font-semibold uppercase tracking-wide text-muted">
+						{ p.T.T("setup.root_section") }
+					</h2>
+					<p class="mt-1 text-xs text-muted">{ p.T.T("setup.root_hint") }</p>
+				</div>
+				<div>
+					<label class="label" for="root_name">{ p.T.T("common.name") }</label>
+					<input
+						id="root_name"
+						name="root_name"
+						type="text"
+						class={ form.InputClass("root_name") }
+						value={ form.Value("root_name") }
+						required
+					/>
+					@FieldError(p.T, form, "root_name")
+				</div>
+				<div>
+					<label class="label" for="root_email">{ p.T.T("common.email") }</label>
+					<input
+						id="root_email"
+						name="root_email"
+						type="email"
+						autocomplete="username"
+						class={ form.InputClass("root_email") }
+						value={ form.Value("root_email") }
+						required
+					/>
+					@FieldError(p.T, form, "root_email")
+				</div>
+				<div>
+					<label class="label" for="root_password">{ p.T.T("setup.password") }</label>
+					<input
+						id="root_password"
+						name="root_password"
+						type="password"
+						autocomplete="new-password"
+						minlength="8"
+						class={ form.InputClass("root_password") }
+						required
+					/>
+					@FieldError(p.T, form, "root_password")
+				</div>
+				<div>
+					<label class="label" for="locale">{ p.T.T("common.language") }</label>
+					@localeSelect(p, "locale", form.Value("locale"))
+				</div>
+			</section>
+			<button type="submit" class="btn-primary mt-8 w-full">
+				{ p.T.T("setup.submit") }
+			</button>
+		</form>
+	}
+}
+
+// colorField junta o seletor visual de cor e o campo de texto com o valor hex.
+templ colorField(p Page, form Form, name, label, fallback string) {
+	<div x-data={ colorState(form.Value(name), fallback) }>
+		<label class="mb-1.5 block text-xs font-medium text-muted" for={ name }>{ label }</label>
+		<div class="flex items-center gap-2">
+			<input
+				type="color"
+				class="size-9 shrink-0 cursor-pointer rounded-lg border border-line bg-surface p-1"
+				x-model="color"
+				aria-hidden="true"
+				tabindex="-1"
+			/>
+			<input
+				id={ name }
+				name={ name }
+				type="text"
+				class={ form.InputClass(name) + " font-mono text-xs" }
+				x-model="color"
+				pattern="#[0-9a-fA-F]{6}"
+				required
+			/>
+		</div>
+		@FieldError(p.T, form, name)
+	</div>
+}

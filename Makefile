@@ -1,0 +1,68 @@
+TAILWIND_VERSION := v4.3.3
+TAILWIND := bin/tailwindcss
+CSS_IN := internal/assets/css/app.css
+CSS_OUT := internal/assets/static/app.css
+
+# Detecta a plataforma para baixar o Tailwind standalone certo.
+UNAME_S := $(shell uname -s)
+UNAME_M := $(shell uname -m)
+ifeq ($(UNAME_S),Darwin)
+	ifeq ($(UNAME_M),arm64)
+		TAILWIND_TARGET := macos-arm64
+	else
+		TAILWIND_TARGET := macos-x64
+	endif
+else
+	ifeq ($(UNAME_M),aarch64)
+		TAILWIND_TARGET := linux-arm64
+	else
+		TAILWIND_TARGET := linux-x64
+	endif
+endif
+
+.PHONY: help
+help: ## Mostra os comandos disponíveis
+	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-14s\033[0m %s\n", $$1, $$2}'
+
+$(TAILWIND):
+	@mkdir -p bin
+	curl -sSL -o $(TAILWIND) \
+		https://github.com/tailwindlabs/tailwindcss/releases/download/$(TAILWIND_VERSION)/tailwindcss-$(TAILWIND_TARGET)
+	chmod +x $(TAILWIND)
+
+.PHONY: generate
+generate: $(TAILWIND) ## Gera os templates e o CSS
+	go tool templ generate
+	$(TAILWIND) -i $(CSS_IN) -o $(CSS_OUT) --minify
+
+.PHONY: build
+build: generate ## Compila o binário em bin/batata
+	go build -o bin/batata ./cmd/batata
+
+.PHONY: run
+run: generate ## Sobe o servidor localmente em http://localhost:8080
+	go run ./cmd/batata
+
+.PHONY: dev
+dev: $(TAILWIND) ## Sobe com recarga automática de templates e CSS
+	$(TAILWIND) -i $(CSS_IN) -o $(CSS_OUT) --watch & \
+	go tool templ generate --watch --proxy="http://localhost:8080" --cmd="go run ./cmd/batata"
+
+.PHONY: test
+test: ## Roda os testes
+	go tool templ generate
+	go test ./...
+
+.PHONY: lint
+lint: ## Verifica formatação e problemas comuns
+	gofmt -l .
+	go vet ./...
+
+.PHONY: clean
+clean: ## Remove artefatos de build e o banco local
+	rm -rf bin dist data
+	find . -name '*_templ.go' -delete
+
+.PHONY: docker
+docker: ## Constrói a imagem Docker
+	docker build -t batata-tcms:local .

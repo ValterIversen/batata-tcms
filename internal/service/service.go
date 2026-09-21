@@ -1,0 +1,27 @@
+package service
+
+import (
+	"time"
+
+	"github.com/batata-tcms/batata-tcms/internal/store"
+)
+
+// Services reúne os casos de uso da aplicação. As telas e a API chamam os
+// mesmos métodos, então as duas nunca divergem de comportamento.
+type Services struct {
+	store *store.Store
+	now   func() time.Time
+}
+
+func New(s *store.Store) *Services {
+	return &Services{store: s, now: func() time.Time { return time.Now().UTC() }}
+}
+
+// WithClock permite fixar o relógio nos testes.
+func (s *Services) WithClock(now func() time.Time) *Services {
+	s.now = now
+	return s
+}
+
+// Store expõe o repositório para leituras simples feitas pelos handlers.
+func (s *Services) Store() *store.Store { return s.store }

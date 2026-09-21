@@ -1,0 +1,146 @@
+@import "tailwindcss";
+
+/* O Tailwind precisa enxergar as classes usadas nos templates. */
+@source "../../web/**/*.templ";
+
+/*
+  O tema é sempre explícito no atributo data-theme do <html>. Quando o usuário
+  escolhe "automático", um script decide antes da primeira pintura, para não
+  piscar branco em quem usa tema escuro.
+*/
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
+/*
+  Cores da organização. Os valores vêm do banco e são injetados no <head>,
+  então trocar a paleta não exige recompilar o CSS.
+*/
+:root {
+  --org-primary: #2563eb;
+  --org-secondary: #0f172a;
+  --org-accent: #16a34a;
+
+  --surface: #ffffff;
+  --surface-2: #f8fafc;
+  --surface-3: #f1f5f9;
+  --border: #e2e8f0;
+  --text: #0f172a;
+  --text-muted: #64748b;
+  --danger: #dc2626;
+}
+
+[data-theme="dark"] {
+  --surface: #0b1120;
+  --surface-2: #111a2e;
+  --surface-3: #1a253d;
+  --border: #23304d;
+  --text: #e8eefc;
+  --text-muted: #94a3b8;
+  --danger: #f87171;
+}
+
+@theme inline {
+  --color-brand: var(--org-primary);
+  --color-brand-alt: var(--org-secondary);
+  --color-accent: var(--org-accent);
+
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-surface-3: var(--surface-3);
+  --color-line: var(--border);
+  --color-body: var(--text);
+  --color-muted: var(--text-muted);
+  --color-danger: var(--danger);
+
+  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+
+@layer base {
+  html {
+    background-color: var(--surface-2);
+  }
+
+  body {
+    @apply bg-surface-2 text-body font-sans antialiased;
+  }
+
+  /* Foco visível em tudo que é navegável pelo teclado. */
+  :focus-visible {
+    @apply outline-2 outline-offset-2 outline-brand;
+  }
+}
+
+/*
+  No Tailwind 4, classes próprias que serão reaproveitadas com @apply precisam
+  ser declaradas como @utility.
+*/
+@utility btn {
+  @apply inline-flex items-center justify-center gap-2 rounded-lg px-3.5 py-2 text-sm font-medium
+         transition-colors disabled:cursor-not-allowed disabled:opacity-50;
+}
+
+@utility btn-primary {
+  @apply btn text-white;
+  background-color: var(--org-primary);
+
+  &:hover:not(:disabled) {
+    filter: brightness(0.92);
+  }
+}
+
+@utility btn-secondary {
+  @apply btn border border-line bg-surface text-body hover:bg-surface-3;
+}
+
+@utility btn-danger {
+  @apply btn border border-transparent text-danger hover:bg-danger/10;
+}
+
+@utility btn-sm {
+  @apply px-2.5 py-1.5 text-xs;
+}
+
+@utility card {
+  @apply rounded-xl border border-line bg-surface shadow-sm;
+}
+
+@utility label {
+  @apply mb-1.5 block text-sm font-medium text-body;
+}
+
+@utility input {
+  @apply w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm text-body
+         placeholder:text-muted;
+}
+
+@utility input-error {
+  @apply border-danger;
+}
+
+@utility field-error {
+  @apply mt-1.5 text-xs text-danger;
+}
+
+@utility hint {
+  @apply mt-1.5 text-xs text-muted;
+}
+
+@utility badge {
+  @apply inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium;
+}
+
+@utility nav-link {
+  @apply flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium text-muted
+         transition-colors hover:bg-surface-3 hover:text-body;
+}
+
+@utility nav-link-active {
+  @apply bg-surface-3 text-body;
+}
+
+@utility table-header {
+  @apply px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-muted;
+}
+
+@utility table-cell {
+  @apply px-4 py-3 text-sm text-body;
+}

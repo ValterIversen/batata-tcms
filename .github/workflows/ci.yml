@@ -1,0 +1,44 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.27"
+          cache: true
+
+      - name: Gerar templates
+        run: go tool templ generate
+
+      - name: Formatação
+        run: |
+          # Os arquivos gerados pelo templ não seguem o gofmt.
+          unformatted=$(gofmt -l . | grep -v '_templ.go' || true)
+          if [ -n "$unformatted" ]; then
+            echo "Arquivos fora do padrão:"
+            echo "$unformatted"
+            exit 1
+          fi
+
+      - name: Vet
+        run: go vet ./...
+
+      - name: Testes
+        run: go test -race ./...
+
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Construir a imagem
+        run: docker build -t batata-tcms:ci .

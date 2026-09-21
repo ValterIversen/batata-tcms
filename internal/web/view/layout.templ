@@ -1,0 +1,219 @@
+package view
+
+import "github.com/batata-tcms/batata-tcms/internal/i18n"
+
+// themeScript resolve o tema "automático" antes da primeira pintura, evitando
+// o flash branco para quem usa tema escuro no sistema.
+const themeScript = `(function(){try{var t=document.documentElement.dataset.themePref||'system';var d=t==='dark'||(t==='system'&&window.matchMedia('(prefers-color-scheme: dark)').matches);document.documentElement.setAttribute('data-theme',d?'dark':'light');}catch(e){}})();`
+
+templ head(p Page, title string) {
+	<meta charset="utf-8"/>
+	<meta name="viewport" content="width=device-width, initial-scale=1"/>
+	<title>{ title } · { p.T.T("app.name") }</title>
+	<link rel="icon" href="/static/favicon.svg" type="image/svg+xml"/>
+	<link rel="stylesheet" href={ assetURL("app.css") }/>
+	<style type="text/css">
+		@templ.Raw(cssVars(p.Org))
+	</style>
+	<script>
+		@templ.Raw(themeScript)
+	</script>
+	<script src="/static/htmx.min.js" defer></script>
+	<script src="/static/alpine.min.js" defer></script>
+}
+
+// AuthLayout é usado nas telas sem sessão: configuração inicial e login.
+templ AuthLayout(p Page, title string) {
+	<!DOCTYPE html>
+	<html lang={ p.T.Locale() } data-theme-pref={ p.Theme } data-theme="light">
+		<head>
+			@head(p, title)
+		</head>
+		<body class="min-h-screen">
+			<main class="mx-auto flex min-h-screen w-full max-w-lg flex-col justify-center px-4 py-10">
+				<div class="mb-8 flex flex-col items-center gap-3 text-center">
+					@Logo(p, 48)
+					<div>
+						<h1 class="text-xl font-semibold">{ title }</h1>
+					</div>
+				</div>
+				if p.Flash != nil {
+					<div class="mb-4">
+						@FlashMessage(p.Flash)
+					</div>
+				}
+				{ children... }
+				<p class="mt-8 text-center text-xs text-muted">
+					{ p.T.T("app.name") } · { p.T.T("app.tagline") }
+				</p>
+			</main>
+		</body>
+	</html>
+}
+
+// AppLayout é a moldura das telas internas: barra lateral, topo e conteúdo.
+templ AppLayout(p Page, title string) {
+	<!DOCTYPE html>
+	<html lang={ p.T.Locale() } data-theme-pref={ p.Theme } data-theme="light">
+		<head>
+			@head(p, title)
+		</head>
+		<body class="min-h-screen" x-data="{ menu: false }">
+			<div class="flex min-h-screen flex-col lg:flex-row">
+				@sidebar(p)
+				<div class="flex min-w-0 flex-1 flex-col">
+					@topbar(p, title)
+					<main class="mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:px-6 lg:px-8">
+						if p.Flash != nil {
+							<div class="mb-5">
+								@FlashMessage(p.Flash)
+							</div>
+						}
+						{ children... }
+					</main>
+				</div>
+			</div>
+		</body>
+	</html>
+}
+
+templ sidebar(p Page) {
+	<aside
+		class="border-line bg-surface lg:min-h-screen lg:w-60 lg:border-r border-b"
+		x-bind:class="menu ? 'block' : 'hidden lg:block'"
+	>
+		<div class="flex items-center gap-2.5 px-4 py-4 lg:px-5">
+			@Logo(p, 32)
+			<span class="truncate text-sm font-semibold">{ p.Org.Name }</span>
+		</div>
+		<nav class="flex flex-col gap-0.5 px-2 pb-4 lg:px-3">
+			@navLink(p, "/", p.T.T("nav.dashboard"), iconHome())
+			@navLink(p, "/projects", p.T.T("nav.projects"), iconFolder())
+			if p.User != nil && p.User.IsRoot {
+				@navLink(p, "/users", p.T.T("nav.users"), iconUsers())
+				@navLink(p, "/organization", p.T.T("nav.organization"), iconBuilding())
+			}
+			@navLink(p, "/account", p.T.T("nav.account"), iconUser())
+		</nav>
+	</aside>
+}
+
+templ navLink(p Page, href, label string, icon templ.Component) {
+	<a
+		href={ templ.SafeURL(href) }
+		class={ "nav-link", templ.KV("nav-link-active", isActive(p.Path, href)) }
+		if isActive(p.Path, href) {
+			aria-current="page"
+		}
+	>
+		<span class="text-muted">
+			@icon
+		</span>
+		{ label }
+	</a>
+}
+
+templ topbar(p Page, title string) {
+	<header class="border-line bg-surface sticky top-0 z-10 border-b">
+		<div class="mx-auto flex w-full max-w-6xl items-center gap-3 px-4 py-3 sm:px-6 lg:px-8">
+			<button
+				type="button"
+				class="btn-secondary btn-sm lg:hidden"
+				x-on:click="menu = !menu"
+				aria-label="Menu"
+			>
+				@iconMenu()
+			</button>
+			<h1 class="min-w-0 flex-1 truncate text-base font-semibold">{ title }</h1>
+			if p.User != nil {
+				<div class="flex items-center gap-3">
+					<span class="hidden text-sm text-muted sm:inline">{ p.User.Name }</span>
+					<div
+						class="flex size-8 items-center justify-center rounded-full text-xs font-semibold text-white"
+						style="background-color: var(--org-secondary)"
+						title={ p.User.Email }
+					>
+						{ initials(p.User.Name) }
+					</div>
+					<form method="post" action="/logout">
+						<input type="hidden" name="_csrf" value={ p.CSRF }/>
+						<button type="submit" class="btn-secondary btn-sm">
+							{ p.T.T("login.logout") }
+						</button>
+					</form>
+				</div>
+			}
+		</div>
+	</header>
+}
+
+// Logo mostra a imagem da organização ou, na falta dela, as iniciais do nome.
+templ Logo(p Page, size int) {
+	if p.Org.HasLogo {
+		<img
+			src="/logo"
+			alt={ p.Org.Name }
+			width={ sizeAttr(size) }
+			height={ sizeAttr(size) }
+			class="rounded-lg object-contain"
+			style={ sizeStyle(size) }
+		/>
+	} else {
+		<div
+			class="flex items-center justify-center rounded-lg font-semibold text-white"
+			style={ logoFallbackStyle(size) }
+		>
+			{ initials(orgOrAppName(p)) }
+		</div>
+	}
+}
+
+templ FlashMessage(flash *Flash) {
+	if flash != nil {
+		<div
+			class={ "flex items-start gap-2.5 rounded-lg border px-3.5 py-3 text-sm",
+				templ.KV("border-accent/30 bg-accent/10 text-body", flash.Kind == "success"),
+				templ.KV("border-danger/30 bg-danger/10 text-danger", flash.Kind == "error") }
+			role="status"
+		>
+			<span class="mt-0.5">
+				if flash.Kind == "success" {
+					@iconCheck()
+				} else {
+					@iconAlert()
+				}
+			</span>
+			<span>{ flash.Message }</span>
+		</div>
+	}
+}
+
+// FieldError mostra a mensagem de erro logo abaixo do campo.
+templ FieldError(p *i18n.Printer, form Form, field string) {
+	if form.HasError(field) {
+		<p class="field-error">{ form.Error(p, field) }</p>
+	}
+}
+
+templ PageHeader(title, subtitle string) {
+	<div class="mb-5 flex flex-wrap items-end justify-between gap-3">
+		<div>
+			<h2 class="text-lg font-semibold">{ title }</h2>
+			if subtitle != "" {
+				<p class="mt-0.5 text-sm text-muted">{ subtitle }</p>
+			}
+		</div>
+		{ children... }
+	</div>
+}
+
+templ EmptyState(title, text string) {
+	<div class="card flex flex-col items-center gap-2 px-6 py-12 text-center">
+		<span class="text-muted">
+			@iconInbox()
+		</span>
+		<p class="font-medium">{ title }</p>
+		<p class="max-w-sm text-sm text-muted">{ text }</p>
+		{ children... }
+	</div>
+}
