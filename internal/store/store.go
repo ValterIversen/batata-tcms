@@ -6,8 +6,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/batata-tcms/batata-tcms/internal/domain"
-	"github.com/batata-tcms/batata-tcms/internal/store/sqlcgen"
+	"github.com/valteriversen/batata-tcms/internal/domain"
+	"github.com/valteriversen/batata-tcms/internal/store/sqlcgen"
 )
 
 // Store é a porta de acesso ao banco. Ele traduz as structs geradas pelo sqlc

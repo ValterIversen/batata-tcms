@@ -26,7 +26,7 @@ O Batata TCMS é a alternativa open-source: leve, bonita e fácil de hospedar.
 ### Docker Compose (recomendado)
 
 ```bash
-git clone https://github.com/batata-tcms/batata-tcms.git
+git clone https://github.com/valteriversen/batata-tcms.git
 cd batata-tcms
 
 # Opcional: HTTPS automático com seu domínio
@@ -41,7 +41,7 @@ Acesse a URL e a tela de configuração inicial aparece.
 ### Binário único
 
 ```bash
-curl -L https://github.com/batata-tcms/batata-tcms/releases/latest/download/batata-linux-amd64 -o batata
+curl -L https://github.com/valteriversen/batata-tcms/releases/latest/download/batata-linux-amd64 -o batata
 chmod +x batata
 ./batata
 ```

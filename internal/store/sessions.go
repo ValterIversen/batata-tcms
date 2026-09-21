@@ -4,8 +4,8 @@ import (
 	"context"
 	"time"
 
-	"github.com/batata-tcms/batata-tcms/internal/domain"
-	"github.com/batata-tcms/batata-tcms/internal/store/sqlcgen"
+	"github.com/valteriversen/batata-tcms/internal/domain"
+	"github.com/valteriversen/batata-tcms/internal/store/sqlcgen"
 )
 
 func (s *Store) CreateSession(ctx context.Context, id string, userID int64, expiresAt time.Time, ip, userAgent string, now time.Time) error {

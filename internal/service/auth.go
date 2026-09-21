@@ -6,8 +6,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/batata-tcms/batata-tcms/internal/auth"
-	"github.com/batata-tcms/batata-tcms/internal/domain"
+	"github.com/valteriversen/batata-tcms/internal/auth"
+	"github.com/valteriversen/batata-tcms/internal/domain"
 )
 
 var (

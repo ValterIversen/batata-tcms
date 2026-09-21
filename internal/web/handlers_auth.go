@@ -4,10 +4,10 @@ import (
 	"errors"
 	"net/http"
 
-	"github.com/batata-tcms/batata-tcms/internal/auth"
-	"github.com/batata-tcms/batata-tcms/internal/domain"
-	"github.com/batata-tcms/batata-tcms/internal/service"
-	"github.com/batata-tcms/batata-tcms/internal/web/view"
+	"github.com/valteriversen/batata-tcms/internal/auth"
+	"github.com/valteriversen/batata-tcms/internal/domain"
+	"github.com/valteriversen/batata-tcms/internal/service"
+	"github.com/valteriversen/batata-tcms/internal/web/view"
 )
 
 // handleSetupForm mostra a tela de boas-vindas com a paleta padrão.

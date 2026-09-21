@@ -10,12 +10,12 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
 
-	"github.com/batata-tcms/batata-tcms/internal/auth"
-	"github.com/batata-tcms/batata-tcms/internal/config"
-	"github.com/batata-tcms/batata-tcms/internal/domain"
-	"github.com/batata-tcms/batata-tcms/internal/i18n"
-	"github.com/batata-tcms/batata-tcms/internal/service"
-	"github.com/batata-tcms/batata-tcms/internal/web/view"
+	"github.com/valteriversen/batata-tcms/internal/auth"
+	"github.com/valteriversen/batata-tcms/internal/config"
+	"github.com/valteriversen/batata-tcms/internal/domain"
+	"github.com/valteriversen/batata-tcms/internal/i18n"
+	"github.com/valteriversen/batata-tcms/internal/service"
+	"github.com/valteriversen/batata-tcms/internal/web/view"
 )
 
 // Server monta as rotas HTML da aplicação.

@@ -1,6 +1,6 @@
 package view
 
-import "github.com/batata-tcms/batata-tcms/internal/domain"
+import "github.com/valteriversen/batata-tcms/internal/domain"
 
 templ ProjectsPage(p Page, projects []domain.ProjectMembership, includeArchived bool) {
 	@AppLayout(p, p.T.T("projects.title")) {

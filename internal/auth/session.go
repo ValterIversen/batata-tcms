@@ -7,8 +7,8 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/batata-tcms/batata-tcms/internal/domain"
-	"github.com/batata-tcms/batata-tcms/internal/store"
+	"github.com/valteriversen/batata-tcms/internal/domain"
+	"github.com/valteriversen/batata-tcms/internal/store"
 )
 
 const (

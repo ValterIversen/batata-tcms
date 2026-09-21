@@ -5,8 +5,8 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/batata-tcms/batata-tcms/internal/domain"
-	"github.com/batata-tcms/batata-tcms/internal/i18n"
+	"github.com/valteriversen/batata-tcms/internal/domain"
+	"github.com/valteriversen/batata-tcms/internal/i18n"
 )
 
 // Page reúne o que toda tela precisa: tradutor, usuário logado, organização,

@@ -5,9 +5,9 @@ import (
 	"net/http"
 	"strconv"
 
-	"github.com/batata-tcms/batata-tcms/internal/domain"
-	"github.com/batata-tcms/batata-tcms/internal/service"
-	"github.com/batata-tcms/batata-tcms/internal/web/view"
+	"github.com/valteriversen/batata-tcms/internal/domain"
+	"github.com/valteriversen/batata-tcms/internal/service"
+	"github.com/valteriversen/batata-tcms/internal/web/view"
 )
 
 func projectPath(id int64) string { return "/projects/" + strconv.FormatInt(id, 10) }

@@ -7,7 +7,7 @@ import (
 
 	"github.com/a-h/templ"
 
-	"github.com/batata-tcms/batata-tcms/internal/domain"
+	"github.com/valteriversen/batata-tcms/internal/domain"
 )
 
 // AssetVersion entra na URL dos arquivos estáticos para invalidar o cache do

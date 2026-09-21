@@ -1,6 +1,6 @@
 services:
   batata:
-    image: ghcr.io/batata-tcms/batata-tcms:latest
+    image: ghcr.io/valteriversen/batata-tcms:latest
     # Para construir a partir do código local, troque a linha acima por:
     # build: .
     restart: unless-stopped

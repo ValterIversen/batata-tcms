@@ -4,8 +4,8 @@ import (
 	"context"
 	"time"
 
-	"github.com/batata-tcms/batata-tcms/internal/domain"
-	"github.com/batata-tcms/batata-tcms/internal/store/sqlcgen"
+	"github.com/valteriversen/batata-tcms/internal/domain"
+	"github.com/valteriversen/batata-tcms/internal/store/sqlcgen"
 )
 
 // NewUser reúne os dados necessários para criar um usuário.

@@ -5,9 +5,9 @@ import (
 	"errors"
 	"strings"
 
-	"github.com/batata-tcms/batata-tcms/internal/auth"
-	"github.com/batata-tcms/batata-tcms/internal/domain"
-	"github.com/batata-tcms/batata-tcms/internal/store"
+	"github.com/valteriversen/batata-tcms/internal/auth"
+	"github.com/valteriversen/batata-tcms/internal/domain"
+	"github.com/valteriversen/batata-tcms/internal/store"
 )
 
 // ErrAlreadySetup evita que alguém refaça a configuração inicial e crie um

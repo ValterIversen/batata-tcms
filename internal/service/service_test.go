@@ -6,9 +6,9 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/batata-tcms/batata-tcms/internal/domain"
-	"github.com/batata-tcms/batata-tcms/internal/service"
-	"github.com/batata-tcms/batata-tcms/internal/store"
+	"github.com/valteriversen/batata-tcms/internal/domain"
+	"github.com/valteriversen/batata-tcms/internal/service"
+	"github.com/valteriversen/batata-tcms/internal/store"
 )
 
 // newServices cria uma instalação limpa em um banco temporário.

@@ -3,7 +3,7 @@ package service
 import (
 	"time"
 
-	"github.com/batata-tcms/batata-tcms/internal/store"
+	"github.com/valteriversen/batata-tcms/internal/store"
 )
 
 // Services reúne os casos de uso da aplicação. As telas e a API chamam os

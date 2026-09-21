@@ -5,8 +5,8 @@ import (
 	"database/sql"
 	"time"
 
-	"github.com/batata-tcms/batata-tcms/internal/domain"
-	"github.com/batata-tcms/batata-tcms/internal/store/sqlcgen"
+	"github.com/valteriversen/batata-tcms/internal/domain"
+	"github.com/valteriversen/batata-tcms/internal/store/sqlcgen"
 )
 
 // OrganizationExists indica se a instalação já passou pela configuração

@@ -10,14 +10,14 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/batata-tcms/batata-tcms/internal/assets"
-	"github.com/batata-tcms/batata-tcms/internal/auth"
-	"github.com/batata-tcms/batata-tcms/internal/config"
-	"github.com/batata-tcms/batata-tcms/internal/i18n"
-	"github.com/batata-tcms/batata-tcms/internal/service"
-	"github.com/batata-tcms/batata-tcms/internal/store"
-	"github.com/batata-tcms/batata-tcms/internal/web"
-	"github.com/batata-tcms/batata-tcms/internal/web/view"
+	"github.com/valteriversen/batata-tcms/internal/assets"
+	"github.com/valteriversen/batata-tcms/internal/auth"
+	"github.com/valteriversen/batata-tcms/internal/config"
+	"github.com/valteriversen/batata-tcms/internal/i18n"
+	"github.com/valteriversen/batata-tcms/internal/service"
+	"github.com/valteriversen/batata-tcms/internal/store"
+	"github.com/valteriversen/batata-tcms/internal/web"
+	"github.com/valteriversen/batata-tcms/internal/web/view"
 )
 
 // version é preenchida no build pelo GoReleaser.

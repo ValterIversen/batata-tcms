@@ -4,8 +4,8 @@ import (
 	"errors"
 	"net/http"
 
-	"github.com/batata-tcms/batata-tcms/internal/domain"
-	"github.com/batata-tcms/batata-tcms/internal/web/view"
+	"github.com/valteriversen/batata-tcms/internal/domain"
+	"github.com/valteriversen/batata-tcms/internal/web/view"
 )
 
 func (s *Server) handleDashboard(w http.ResponseWriter, r *http.Request) {

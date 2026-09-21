@@ -4,7 +4,7 @@ import (
 	"context"
 	"strings"
 
-	"github.com/batata-tcms/batata-tcms/internal/domain"
+	"github.com/valteriversen/batata-tcms/internal/domain"
 )
 
 func (s *Services) GetOrganization(ctx context.Context) (domain.Organization, error) {

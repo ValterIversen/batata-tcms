@@ -1,4 +1,4 @@
-module github.com/batata-tcms/batata-tcms
+module github.com/valteriversen/batata-tcms
 
 go 1.27.1
 

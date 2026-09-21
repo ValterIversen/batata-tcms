@@ -5,8 +5,8 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/batata-tcms/batata-tcms/internal/domain"
-	"github.com/batata-tcms/batata-tcms/internal/service"
+	"github.com/valteriversen/batata-tcms/internal/domain"
+	"github.com/valteriversen/batata-tcms/internal/service"
 )
 
 // newMember cria um usuário comum já cadastrado.

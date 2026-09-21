@@ -1,6 +1,6 @@
 package view
 
-import "github.com/batata-tcms/batata-tcms/internal/domain"
+import "github.com/valteriversen/batata-tcms/internal/domain"
 
 templ UsersPage(p Page, users []domain.User, tempPassword, tempUser string) {
 	@AppLayout(p, p.T.T("users.title")) {

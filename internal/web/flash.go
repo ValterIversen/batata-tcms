@@ -8,8 +8,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/batata-tcms/batata-tcms/internal/auth"
-	"github.com/batata-tcms/batata-tcms/internal/web/view"
+	"github.com/valteriversen/batata-tcms/internal/auth"
+	"github.com/valteriversen/batata-tcms/internal/web/view"
 )
 
 // templComponent evita importar o pacote templ nos handlers.

@@ -5,8 +5,8 @@ import (
 	"database/sql"
 	"time"
 
-	"github.com/batata-tcms/batata-tcms/internal/domain"
-	"github.com/batata-tcms/batata-tcms/internal/store/sqlcgen"
+	"github.com/valteriversen/batata-tcms/internal/domain"
+	"github.com/valteriversen/batata-tcms/internal/store/sqlcgen"
 )
 
 func (s *Store) GetProject(ctx context.Context, id int64) (domain.Project, error) {

@@ -5,7 +5,7 @@ import (
 	"errors"
 	"strings"
 
-	"github.com/batata-tcms/batata-tcms/internal/domain"
+	"github.com/valteriversen/batata-tcms/internal/domain"
 )
 
 // AccessFor resolve o que o usuário pode fazer em um projeto. O Root tem
