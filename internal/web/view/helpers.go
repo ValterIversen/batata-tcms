@@ -200,6 +200,148 @@ func caseFormBackURL(data CaseFormData) string {
 	return caseURL(data.Project.ID, data.Case.ID)
 }
 
+func executionTitle(p Page, data ExecutionData) string {
+	return data.Run.Name + " · " + p.T.T("runs.execution_number", data.Execution.Number)
+}
+
+// stepStatusOptions são as opções por passo, incluindo "não executado".
+func stepStatusOptions() []domain.ResultStatus {
+	return append([]domain.ResultStatus{domain.ResultNotRun}, domain.ResultStatuses...)
+}
+
+// stepStatusAt devolve o status gravado para um passo, ou "não executado".
+func stepStatusAt(steps []domain.StepResult, position int) domain.ResultStatus {
+	for _, step := range steps {
+		if step.Position == position {
+			return step.Status
+		}
+	}
+	return domain.ResultNotRun
+}
+
+// statusButtonClass colore cada botão de resultado.
+func statusButtonClass(status domain.ResultStatus) string {
+	switch status {
+	case domain.ResultPassed:
+		return "btn btn-primary"
+	case domain.ResultFailed:
+		return "btn border border-danger text-danger hover:bg-danger/10"
+	default:
+		return "btn-secondary"
+	}
+}
+
+// shortcutKey é a tecla de atalho mostrada em cada botão.
+func shortcutKey(status domain.ResultStatus) string {
+	switch status {
+	case domain.ResultPassed:
+		return "P"
+	case domain.ResultFailed:
+		return "F"
+	case domain.ResultBlocked:
+		return "B"
+	case domain.ResultSkipped:
+		return "S"
+	}
+	return ""
+}
+
+func runsURL(projectID int64, suffix ...string) string {
+	url := projectURL(projectID, "runs")
+	for _, s := range suffix {
+		url += "/" + s
+	}
+	return url
+}
+
+func runURL(projectID, runID int64, suffix ...string) string {
+	url := runsURL(projectID) + "/" + strconv.FormatInt(runID, 10)
+	for _, s := range suffix {
+		url += "/" + s
+	}
+	return url
+}
+
+func executionURL(projectID, runID, executionID int64, suffix ...string) string {
+	url := runURL(projectID, runID) + "/executions/" + strconv.FormatInt(executionID, 10)
+	for _, s := range suffix {
+		url += "/" + s
+	}
+	return url
+}
+
+// executionCaseURL abre a execução com um caso selecionado.
+func executionCaseURL(projectID, runID, executionID, caseID int64) string {
+	return executionURL(projectID, runID, executionID) + "?case=" + strconv.FormatInt(caseID, 10)
+}
+
+func runFormTitle(p Page, run *domain.Run) string {
+	if run == nil {
+		return p.T.T("runs.new")
+	}
+	return p.T.T("runs.edit")
+}
+
+func runFormAction(projectID int64, run *domain.Run) string {
+	if run == nil {
+		return runsURL(projectID)
+	}
+	return runURL(projectID, run.ID, "edit")
+}
+
+// barStyle dimensiona cada fatia da barra de progresso.
+func barStyle(part, total int) templ.SafeCSS {
+	return templ.SafeCSS(fmt.Sprintf("width:%d%%;", domain.Percent(part, total)))
+}
+
+// resultBadgeClass dá a cor de fundo do status na lista de casos da execução.
+func resultBadgeClass(status domain.ResultStatus) string {
+	switch status {
+	case domain.ResultPassed:
+		return "bg-accent/15 text-accent"
+	case domain.ResultFailed:
+		return "bg-danger/10 text-danger"
+	case domain.ResultBlocked:
+		return "bg-brand/15 text-brand"
+	case domain.ResultSkipped:
+		return "bg-surface-3 text-muted"
+	default:
+		return "bg-surface-3 text-muted"
+	}
+}
+
+// resultDotClass é o pontinho de status à esquerda de cada caso.
+func resultDotClass(status domain.ResultStatus) string {
+	switch status {
+	case domain.ResultPassed:
+		return "bg-accent"
+	case domain.ResultFailed:
+		return "bg-danger"
+	case domain.ResultBlocked:
+		return "bg-brand"
+	case domain.ResultSkipped:
+		return "bg-muted"
+	default:
+		return "bg-surface-3 border border-line"
+	}
+}
+
+// humanSize formata o tamanho do anexo.
+func humanSize(size int64) string {
+	switch {
+	case size >= 1<<20:
+		return fmt.Sprintf("%.1f MB", float64(size)/(1<<20))
+	case size >= 1<<10:
+		return fmt.Sprintf("%.0f KB", float64(size)/(1<<10))
+	default:
+		return fmt.Sprintf("%d B", size)
+	}
+}
+
+func attachmentURL(id int64) string {
+	return "/attachments/" + strconv.FormatInt(id, 10)
+}
+
 func plansURL(projectID int64, suffix ...string) string {
 	url := projectURL(projectID, "plans")
 	for _, s := range suffix {

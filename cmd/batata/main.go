@@ -13,6 +13,7 @@ import (
 	"github.com/valteriversen/batata-tcms/internal/assets"
 	"github.com/valteriversen/batata-tcms/internal/auth"
 	"github.com/valteriversen/batata-tcms/internal/config"
+	"github.com/valteriversen/batata-tcms/internal/files"
 	"github.com/valteriversen/batata-tcms/internal/i18n"
 	"github.com/valteriversen/batata-tcms/internal/service"
 	"github.com/valteriversen/batata-tcms/internal/store"
@@ -42,7 +43,13 @@ func run(log *slog.Logger) error {
 	defer db.Close()
 
 	st := store.New(db)
-	svc := service.New(st)
+
+	attachments, err := files.New(cfg.AttachmentsDir())
+	if err != nil {
+		return err
+	}
+
+	svc := service.New(st).WithFiles(attachments)
 
 	bundle, err := i18n.Load()
 	if err != nil {

@@ -8,6 +8,18 @@ import (
 	"database/sql"
 )
 
+type Attachment struct {
+	ID         int64
+	OwnerType  string
+	OwnerID    int64
+	Filename   string
+	Mime       string
+	Size       int64
+	StorageKey string
+	UploadedBy sql.NullInt64
+	CreatedAt  int64
+}
+
 type CaseStep struct {
 	ID        int64
 	VersionID int64
@@ -42,6 +54,38 @@ type CaseVersion struct {
 	CreatedBy     sql.NullInt64
 	CreatedAt     int64
 	UpdatedAt     int64
+}
+
+type Execution struct {
+	ID        int64
+	RunID     int64
+	Number    int64
+	Status    string
+	CreatedBy sql.NullInt64
+	ClosedAt  sql.NullInt64
+	CreatedAt int64
+	UpdatedAt int64
+}
+
+type ExecutionResult struct {
+	ID          int64
+	ExecutionID int64
+	CaseID      int64
+	VersionID   int64
+	Position    int64
+	Status      string
+	Comment     string
+	AssigneeID  sql.NullInt64
+	ExecutedBy  sql.NullInt64
+	ExecutedAt  sql.NullInt64
+	CreatedAt   int64
+	UpdatedAt   int64
+}
+
+type ExecutionStepResult struct {
+	ResultID int64
+	Position int64
+	Status   string
 }
 
 type LoginAttempt struct {
@@ -79,6 +123,26 @@ type ProjectMember struct {
 	UserID    int64
 	Role      string
 	CreatedAt int64
+}
+
+type Run struct {
+	ID          int64
+	ProjectID   int64
+	Name        string
+	Description string
+	Environment string
+	Build       string
+	CreatedBy   sql.NullInt64
+	ArchivedAt  sql.NullInt64
+	CreatedAt   int64
+	UpdatedAt   int64
+}
+
+type RunCase struct {
+	RunID     int64
+	CaseID    int64
+	VersionID int64
+	Position  int64
 }
 
 type Session struct {

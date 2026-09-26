@@ -3,6 +3,7 @@ package service
 import (
 	"time"
 
+	"github.com/valteriversen/batata-tcms/internal/files"
 	"github.com/valteriversen/batata-tcms/internal/store"
 )
 
@@ -10,11 +11,19 @@ import (
 // mesmos métodos, então as duas nunca divergem de comportamento.
 type Services struct {
 	store *store.Store
+	files *files.Storage
 	now   func() time.Time
 }
 
 func New(s *store.Store) *Services {
 	return &Services{store: s, now: func() time.Time { return time.Now().UTC() }}
+}
+
+// WithFiles liga o armazenamento de anexos. Sem ele, o sistema funciona, mas
+// recusa uploads.
+func (s *Services) WithFiles(storage *files.Storage) *Services {
+	s.files = storage
+	return s
 }
 
 // WithClock permite fixar o relógio nos testes.

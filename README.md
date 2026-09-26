@@ -74,10 +74,12 @@ Tudo por variáveis de ambiente, todas opcionais:
 - [x] Versionamento: versão pronta fica imutável e editar cria um novo rascunho
 - [x] Busca e filtros por texto, número, status, prioridade, tipo e tag
 - [x] Planos de teste com a versão de cada caso fixada e aviso de versão antiga
+- [x] Runs montadas por caso, por suíte ou por plano inteiro
+- [x] Execuções numeradas e repetíveis, com resultados permanentes
+- [x] Tela de execução focada, com atalhos `P` `F` `B` `S` e anexos
 
 **Em construção**
 
-- [ ] Runs e execuções, com tela focada e atalhos de teclado
 - [ ] Bugs e bug report em PDF
 - [ ] Relatórios de aprovação, cobertura e bugs
 - [ ] API REST `/api/v1` com token, OpenAPI e webhooks

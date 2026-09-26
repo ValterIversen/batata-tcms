@@ -5,6 +5,7 @@ import (
 	"io"
 	"mime/multipart"
 	"net/http"
+	"net/url"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -88,3 +89,9 @@ func imageMime(header *multipart.FileHeader) string {
 	}
 	return header.Header.Get("Content-Type")
 }
+
+// urlEncode escapa o nome do arquivo no cabeçalho Content-Disposition.
+func urlEncode(value string) string { return url.PathEscape(value) }
+
+// copyTo envia o conteúdo do anexo para a resposta.
+func copyTo(w io.Writer, r io.Reader) (int64, error) { return io.Copy(w, r) }

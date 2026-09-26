@@ -1,0 +1,14 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(gofmt -w internal/files/)",
+      "Bash(python3 -)",
+      "Bash(gofmt -w cmd/batata/main.go)",
+      "Bash(gofmt -w internal/web/forms.go)",
+      "Bash(grep -viE \"^\\\\\\(✓\\\\\\)|Done in|tailwindcss|^go tool|^≈|^$|bin/tailwind\")",
+      "Bash(curl -s -b f4.txt \"http://localhost:8095/projects/1/runs/1/executions/1\")",
+      "Bash(curl -s -b f4.txt \"http://localhost:8095/projects/1/runs/1/executions/2\")",
+      "Bash(curl -s -b f4.txt \"http://localhost:8095/projects/1/runs/1/executions/1?case=2\")"
+    ]
+  }
+}

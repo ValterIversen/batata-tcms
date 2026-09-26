@@ -99,6 +99,30 @@ func (s *Server) Routes() http.Handler {
 					r.Post("/suites/{suiteID}/move", s.handleSuiteMove)
 					r.Post("/suites/{suiteID}/delete", s.handleSuiteDelete)
 
+					r.Route("/runs", func(r chi.Router) {
+						r.Get("/", s.handleRunList)
+						r.Get("/new", s.handleRunNew)
+						r.Post("/", s.handleRunCreate)
+						r.Get("/{runID}", s.handleRunDetail)
+						r.Get("/{runID}/edit", s.handleRunEdit)
+						r.Post("/{runID}/edit", s.handleRunUpdate)
+						r.Post("/{runID}/archive", s.handleRunArchive)
+						r.Post("/{runID}/restore", s.handleRunRestore)
+						r.Post("/{runID}/delete", s.handleRunDelete)
+						r.Post("/{runID}/cases", s.handleRunAddCase)
+						r.Post("/{runID}/cases/{caseID}/remove", s.handleRunRemoveCase)
+						r.Post("/{runID}/plans", s.handleRunAddPlan)
+						r.Post("/{runID}/suites", s.handleRunAddSuite)
+
+						// Execuções da run.
+						r.Post("/{runID}/executions", s.handleExecutionStart)
+						r.Get("/{runID}/executions/{executionID}", s.handleExecutionDetail)
+						r.Post("/{runID}/executions/{executionID}/close", s.handleExecutionClose)
+						r.Post("/{runID}/executions/{executionID}/cases/{caseID}/result", s.handleExecutionRecord)
+						r.Post("/{runID}/executions/{executionID}/cases/{caseID}/assign", s.handleExecutionAssign)
+						r.Post("/{runID}/executions/{executionID}/cases/{caseID}/attachments", s.handleExecutionAttach)
+					})
+
 					r.Route("/plans", func(r chi.Router) {
 						r.Get("/", s.handlePlanList)
 						r.Get("/new", s.handlePlanNew)
@@ -147,6 +171,11 @@ func (s *Server) Routes() http.Handler {
 
 			r.With(auth.RequireRoot).Get("/organization", s.handleOrganizationForm)
 			r.With(auth.RequireRoot).Post("/organization", s.handleOrganizationSubmit)
+
+			// Anexos são acessados por id, com a permissão resolvida a partir do
+			// projeto dono.
+			r.Get("/attachments/{attachmentID}", s.handleAttachmentDownload)
+			r.Post("/attachments/{attachmentID}/delete", s.handleAttachmentDelete)
 
 			r.Route("/case-types", func(r chi.Router) {
 				r.Use(auth.RequireRoot)

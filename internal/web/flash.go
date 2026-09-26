@@ -4,6 +4,7 @@ import (
 	"context"
 	"io"
 	"net/http"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -22,9 +23,18 @@ const flashCookie = "batata_flash"
 // setFlash guarda a mensagem para a próxima tela. Só a chave de tradução
 // trafega, então o idioma é resolvido na hora de exibir.
 func (s *Server) setFlash(w http.ResponseWriter, kind, messageKey string) {
+	s.setFlashCookie(w, kind+"|"+messageKey)
+}
+
+// setFlashArgs guarda uma mensagem com um número, como "3 caso(s) adicionados".
+func (s *Server) setFlashArgs(w http.ResponseWriter, kind, messageKey string, count int) {
+	s.setFlashCookie(w, kind+"|"+messageKey+"|"+strconv.Itoa(count))
+}
+
+func (s *Server) setFlashCookie(w http.ResponseWriter, value string) {
 	http.SetCookie(w, &http.Cookie{
 		Name:     flashCookie,
-		Value:    kind + "|" + messageKey,
+		Value:    value,
 		Path:     "/",
 		MaxAge:   60,
 		HttpOnly: true,
@@ -50,16 +60,24 @@ func (s *Server) popFlash(w http.ResponseWriter, r *http.Request) *view.Flash {
 		SameSite: http.SameSiteLaxMode,
 	})
 
-	kind, key, found := strings.Cut(c.Value, "|")
+	kind, rest, found := strings.Cut(c.Value, "|")
 	if !found {
 		return nil
 	}
+	key, arg, hasArg := strings.Cut(rest, "|")
 
 	locale := s.bundle.FromContext(r.Context()).Locale()
 	if user := auth.UserFrom(r.Context()); user != nil {
 		locale = user.Locale
 	}
-	message := s.bundle.For(locale).T(key)
+
+	printer := s.bundle.For(locale)
+	message := printer.T(key)
+	if hasArg {
+		if count, err := strconv.Atoi(arg); err == nil {
+			message = printer.T(key, count)
+		}
+	}
 
 	if kind == "error" {
 		return view.Error(message)
