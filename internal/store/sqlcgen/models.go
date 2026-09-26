@@ -111,6 +111,23 @@ type TestCase struct {
 	UpdatedAt  int64
 }
 
+type TestPlan struct {
+	ID          int64
+	ProjectID   int64
+	Name        string
+	Description string
+	Active      int64
+	CreatedAt   int64
+	UpdatedAt   int64
+}
+
+type TestPlanItem struct {
+	PlanID    int64
+	CaseID    int64
+	VersionID int64
+	Position  int64
+}
+
 type User struct {
 	ID                 int64
 	Email              string

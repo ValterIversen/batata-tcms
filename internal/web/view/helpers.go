@@ -200,6 +200,36 @@ func caseFormBackURL(data CaseFormData) string {
 	return caseURL(data.Project.ID, data.Case.ID)
 }
 
+func plansURL(projectID int64, suffix ...string) string {
+	url := projectURL(projectID, "plans")
+	for _, s := range suffix {
+		url += "/" + s
+	}
+	return url
+}
+
+func planURL(projectID, planID int64, suffix ...string) string {
+	url := plansURL(projectID) + "/" + strconv.FormatInt(planID, 10)
+	for _, s := range suffix {
+		url += "/" + s
+	}
+	return url
+}
+
+func planFormTitle(p Page, plan *domain.TestPlan) string {
+	if plan == nil {
+		return p.T.T("plans.new")
+	}
+	return p.T.T("plans.edit")
+}
+
+func planFormAction(projectID int64, plan *domain.TestPlan) string {
+	if plan == nil {
+		return plansURL(projectID)
+	}
+	return planURL(projectID, plan.ID, "edit")
+}
+
 // casesURL abre a listagem de casos, opcionalmente filtrada por suíte.
 func casesURL(projectID, suiteID int64) string {
 	url := projectURL(projectID, "cases")

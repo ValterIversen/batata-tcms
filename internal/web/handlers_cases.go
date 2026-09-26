@@ -251,7 +251,7 @@ func (s *Server) handleCaseUpdate(w http.ResponseWriter, r *http.Request) {
 
 	in, form := caseInputFromForm(r)
 
-	if _, err := s.svc.UpdateCaseVersion(r.Context(), *p.User, versionID, in); err != nil {
+	if _, err := s.svc.UpdateCaseVersion(r.Context(), *p.User, caseID, versionID, in); err != nil {
 		var verr *domain.ValidationError
 		if errors.As(err, &verr) {
 			testCase, version, _, getErr := s.svc.GetCase(r.Context(), *p.User, caseID, versionID)
@@ -284,8 +284,8 @@ func (s *Server) handleCaseUpdate(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleCaseMarkReady(w http.ResponseWriter, r *http.Request) {
-	s.caseVersionAction(w, r, "cases.ready_ok", func(user domain.User, versionID int64, r *http.Request) error {
-		return s.svc.MarkVersionReady(r.Context(), user, versionID)
+	s.caseVersionAction(w, r, "cases.ready_ok", func(user domain.User, caseID, versionID int64, r *http.Request) error {
+		return s.svc.MarkVersionReady(r.Context(), user, caseID, versionID)
 	})
 }
 
@@ -309,7 +309,7 @@ func (s *Server) handleCaseNewDraft(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	draft, err := s.svc.NewDraftFrom(r.Context(), *p.User, versionID)
+	draft, err := s.svc.NewDraftFrom(r.Context(), *p.User, caseID, versionID)
 	if err != nil {
 		s.fail(w, r, err)
 		return
@@ -437,7 +437,7 @@ func (s *Server) handleCaseDelete(w http.ResponseWriter, r *http.Request) {
 }
 
 // caseVersionAction executa uma ação sobre a versão e volta para o caso.
-func (s *Server) caseVersionAction(w http.ResponseWriter, r *http.Request, messageKey string, action func(domain.User, int64, *http.Request) error) {
+func (s *Server) caseVersionAction(w http.ResponseWriter, r *http.Request, messageKey string, action func(domain.User, int64, int64, *http.Request) error) {
 	p := s.page(w, r)
 
 	project, _, err := s.projectFromRoute(r, *p.User)
@@ -457,7 +457,7 @@ func (s *Server) caseVersionAction(w http.ResponseWriter, r *http.Request, messa
 		return
 	}
 
-	if err := action(*p.User, versionID, r); err != nil {
+	if err := action(*p.User, caseID, versionID, r); err != nil {
 		if errors.Is(err, service.ErrVersionLocked) {
 			s.setFlash(w, "error", "err.version_locked")
 			http.Redirect(w, r, casePath(project.ID, caseID), http.StatusSeeOther)

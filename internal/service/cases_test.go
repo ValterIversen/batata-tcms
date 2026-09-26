@@ -102,26 +102,57 @@ func TestReadyVersionIsImmutable(t *testing.T) {
 	svc, root := setupWithRoot(t)
 	project, suite := projectWithSuite(t, svc, root)
 
-	_, version, err := svc.CreateCase(ctx, root, project.ID, suite.ID, caseInput("Cadastrar cupom"))
+	testCase, version, err := svc.CreateCase(ctx, root, project.ID, suite.ID, caseInput("Cadastrar cupom"))
 	if err != nil {
 		t.Fatalf("CreateCase: %v", err)
 	}
 
 	// Em rascunho, editar funciona.
-	if _, err := svc.UpdateCaseVersion(ctx, root, version.ID, caseInput("Cadastrar cupom por valor")); err != nil {
+	if _, err := svc.UpdateCaseVersion(ctx, root, testCase.ID, version.ID, caseInput("Cadastrar cupom por valor")); err != nil {
 		t.Fatalf("UpdateCaseVersion: %v", err)
 	}
 
-	if err := svc.MarkVersionReady(ctx, root, version.ID); err != nil {
+	if err := svc.MarkVersionReady(ctx, root, testCase.ID, version.ID); err != nil {
 		t.Fatalf("MarkVersionReady: %v", err)
 	}
 
 	// Depois de pronta, não.
-	if _, err := svc.UpdateCaseVersion(ctx, root, version.ID, caseInput("Outro título")); !errors.Is(err, service.ErrVersionLocked) {
+	if _, err := svc.UpdateCaseVersion(ctx, root, testCase.ID, version.ID, caseInput("Outro título")); !errors.Is(err, service.ErrVersionLocked) {
 		t.Fatalf("esperado ErrVersionLocked, obtido %v", err)
 	}
-	if err := svc.MarkVersionReady(ctx, root, version.ID); !errors.Is(err, service.ErrVersionLocked) {
+	if err := svc.MarkVersionReady(ctx, root, testCase.ID, version.ID); !errors.Is(err, service.ErrVersionLocked) {
 		t.Fatalf("marcar como pronta duas vezes deveria falhar, obtido %v", err)
+	}
+}
+
+// TestVersionActionsRejectMismatchedCase cobre a troca de ids na URL: a versão
+// informada precisa pertencer ao caso informado.
+func TestVersionActionsRejectMismatchedCase(t *testing.T) {
+	ctx := context.Background()
+	svc, root := setupWithRoot(t)
+	project, suite := projectWithSuite(t, svc, root)
+
+	primeiro, v1, _ := svc.CreateCase(ctx, root, project.ID, suite.ID, caseInput("Primeiro caso"))
+	segundo, _, _ := svc.CreateCase(ctx, root, project.ID, suite.ID, caseInput("Segundo caso"))
+
+	// A versão do primeiro caso não pode ser tocada informando o segundo.
+	if _, err := svc.UpdateCaseVersion(ctx, root, segundo.ID, v1.ID, caseInput("Invasão")); !errors.Is(err, domain.ErrNotFound) {
+		t.Fatalf("editar: esperado ErrNotFound, obtido %v", err)
+	}
+	if err := svc.MarkVersionReady(ctx, root, segundo.ID, v1.ID); !errors.Is(err, domain.ErrNotFound) {
+		t.Fatalf("marcar pronta: esperado ErrNotFound, obtido %v", err)
+	}
+	if _, err := svc.NewDraftFrom(ctx, root, segundo.ID, v1.ID); !errors.Is(err, domain.ErrNotFound) {
+		t.Fatalf("nova versão: esperado ErrNotFound, obtido %v", err)
+	}
+
+	// O conteúdo do primeiro caso segue intacto.
+	_, version, _, err := svc.GetCase(ctx, root, primeiro.ID, 0)
+	if err != nil {
+		t.Fatalf("GetCase: %v", err)
+	}
+	if version.Title != "Primeiro caso" || version.Status != domain.StatusDraft {
+		t.Fatalf("o caso não deveria ter sido alterado: %q/%s", version.Title, version.Status)
 	}
 }
 
@@ -131,11 +162,11 @@ func TestNewDraftFromReadyVersion(t *testing.T) {
 	project, suite := projectWithSuite(t, svc, root)
 
 	testCase, v1, _ := svc.CreateCase(ctx, root, project.ID, suite.ID, caseInput("Cadastrar cupom"))
-	if err := svc.MarkVersionReady(ctx, root, v1.ID); err != nil {
+	if err := svc.MarkVersionReady(ctx, root, testCase.ID, v1.ID); err != nil {
 		t.Fatalf("MarkVersionReady: %v", err)
 	}
 
-	v2, err := svc.NewDraftFrom(ctx, root, v1.ID)
+	v2, err := svc.NewDraftFrom(ctx, root, testCase.ID, v1.ID)
 	if err != nil {
 		t.Fatalf("NewDraftFrom: %v", err)
 	}
@@ -149,7 +180,7 @@ func TestNewDraftFromReadyVersion(t *testing.T) {
 	}
 
 	// Pedir outro rascunho devolve o mesmo, em vez de criar a versão 3.
-	again, err := svc.NewDraftFrom(ctx, root, v1.ID)
+	again, err := svc.NewDraftFrom(ctx, root, testCase.ID, v1.ID)
 	if err != nil {
 		t.Fatalf("NewDraftFrom: %v", err)
 	}
@@ -173,12 +204,12 @@ func TestMarkingReadyRetiresPreviousReady(t *testing.T) {
 	project, suite := projectWithSuite(t, svc, root)
 
 	testCase, v1, _ := svc.CreateCase(ctx, root, project.ID, suite.ID, caseInput("Cadastrar cupom"))
-	if err := svc.MarkVersionReady(ctx, root, v1.ID); err != nil {
+	if err := svc.MarkVersionReady(ctx, root, testCase.ID, v1.ID); err != nil {
 		t.Fatalf("MarkVersionReady: %v", err)
 	}
 
-	v2, _ := svc.NewDraftFrom(ctx, root, v1.ID)
-	if err := svc.MarkVersionReady(ctx, root, v2.ID); err != nil {
+	v2, _ := svc.NewDraftFrom(ctx, root, testCase.ID, v1.ID)
+	if err := svc.MarkVersionReady(ctx, root, testCase.ID, v2.ID); err != nil {
 		t.Fatalf("MarkVersionReady: %v", err)
 	}
 
@@ -242,7 +273,7 @@ func TestListCasesFilters(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CreateCase: %v", err)
 	}
-	if err := svc.MarkVersionReady(ctx, root, versao.ID); err != nil {
+	if err := svc.MarkVersionReady(ctx, root, pronto.ID, versao.ID); err != nil {
 		t.Fatalf("MarkVersionReady: %v", err)
 	}
 

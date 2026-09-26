@@ -73,10 +73,10 @@ Tudo por variáveis de ambiente, todas opcionais:
 - [x] Casos de teste com passos, prioridade, tipo, tags e IDs como `APP-123`
 - [x] Versionamento: versão pronta fica imutável e editar cria um novo rascunho
 - [x] Busca e filtros por texto, número, status, prioridade, tipo e tag
+- [x] Planos de teste com a versão de cada caso fixada e aviso de versão antiga
 
 **Em construção**
 
-- [ ] Planos de teste
 - [ ] Runs e execuções, com tela focada e atalhos de teclado
 - [ ] Bugs e bug report em PDF
 - [ ] Relatórios de aprovação, cobertura e bugs

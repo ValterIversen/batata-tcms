@@ -81,8 +81,8 @@ func (s *Services) CreateCase(ctx context.Context, actor domain.User, projectID,
 
 // UpdateCaseVersion altera uma versão em rascunho. Versões prontas são
 // imutáveis: é preciso criar uma nova.
-func (s *Services) UpdateCaseVersion(ctx context.Context, actor domain.User, versionID int64, in CaseInput) (domain.CaseVersion, error) {
-	version, testCase, err := s.versionWithCase(ctx, versionID)
+func (s *Services) UpdateCaseVersion(ctx context.Context, actor domain.User, caseID, versionID int64, in CaseInput) (domain.CaseVersion, error) {
+	version, testCase, err := s.versionWithCase(ctx, caseID, versionID)
 	if err != nil {
 		return domain.CaseVersion{}, err
 	}
@@ -103,8 +103,8 @@ func (s *Services) UpdateCaseVersion(ctx context.Context, actor domain.User, ver
 
 // MarkVersionReady congela a versão e aposenta a anterior que estava pronta,
 // de modo que exista no máximo uma versão pronta corrente.
-func (s *Services) MarkVersionReady(ctx context.Context, actor domain.User, versionID int64) error {
-	version, testCase, err := s.versionWithCase(ctx, versionID)
+func (s *Services) MarkVersionReady(ctx context.Context, actor domain.User, caseID, versionID int64) error {
+	version, testCase, err := s.versionWithCase(ctx, caseID, versionID)
 	if err != nil {
 		return err
 	}
@@ -132,8 +132,8 @@ func (s *Services) MarkVersionReady(ctx context.Context, actor domain.User, vers
 
 // NewDraftFrom copia uma versão pronta para um novo rascunho editável. Se já
 // existir um rascunho aberto, ele é devolvido em vez de criar outro.
-func (s *Services) NewDraftFrom(ctx context.Context, actor domain.User, versionID int64) (domain.CaseVersion, error) {
-	source, testCase, err := s.versionWithCase(ctx, versionID)
+func (s *Services) NewDraftFrom(ctx context.Context, actor domain.User, caseID, versionID int64) (domain.CaseVersion, error) {
+	source, testCase, err := s.versionWithCase(ctx, caseID, versionID)
 	if err != nil {
 		return domain.CaseVersion{}, err
 	}
@@ -296,11 +296,15 @@ func (s *Services) ListProjectTags(ctx context.Context, actor domain.User, proje
 	return s.store.ListProjectTags(ctx, projectID)
 }
 
-// versionWithCase carrega a versão junto do caso a que ela pertence.
-func (s *Services) versionWithCase(ctx context.Context, versionID int64) (domain.CaseVersion, domain.TestCase, error) {
+// versionWithCase carrega a versão junto do caso a que ela pertence e recusa
+// ids que não combinam, evitando alterar a versão de outro caso pela URL.
+func (s *Services) versionWithCase(ctx context.Context, caseID, versionID int64) (domain.CaseVersion, domain.TestCase, error) {
 	version, err := s.store.GetCaseVersion(ctx, versionID)
 	if err != nil {
 		return domain.CaseVersion{}, domain.TestCase{}, err
+	}
+	if version.CaseID != caseID {
+		return domain.CaseVersion{}, domain.TestCase{}, domain.ErrNotFound
 	}
 
 	testCase, err := s.store.GetTestCase(ctx, version.CaseID)

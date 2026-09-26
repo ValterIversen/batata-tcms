@@ -1,0 +1,205 @@
+package service
+
+import (
+	"context"
+	"errors"
+	"strings"
+
+	"github.com/valteriversen/batata-tcms/internal/domain"
+)
+
+// ErrCaseNotReady impede que rascunhos entrem em um plano de teste.
+var ErrCaseNotReady = errors.New("apenas versões prontas entram em um plano")
+
+func (s *Services) ListTestPlans(ctx context.Context, actor domain.User, projectID int64, onlyActive bool) ([]domain.TestPlan, error) {
+	if err := s.requireView(ctx, actor, projectID); err != nil {
+		return nil, err
+	}
+	return s.store.ListTestPlans(ctx, projectID, onlyActive)
+}
+
+// GetTestPlan devolve o plano com seus itens, validando o acesso ao projeto.
+func (s *Services) GetTestPlan(ctx context.Context, actor domain.User, planID int64) (domain.TestPlan, []domain.PlanItem, domain.Access, error) {
+	plan, err := s.store.GetTestPlan(ctx, planID)
+	if err != nil {
+		return domain.TestPlan{}, nil, domain.Access{}, err
+	}
+
+	access, err := s.AccessFor(ctx, actor, plan.ProjectID)
+	if err != nil {
+		return domain.TestPlan{}, nil, domain.Access{}, err
+	}
+	if !access.CanView() {
+		return domain.TestPlan{}, nil, domain.Access{}, domain.ErrForbidden
+	}
+
+	items, err := s.store.ListPlanItems(ctx, planID)
+	if err != nil {
+		return domain.TestPlan{}, nil, domain.Access{}, err
+	}
+
+	return plan, items, access, nil
+}
+
+func (s *Services) CreateTestPlan(ctx context.Context, actor domain.User, projectID int64, name, description string) (domain.TestPlan, error) {
+	if err := s.requireEdit(ctx, actor, projectID); err != nil {
+		return domain.TestPlan{}, err
+	}
+
+	name = strings.TrimSpace(name)
+	if name == "" {
+		v := &domain.ValidationError{}
+		v.Add("name", "err.required")
+		return domain.TestPlan{}, v
+	}
+
+	plan, err := s.store.CreateTestPlan(ctx, projectID, name, strings.TrimSpace(description), s.now())
+	if errors.Is(err, domain.ErrConflict) {
+		v := &domain.ValidationError{}
+		v.Add("name", "err.plan_name_taken")
+		return domain.TestPlan{}, v
+	}
+	return plan, err
+}
+
+// UpdateTestPlan altera nome, descrição e o estado de ativo.
+func (s *Services) UpdateTestPlan(ctx context.Context, actor domain.User, planID int64, name, description string, active bool) (domain.TestPlan, error) {
+	plan, err := s.store.GetTestPlan(ctx, planID)
+	if err != nil {
+		return domain.TestPlan{}, err
+	}
+	if err := s.requireEdit(ctx, actor, plan.ProjectID); err != nil {
+		return domain.TestPlan{}, err
+	}
+
+	name = strings.TrimSpace(name)
+	if name == "" {
+		v := &domain.ValidationError{}
+		v.Add("name", "err.required")
+		return domain.TestPlan{}, v
+	}
+
+	updated, err := s.store.UpdateTestPlan(ctx, planID, name, strings.TrimSpace(description), active, s.now())
+	if errors.Is(err, domain.ErrConflict) {
+		v := &domain.ValidationError{}
+		v.Add("name", "err.plan_name_taken")
+		return domain.TestPlan{}, v
+	}
+	return updated, err
+}
+
+func (s *Services) DeleteTestPlan(ctx context.Context, actor domain.User, planID int64) error {
+	plan, err := s.store.GetTestPlan(ctx, planID)
+	if err != nil {
+		return err
+	}
+
+	access, err := s.AccessFor(ctx, actor, plan.ProjectID)
+	if err != nil {
+		return err
+	}
+	if !access.CanAdmin() {
+		return domain.ErrForbidden
+	}
+
+	return s.store.DeleteTestPlan(ctx, planID)
+}
+
+// AddCaseToPlan inclui o caso fixando uma versão. Sem versão informada, usa a
+// última pronta.
+func (s *Services) AddCaseToPlan(ctx context.Context, actor domain.User, planID, caseID, versionID int64) error {
+	plan, err := s.store.GetTestPlan(ctx, planID)
+	if err != nil {
+		return err
+	}
+	if err := s.requireEdit(ctx, actor, plan.ProjectID); err != nil {
+		return err
+	}
+
+	testCase, err := s.store.GetTestCase(ctx, caseID)
+	if err != nil {
+		return err
+	}
+	if testCase.ProjectID != plan.ProjectID {
+		return domain.ErrForbidden
+	}
+
+	version, err := s.planVersion(ctx, caseID, versionID)
+	if err != nil {
+		return err
+	}
+
+	// Rascunhos não entram: o plano precisa apontar para conteúdo congelado.
+	if version.Status == domain.StatusDraft {
+		return ErrCaseNotReady
+	}
+
+	return s.store.AddPlanItem(ctx, planID, caseID, version.ID)
+}
+
+// planVersion resolve qual versão usar: a informada ou a última pronta.
+func (s *Services) planVersion(ctx context.Context, caseID, versionID int64) (domain.CaseVersion, error) {
+	if versionID == 0 {
+		version, err := s.store.LatestReadyCaseVersion(ctx, caseID)
+		if errIsNotFound(err) {
+			return domain.CaseVersion{}, ErrCaseNotReady
+		}
+		return version, err
+	}
+
+	version, err := s.store.GetCaseVersion(ctx, versionID)
+	if err != nil {
+		return domain.CaseVersion{}, err
+	}
+	// Impede fixar a versão de outro caso passando o id na mão.
+	if version.CaseID != caseID {
+		return domain.CaseVersion{}, domain.ErrNotFound
+	}
+	return version, nil
+}
+
+func (s *Services) RemoveCaseFromPlan(ctx context.Context, actor domain.User, planID, caseID int64) error {
+	plan, err := s.store.GetTestPlan(ctx, planID)
+	if err != nil {
+		return err
+	}
+	if err := s.requireEdit(ctx, actor, plan.ProjectID); err != nil {
+		return err
+	}
+
+	return s.store.RemovePlanItem(ctx, planID, caseID)
+}
+
+// SyncPlanItem atualiza o item para a última versão pronta do caso, usado
+// quando o plano ficou preso a uma versão antiga.
+func (s *Services) SyncPlanItem(ctx context.Context, actor domain.User, planID, caseID int64) error {
+	return s.AddCaseToPlan(ctx, actor, planID, caseID, 0)
+}
+
+// ReadyCasesForPlan lista os casos do projeto que já têm versão pronta e ainda
+// não estão no plano.
+func (s *Services) ReadyCasesForPlan(ctx context.Context, actor domain.User, planID int64) ([]domain.CaseSummary, error) {
+	plan, items, _, err := s.GetTestPlan(ctx, actor, planID)
+	if err != nil {
+		return nil, err
+	}
+
+	inPlan := make(map[int64]bool, len(items))
+	for _, item := range items {
+		inPlan[item.CaseID] = true
+	}
+
+	cases, err := s.store.ListCases(ctx, plan.ProjectID, domain.CaseFilter{Status: domain.StatusReady})
+	if err != nil {
+		return nil, err
+	}
+
+	available := make([]domain.CaseSummary, 0, len(cases))
+	for _, summary := range cases {
+		if !inPlan[summary.Case.ID] {
+			available = append(available, summary)
+		}
+	}
+
+	return available, nil
+}

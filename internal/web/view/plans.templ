@@ -1,0 +1,277 @@
+package view
+
+import "github.com/valteriversen/batata-tcms/internal/domain"
+
+// PlansData é a listagem de planos do projeto.
+type PlansData struct {
+	Project        domain.Project
+	Access         domain.Access
+	Plans          []domain.TestPlan
+	IncludeInative bool
+	Form           Form
+}
+
+templ PlansPage(p Page, data PlansData) {
+	@AppLayout(p, data.Project.Name) {
+		@planBreadcrumb(p, data.Project, "")
+		@PageHeader(p.T.T("plans.title"), "") {
+			<div class="flex items-center gap-3">
+				<label class="flex cursor-pointer items-center gap-2 text-sm text-muted">
+					<input
+						type="checkbox"
+						class="rounded border-line"
+						checked?={ data.IncludeInative }
+						onchange="location.search = this.checked ? '?inactive=1' : ''"
+					/>
+					{ p.T.T("plans.show_inactive") }
+				</label>
+				if data.Access.CanEdit() {
+					<a href={ templ.SafeURL(plansURL(data.Project.ID, "new")) } class="btn-primary btn-sm">
+						@iconPlus()
+						{ p.T.T("plans.new") }
+					</a>
+				}
+			</div>
+		}
+		if len(data.Plans) == 0 {
+			@EmptyState(p.T.T("plans.empty"), p.T.T("plans.empty_hint")) {
+				if data.Access.CanEdit() {
+					<a href={ templ.SafeURL(plansURL(data.Project.ID, "new")) } class="btn-primary mt-3">
+						@iconPlus()
+						{ p.T.T("plans.new") }
+					</a>
+				}
+			}
+		} else {
+			<div class="card overflow-hidden">
+				<table class="w-full">
+					<tbody class="divide-line divide-y">
+						for _, plan := range data.Plans {
+							<tr class="hover:bg-surface-2">
+								<td class="table-cell">
+									<a href={ templ.SafeURL(planURL(data.Project.ID, plan.ID)) } class="font-medium hover:underline">
+										{ plan.Name }
+									</a>
+									if plan.Description != "" {
+										<p class="mt-0.5 line-clamp-1 text-sm text-muted">{ plan.Description }</p>
+									}
+								</td>
+								<td class="table-cell w-32 text-sm text-muted">
+									{ p.T.T("plans.count", plan.ItemCount) }
+								</td>
+								<td class="table-cell w-24 text-right">
+									if !plan.Active {
+										<span class="badge bg-surface-3 text-muted">{ p.T.T("common.inactive") }</span>
+									}
+								</td>
+							</tr>
+						}
+					</tbody>
+				</table>
+			</div>
+		}
+	}
+}
+
+templ planBreadcrumb(p Page, project domain.Project, current string) {
+	<div class="mb-4 flex items-center gap-2 text-sm text-muted">
+		<a href="/projects" class="hover:text-body">{ p.T.T("projects.title") }</a>
+		<span>/</span>
+		<a href={ templ.SafeURL(projectURL(project.ID)) } class="hover:text-body">{ project.Name }</a>
+		<span>/</span>
+		if current == "" {
+			<span class="text-body">{ p.T.T("plans.title") }</span>
+		} else {
+			<a href={ templ.SafeURL(plansURL(project.ID)) } class="hover:text-body">{ p.T.T("plans.title") }</a>
+			<span>/</span>
+			<span class="text-body">{ current }</span>
+		}
+	</div>
+}
+
+// PlanFormPage serve para criar e editar o plano.
+templ PlanFormPage(p Page, project domain.Project, form Form, plan *domain.TestPlan) {
+	@AppLayout(p, planFormTitle(p, plan)) {
+		<div class="max-w-lg">
+			@BackLink(plansURL(project.ID), p.T.T("plans.title"))
+			<form method="post" action={ templ.SafeURL(planFormAction(project.ID, plan)) } class="card p-6">
+				<input type="hidden" name="_csrf" value={ p.CSRF }/>
+				<div class="space-y-4">
+					<div>
+						<label class="label" for="name">{ p.T.T("plans.name") }</label>
+						<input
+							id="name"
+							name="name"
+							type="text"
+							class={ form.InputClass("name") }
+							value={ form.Value("name") }
+							placeholder="Regressivo v3.2"
+							required
+							autofocus
+						/>
+						@FieldError(p.T, form, "name")
+					</div>
+					<div>
+						<label class="label" for="description">
+							{ p.T.T("common.description") }
+							<span class="font-normal text-muted">({ p.T.T("common.optional") })</span>
+						</label>
+						<textarea id="description" name="description" rows="3" class={ form.InputClass("description") }>{ form.Value("description") }</textarea>
+					</div>
+					if plan != nil {
+						<label class="flex cursor-pointer items-center gap-2 text-sm">
+							<input
+								type="checkbox"
+								name="active"
+								value="true"
+								class="rounded border-line"
+								checked?={ form.Value("active") == "true" }
+							/>
+							{ p.T.T("common.active") }
+						</label>
+					}
+				</div>
+				<div class="mt-6 flex gap-2">
+					<button type="submit" class="btn-primary">{ p.T.T("common.save") }</button>
+					<a href={ templ.SafeURL(plansURL(project.ID)) } class="btn-secondary">{ p.T.T("common.cancel") }</a>
+				</div>
+			</form>
+		</div>
+	}
+}
+
+// PlanDetailData é o plano com seus casos e os candidatos a entrar.
+type PlanDetailData struct {
+	Project   domain.Project
+	Access    domain.Access
+	Plan      domain.TestPlan
+	Items     []domain.PlanItem
+	Available []domain.CaseSummary
+}
+
+templ PlanDetailPage(p Page, data PlanDetailData) {
+	@AppLayout(p, data.Plan.Name) {
+		@planBreadcrumb(p, data.Project, data.Plan.Name)
+		<div class="mb-5 flex flex-wrap items-start justify-between gap-3">
+			<div>
+				<div class="flex items-center gap-2">
+					<h2 class="text-lg font-semibold">{ data.Plan.Name }</h2>
+					if !data.Plan.Active {
+						<span class="badge bg-surface-3 text-muted">{ p.T.T("common.inactive") }</span>
+					}
+				</div>
+				if data.Plan.Description != "" {
+					<p class="mt-1 max-w-2xl text-sm text-muted">{ data.Plan.Description }</p>
+				}
+			</div>
+			if data.Access.CanEdit() {
+				<div class="flex gap-2">
+					<a href={ templ.SafeURL(planURL(data.Project.ID, data.Plan.ID, "edit")) } class="btn-secondary btn-sm">
+						{ p.T.T("common.edit") }
+					</a>
+					if data.Access.CanAdmin() {
+						<form
+							method="post"
+							action={ templ.SafeURL(planURL(data.Project.ID, data.Plan.ID, "delete")) }
+							onsubmit="return confirm(this.dataset.confirm)"
+							data-confirm={ p.T.T("common.confirm_delete") }
+						>
+							<input type="hidden" name="_csrf" value={ p.CSRF }/>
+							<button type="submit" class="btn-danger btn-sm">{ p.T.T("common.delete") }</button>
+						</form>
+					}
+				</div>
+			}
+		</div>
+		<section class="card overflow-hidden">
+			<div class="border-line flex items-center justify-between border-b px-4 py-3">
+				<h3 class="text-sm font-semibold">{ p.T.T("plans.cases") }</h3>
+				<span class="text-sm text-muted">{ p.T.T("plans.count", len(data.Items)) }</span>
+			</div>
+			if len(data.Items) == 0 {
+				<p class="px-4 py-6 text-center text-sm text-muted">{ p.T.T("plans.no_cases") }</p>
+			} else {
+				<table class="w-full">
+					<tbody class="divide-line divide-y">
+						for _, item := range data.Items {
+							@planItemRow(p, data, item)
+						}
+					</tbody>
+				</table>
+			}
+			if data.Access.CanEdit() {
+				<div class="border-line border-t bg-surface-2 px-4 py-4">
+					@addCaseToPlanForm(p, data)
+				</div>
+			}
+		</section>
+	}
+}
+
+templ planItemRow(p Page, data PlanDetailData, item domain.PlanItem) {
+	<tr class="hover:bg-surface-2">
+		<td class="table-cell w-24 font-mono text-xs text-muted">
+			{ domain.CaseKey(data.Project.Key, item.Seq) }
+		</td>
+		<td class="table-cell">
+			<a href={ templ.SafeURL(caseVersionURL(data.Project.ID, item.CaseID, item.VersionID)) } class="font-medium hover:underline">
+				{ item.Title }
+			</a>
+			<div class="mt-1 flex flex-wrap items-center gap-1.5">
+				<span class="badge bg-surface-3 text-muted">
+					{ p.T.T("plans.pinned_version") } { idString(item.Version) }
+				</span>
+				@PriorityBadge(p, item.Priority)
+				if item.TypeName != "" {
+					<span class="badge bg-surface-3 text-muted">{ item.TypeName }</span>
+				}
+				if item.Outdated() {
+					<span class="badge bg-danger/10 text-danger" title={ p.T.T("plans.outdated_hint") }>
+						{ p.T.T("plans.outdated") }
+					</span>
+				}
+				if item.Archived {
+					<span class="badge bg-surface-3 text-muted">{ p.T.T("projects.archived") }</span>
+				}
+			</div>
+		</td>
+		<td class="table-cell w-64">
+			if data.Access.CanEdit() {
+				<div class="flex justify-end gap-2">
+					if item.Outdated() {
+						<form method="post" action={ templ.SafeURL(planURL(data.Project.ID, data.Plan.ID, "cases/"+idString(item.CaseID)+"/sync")) }>
+							<input type="hidden" name="_csrf" value={ p.CSRF }/>
+							<button type="submit" class="btn-secondary btn-sm">{ p.T.T("plans.sync") }</button>
+						</form>
+					}
+					<form method="post" action={ templ.SafeURL(planURL(data.Project.ID, data.Plan.ID, "cases/"+idString(item.CaseID)+"/remove")) }>
+						<input type="hidden" name="_csrf" value={ p.CSRF }/>
+						<button type="submit" class="btn-danger btn-sm">{ p.T.T("common.delete") }</button>
+					</form>
+				</div>
+			}
+		</td>
+	</tr>
+}
+
+templ addCaseToPlanForm(p Page, data PlanDetailData) {
+	if len(data.Available) == 0 {
+		<p class="text-sm text-muted">{ p.T.T("plans.no_ready_cases") }</p>
+	} else {
+		<form method="post" action={ templ.SafeURL(planURL(data.Project.ID, data.Plan.ID, "cases")) } class="flex flex-wrap items-end gap-2">
+			<input type="hidden" name="_csrf" value={ p.CSRF }/>
+			<div class="min-w-64 flex-1">
+				<label class="label text-xs" for="case_id">{ p.T.T("plans.add_case") }</label>
+				<select id="case_id" name="case_id" class="input" required>
+					<option value="">{ p.T.T("plans.select_case") }</option>
+					for _, summary := range data.Available {
+						<option value={ idString(summary.Case.ID) }>
+							{ domain.CaseKey(data.Project.Key, summary.Case.Seq) } — { summary.Version.Title }
+						</option>
+					}
+				</select>
+			</div>
+			<button type="submit" class="btn-primary">{ p.T.T("plans.add_case") }</button>
+		</form>
+	}
+}

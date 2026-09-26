@@ -99,6 +99,19 @@ func (s *Server) Routes() http.Handler {
 					r.Post("/suites/{suiteID}/move", s.handleSuiteMove)
 					r.Post("/suites/{suiteID}/delete", s.handleSuiteDelete)
 
+					r.Route("/plans", func(r chi.Router) {
+						r.Get("/", s.handlePlanList)
+						r.Get("/new", s.handlePlanNew)
+						r.Post("/", s.handlePlanCreate)
+						r.Get("/{planID}", s.handlePlanDetail)
+						r.Get("/{planID}/edit", s.handlePlanEdit)
+						r.Post("/{planID}/edit", s.handlePlanUpdate)
+						r.Post("/{planID}/delete", s.handlePlanDelete)
+						r.Post("/{planID}/cases", s.handlePlanAddCase)
+						r.Post("/{planID}/cases/{caseID}/remove", s.handlePlanRemoveCase)
+						r.Post("/{planID}/cases/{caseID}/sync", s.handlePlanSyncCase)
+					})
+
 					r.Route("/cases", func(r chi.Router) {
 						r.Get("/", s.handleCaseList)
 						r.Get("/new", s.handleCaseNew)

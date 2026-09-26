@@ -38,6 +38,9 @@ templ caseBreadcrumb(p Page, project domain.Project) {
 			<span>/</span>
 			<span class="text-body">{ p.T.T("cases.title") }</span>
 		</div>
+		<a href={ templ.SafeURL(projectURL(project.ID, "plans")) } class="text-sm text-muted hover:text-body">
+			{ p.T.T("plans.title") }
+		</a>
 	</div>
 }
 
