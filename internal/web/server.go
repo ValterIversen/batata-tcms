@@ -124,7 +124,12 @@ func (s *Server) Routes() http.Handler {
 						r.Post("/{runID}/executions/{executionID}/cases/{caseID}/assign", s.handleExecutionAssign)
 						r.Post("/{runID}/executions/{executionID}/cases/{caseID}/attachments", s.handleExecutionAttach)
 						r.Get("/{runID}/executions/{executionID}/report", s.handleBugReport)
+						r.Get("/{runID}/executions/{executionID}/summary", s.handleExecutionSummary)
+						r.Get("/{runID}/executions/{executionID}/summary/export.csv", s.handleExecutionSummaryCSV)
 					})
+
+					r.Get("/reports", s.handleProjectReport)
+					r.Get("/reports/export.csv", s.handleProjectReportCSV)
 
 					r.Route("/bugs", func(r chi.Router) {
 						r.Get("/", s.handleBugList)

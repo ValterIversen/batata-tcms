@@ -9,7 +9,19 @@
       "Bash(curl -s -b f4.txt \"http://localhost:8095/projects/1/runs/1/executions/1\")",
       "Bash(curl -s -b f4.txt \"http://localhost:8095/projects/1/runs/1/executions/2\")",
       "Bash(curl -s -b f4.txt \"http://localhost:8095/projects/1/runs/1/executions/1?case=2\")",
-      "Bash(curl -s -b f5.txt \"http://localhost:8094/projects/1/bugs/new?execution=1&case=1\")"
+      "Bash(curl -s -b f5.txt \"http://localhost:8094/projects/1/bugs/new?execution=1&case=1\")",
+      "Bash(node scripts/validate_palette.js \"#0ca30c,#d03b3b,#ec835a,#fab219,#94a3b8\" --mode light)",
+      "Bash(node scripts/validate_palette.js \"#116b33,#ef7a6a,#d99000\" --pairs all --mode light)",
+      "Bash(node scripts/validate_palette.js \"#116b33,#ef7a6a,#3b6fd4\" --pairs all --mode light)",
+      "Bash(node scripts/validate_palette.js --help)",
+      "Bash(node scripts/validate_palette.js \"#3fbd6b,#f4907f,#6b9bf0\" --pairs all --mode dark --surface \"#0b1120\")",
+      "Bash(ls /Applications | grep -iE \"chrome|chromium|edge|firefox\" ; which chromium chrome google-chrome 2>/dev/null; ls ~/Library/Caches/ms-playwright 2>/dev/null | head -3)",
+      "Read(//Applications/**)",
+      "Read(//Users/valtersouza/Library/Caches/ms-playwright/**)",
+      "Bash(curl -s -b f6.txt \"http://localhost:8093/projects/1/reports\" -o /tmp/rel.html -w \"http=%{http_code}\\\\n\")",
+      "Bash(find ~/Library/Caches/ms-playwright/chromium_headless_shell-1243 -type f -name \"*headless*\" -maxdepth 4 2>/dev/null | head -3; find ~/Library/Caches/ms-playwright/chromium-1243 -maxdepth 4 -name \"Chromium\" -o -maxdepth 4 -name \"Google Chrome for Testing\" 2>/dev/null | head -3)",
+      "Read(//Users/valtersouza/Library/Caches/ms-playwright/chromium_headless_shell-1243/**)",
+      "Read(//Users/valtersouza/Library/Caches/ms-playwright/chromium-1243/**)"
     ]
   }
 }

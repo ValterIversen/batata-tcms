@@ -80,10 +80,10 @@ Tudo por variáveis de ambiente, todas opcionais:
 - [x] Bugs com severidade, situação, anexos e link externo (Jira, GitHub)
 - [x] Bug pré-preenchido a partir do caso que falhou
 - [x] Bug report da execução, pronto para imprimir ou salvar em PDF
+- [x] Relatórios de cobertura, evolução da aprovação e bugs, com CSV e PDF
 
 **Em construção**
 
-- [ ] Relatórios de aprovação, cobertura e bugs
 - [ ] API REST `/api/v1` com token, OpenAPI e webhooks
 
 O escopo completo está em [docs/ESPECIFICACAO.md](docs/ESPECIFICACAO.md).

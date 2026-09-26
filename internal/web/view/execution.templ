@@ -69,6 +69,12 @@ templ executionHeader(p Page, data ExecutionData) {
 				</div>
 				<div class="flex flex-wrap gap-2">
 				<a
+					href={ templ.SafeURL(executionURL(data.Project.ID, data.Run.ID, data.Execution.ID, "summary")) }
+					class="btn-secondary btn-sm"
+				>
+					{ p.T.T("reports.execution") }
+				</a>
+				<a
 					href={ templ.SafeURL(executionURL(data.Project.ID, data.Run.ID, data.Execution.ID, "report")) }
 					class="btn-secondary btn-sm"
 				>

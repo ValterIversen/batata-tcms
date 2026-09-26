@@ -1,0 +1,276 @@
+package view
+
+import "github.com/valteriversen/batata-tcms/internal/domain"
+
+// ProjectReportData é o relatório do projeto.
+type ProjectReportData struct {
+	Report      domain.ProjectReport
+	GeneratedAt string
+}
+
+templ ProjectReportPage(p Page, data ProjectReportData) {
+	@AppLayout(p, p.T.T("reports.project")) {
+		<div class="mb-4 flex flex-wrap items-center justify-between gap-2">
+			<div class="flex items-center gap-2 text-sm text-muted print:hidden">
+				<a href="/projects" class="hover:text-body">{ p.T.T("projects.title") }</a>
+				<span>/</span>
+				<a href={ templ.SafeURL(projectURL(data.Report.Project.ID)) } class="hover:text-body">
+					{ data.Report.Project.Name }
+				</a>
+				<span>/</span>
+				<span class="text-body">{ p.T.T("reports.title") }</span>
+			</div>
+			<div class="flex gap-2 print:hidden">
+				<a href={ templ.SafeURL(reportsURL(data.Report.Project.ID, "export.csv")) } class="btn-secondary btn-sm">
+					{ p.T.T("reports.export_csv") }
+				</a>
+				<button type="button" class="btn-primary btn-sm" onclick="window.print()">
+					{ p.T.T("report.print") }
+				</button>
+			</div>
+		</div>
+		<header class="mb-5">
+			<h2 class="text-lg font-semibold">{ p.T.T("reports.project") } · { data.Report.Project.Name }</h2>
+			<p class="mt-0.5 text-xs text-muted">{ p.T.T("report.generated_at", data.GeneratedAt) }</p>
+		</header>
+		<div class="mb-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+			@StatTile(p.T.T("reports.coverage"), percentLabel(data.Report.Coverage()), p.T.T("reports.coverage_hint"))
+			@StatTile(p.T.T("reports.cases"), countLabel(data.Report.TotalCases), casesHint(p, data.Report))
+			@StatTile(p.T.T("reports.executions"), countLabel(data.Report.TotalExecutions), executionsHint(p, data.Report))
+			@StatTile(p.T.T("reports.pending_bugs"), countLabel(data.Report.Bugs.PendingCount), bugsHint(p, data.Report))
+		</div>
+		<section class="card mb-4 p-5">
+			<div class="mb-3">
+				<h3 class="text-sm font-semibold">{ p.T.T("reports.pass_rate_evolution") }</h3>
+				<p class="mt-0.5 text-xs text-muted">{ p.T.T("reports.pass_rate_hint") }</p>
+			</div>
+			@PassRateChart(p, data.Report.History)
+		</section>
+		<div class="mb-4 grid gap-4 lg:grid-cols-2">
+			<section class="card p-5">
+				<h3 class="mb-3 text-sm font-semibold">{ p.T.T("reports.bugs_by_severity") }</h3>
+				@BarChart(severityBars(p, data.Report.Bugs))
+			</section>
+			<section class="card p-5">
+				<h3 class="mb-3 text-sm font-semibold">{ p.T.T("reports.bugs_by_status") }</h3>
+				@BarChart(bugStatusBars(p, data.Report.Bugs))
+			</section>
+		</div>
+		<section class="card mb-4 p-5">
+			<h3 class="mb-3 text-sm font-semibold">{ p.T.T("reports.bugs_per_week") }</h3>
+			@WeeklyChart(p, data.Report.BugsPerWeek)
+		</section>
+		if len(data.Report.History) > 0 {
+			@executionTable(p, data.Report)
+		}
+	}
+}
+
+// executionTable é a tabela que acompanha o gráfico: quem não distingue as
+// cores, ou está lendo no papel, encontra os mesmos números aqui.
+templ executionTable(p Page, report domain.ProjectReport) {
+	<section class="card overflow-hidden">
+		<h3 class="border-line border-b px-5 py-3 text-sm font-semibold">
+			{ p.T.T("reports.execution_list") }
+		</h3>
+		<table class="w-full">
+			<thead class="border-line border-b bg-surface-2">
+				<tr>
+					<th class="table-header">{ p.T.T("runs.title") }</th>
+					<th class="table-header">{ p.T.T("reports.date") }</th>
+					<th class="table-header text-right">{ p.T.T("result.passed") }</th>
+					<th class="table-header text-right">{ p.T.T("result.failed") }</th>
+					<th class="table-header text-right">{ p.T.T("result.blocked") }</th>
+					<th class="table-header text-right">{ p.T.T("result.skipped") }</th>
+					<th class="table-header text-right">{ p.T.T("exec.pass_rate") }</th>
+				</tr>
+			</thead>
+			<tbody class="divide-line divide-y">
+				for _, point := range reverseHistory(report.History) {
+					<tr class="hover:bg-surface-2">
+						<td class="table-cell">
+							<a
+								href={ templ.SafeURL(executionURL(report.Project.ID, point.RunID, point.ExecutionID)) }
+								class="hover:underline"
+							>
+								{ point.RunName } · { p.T.T("runs.execution_number", point.Number) }
+							</a>
+						</td>
+						<td class="table-cell text-muted">{ longDate(point.Date) }</td>
+						<td class="table-cell text-right tabular-nums">{ countLabel(point.Progress.Passed) }</td>
+						<td class="table-cell text-right tabular-nums">{ countLabel(point.Progress.Failed) }</td>
+						<td class="table-cell text-right tabular-nums">{ countLabel(point.Progress.Blocked) }</td>
+						<td class="table-cell text-right tabular-nums">{ countLabel(point.Progress.Skipped) }</td>
+						<td class="table-cell text-right font-medium tabular-nums">
+							{ percentLabel(point.Progress.PassRate()) }
+						</td>
+					</tr>
+				}
+			</tbody>
+		</table>
+	</section>
+}
+
+// ExecutionReportData é o relatório de uma execução.
+type ExecutionReportData struct {
+	Report      domain.ExecutionReport
+	GeneratedAt string
+}
+
+templ ExecutionReportPage(p Page, data ExecutionReportData) {
+	@AppLayout(p, p.T.T("reports.execution")) {
+		<div class="mb-4 flex flex-wrap items-center justify-between gap-2 print:hidden">
+			<div class="flex items-center gap-2 text-sm text-muted">
+				<a href={ templ.SafeURL(runURL(data.Report.Project.ID, data.Report.Run.ID)) } class="hover:text-body">
+					{ data.Report.Run.Name }
+				</a>
+				<span>/</span>
+				<a
+					href={ templ.SafeURL(executionURL(data.Report.Project.ID, data.Report.Run.ID, data.Report.Execution.ID)) }
+					class="hover:text-body"
+				>
+					{ p.T.T("runs.execution_number", data.Report.Execution.Number) }
+				</a>
+				<span>/</span>
+				<span class="text-body">{ p.T.T("reports.title") }</span>
+			</div>
+			<div class="flex gap-2">
+				<a
+					href={ templ.SafeURL(executionURL(data.Report.Project.ID, data.Report.Run.ID, data.Report.Execution.ID, "report")) }
+					class="btn-secondary btn-sm"
+				>
+					{ p.T.T("report.open_report") }
+				</a>
+				<a
+					href={ templ.SafeURL(executionURL(data.Report.Project.ID, data.Report.Run.ID, data.Report.Execution.ID, "summary/export.csv")) }
+					class="btn-secondary btn-sm"
+				>
+					{ p.T.T("reports.export_csv") }
+				</a>
+				<button type="button" class="btn-primary btn-sm" onclick="window.print()">
+					{ p.T.T("report.print") }
+				</button>
+			</div>
+		</div>
+		<header class="mb-5">
+			<h2 class="text-lg font-semibold">
+				{ data.Report.Run.Name } · { p.T.T("runs.execution_number", data.Report.Execution.Number) }
+			</h2>
+			<p class="mt-0.5 text-xs text-muted">
+				{ data.Report.Project.Name }
+				if data.Report.Run.Environment != "" {
+					· { data.Report.Run.Environment }
+				}
+				if data.Report.Run.Build != "" {
+					· { data.Report.Run.Build }
+				}
+				· { p.T.T("report.generated_at", data.GeneratedAt) }
+			</p>
+		</header>
+		<div class="mb-5 grid gap-3 sm:grid-cols-3">
+			@StatTile(p.T.T("exec.pass_rate"), percentLabel(data.Report.Execution.Progress.PassRate()), passRateHint(p, data.Report.Execution.Progress))
+			@StatTile(p.T.T("reports.results"), countLabel(data.Report.Execution.Progress.Total), executedHint(p, data.Report.Execution.Progress))
+			@StatTile(p.T.T("bugs.title"), countLabel(len(data.Report.Bugs)), pendingBugsHint(p, data.Report.Bugs))
+		</div>
+		<section class="card mb-4 p-5">
+			<h3 class="mb-3 text-sm font-semibold">{ p.T.T("exec.progress") }</h3>
+			@StatusBar(p, data.Report.Execution.Progress)
+		</section>
+		<section class="card mb-4 overflow-hidden">
+			<h3 class="border-line border-b px-5 py-3 text-sm font-semibold">
+				{ p.T.T("reports.failures") }
+			</h3>
+			if len(data.Report.Failures) == 0 {
+				<p class="px-5 py-6 text-center text-sm text-muted">{ p.T.T("reports.no_failures") }</p>
+			} else {
+				<div class="divide-line divide-y">
+					for _, failure := range data.Report.Failures {
+						@failureBlock(p, data.Report, failure)
+					}
+				</div>
+			}
+		</section>
+		@resultTable(p, data.Report)
+	}
+}
+
+templ failureBlock(p Page, report domain.ExecutionReport, failure domain.FailureWithBugs) {
+	<div class="break-inside-avoid px-5 py-4">
+		<div class="flex flex-wrap items-center gap-2">
+			<span class="font-mono text-xs text-muted">
+				{ domain.CaseKey(report.Project.Key, failure.Result.Seq) }
+			</span>
+			<span class={ "badge", resultBadgeClass(failure.Result.Status) }>
+				{ p.T.T("result." + string(failure.Result.Status)) }
+			</span>
+			if failure.Result.ExecutedByName != "" {
+				<span class="text-xs text-muted">{ failure.Result.ExecutedByName }</span>
+			}
+		</div>
+		<p class="mt-1.5 font-medium">{ failure.Result.Title }</p>
+		if failure.Result.Comment != "" {
+			<p class="mt-1 whitespace-pre-wrap text-sm text-muted">{ failure.Result.Comment }</p>
+		}
+		<div class="mt-2">
+			<p class="text-xs font-semibold uppercase tracking-wide text-muted">
+				{ p.T.T("reports.linked_bugs") }
+			</p>
+			if len(failure.Bugs) == 0 {
+				<p class="mt-1 text-xs text-muted">{ p.T.T("reports.no_linked_bugs") }</p>
+			} else {
+				<ul class="mt-1.5 space-y-1">
+					for _, bug := range failure.Bugs {
+						<li class="flex flex-wrap items-center gap-2 text-sm">
+							<a href={ templ.SafeURL(bugURL(report.Project.ID, bug.ID)) } class="font-mono text-xs hover:underline">
+								{ domain.BugKey(report.Project.Key, bug.Seq) }
+							</a>
+							<span>{ bug.Title }</span>
+							@SeverityBadge(p, bug.Severity)
+							@BugStatusBadge(p, bug.Status)
+						</li>
+					}
+				</ul>
+			}
+		</div>
+	</div>
+}
+
+templ resultTable(p Page, report domain.ExecutionReport) {
+	<section class="card overflow-hidden">
+		<h3 class="border-line border-b px-5 py-3 text-sm font-semibold">
+			{ p.T.T("reports.results") }
+		</h3>
+		<table class="w-full">
+			<thead class="border-line border-b bg-surface-2">
+				<tr>
+					<th class="table-header w-24">ID</th>
+					<th class="table-header">{ p.T.T("common.name") }</th>
+					<th class="table-header w-32">{ p.T.T("common.status") }</th>
+					<th class="table-header w-40">{ p.T.T("exec.executed_by") }</th>
+				</tr>
+			</thead>
+			<tbody class="divide-line divide-y">
+				for _, result := range report.Results {
+					<tr class="hover:bg-surface-2">
+						<td class="table-cell font-mono text-xs text-muted">
+							{ domain.CaseKey(report.Project.Key, result.Seq) }
+						</td>
+						<td class="table-cell">{ result.Title }</td>
+						<td class="table-cell">
+							<span class={ "badge whitespace-nowrap", resultBadgeClass(result.Status) }>
+								{ p.T.T("result." + string(result.Status)) }
+							</span>
+						</td>
+						<td class="table-cell text-sm text-muted">
+							if result.ExecutedByName != "" {
+								{ result.ExecutedByName }
+							} else {
+								—
+							}
+						</td>
+					</tr>
+				}
+			</tbody>
+		</table>
+	</section>
+}

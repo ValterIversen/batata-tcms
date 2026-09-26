@@ -26,6 +26,24 @@
   --text: #0f172a;
   --text-muted: #64748b;
   --danger: #dc2626;
+
+  /*
+    Cores dos gráficos. Elas NÃO seguem a paleta da organização de propósito:
+    são cores de estado, validadas para daltonismo (verde x vermelho x azul com
+    ΔE >= 15 no tema claro). Verde e vermelho também diferem em luminosidade,
+    então nunca dependem só do matiz — todo gráfico traz rótulo e tabela.
+  */
+  --chart-passed: #116b33;
+  --chart-failed: #ef7a6a;
+  --chart-blocked: #3b6fd4;
+  --chart-skipped: #94a3b8;
+  --chart-notrun: #e2e8f0;
+
+  /* Gravidade é magnitude: um matiz só, do claro ao escuro. */
+  --chart-sev-low: #f9cdbf;
+  --chart-sev-medium: #f0a086;
+  --chart-sev-high: #dd6a4c;
+  --chart-sev-critical: #a8321c;
 }
 
 [data-theme="dark"] {
@@ -36,6 +54,18 @@
   --text: #e8eefc;
   --text-muted: #94a3b8;
   --danger: #f87171;
+
+  /* Passos próprios para o fundo escuro, validados contra ele. */
+  --chart-passed: #31ad68;
+  --chart-failed: #c9543f;
+  --chart-blocked: #5688e9;
+  --chart-skipped: #64748b;
+  --chart-notrun: #23304d;
+
+  --chart-sev-low: #52362c;
+  --chart-sev-medium: #8f5340;
+  --chart-sev-high: #c96a4e;
+  --chart-sev-critical: #ef8a68;
 }
 
 @theme inline {
