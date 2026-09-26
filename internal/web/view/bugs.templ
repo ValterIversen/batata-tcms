@@ -1,0 +1,419 @@
+package view
+
+import "github.com/valteriversen/batata-tcms/internal/domain"
+
+// BugsData é a listagem de bugs do projeto.
+type BugsData struct {
+	Project domain.Project
+	Access  domain.Access
+	Bugs    []domain.Bug
+	Members []domain.Member
+	Filter  domain.BugFilter
+}
+
+templ BugsPage(p Page, data BugsData) {
+	@AppLayout(p, data.Project.Name) {
+		@bugBreadcrumb(p, data.Project, "")
+		@PageHeader(p.T.T("bugs.title"), "") {
+			if data.Access.CanEdit() {
+				<a href={ templ.SafeURL(bugsURL(data.Project.ID, "new")) } class="btn-primary btn-sm">
+					@iconPlus()
+					{ p.T.T("bugs.new") }
+				</a>
+			}
+		}
+		@bugFilters(p, data)
+		if len(data.Bugs) == 0 {
+			@EmptyState(p.T.T("bugs.empty"), p.T.T("bugs.empty_hint")) {
+				if data.Access.CanEdit() {
+					<a href={ templ.SafeURL(bugsURL(data.Project.ID, "new")) } class="btn-primary mt-3">
+						@iconPlus()
+						{ p.T.T("bugs.new") }
+					</a>
+				}
+			}
+		} else {
+			<div class="card overflow-hidden">
+				<table class="w-full">
+					<tbody class="divide-line divide-y">
+						for _, bug := range data.Bugs {
+							<tr class="hover:bg-surface-2">
+								<td class="table-cell w-24 font-mono text-xs text-muted">
+									{ domain.BugKey(data.Project.Key, bug.Seq) }
+								</td>
+								<td class="table-cell">
+									<a href={ templ.SafeURL(bugURL(data.Project.ID, bug.ID)) } class="font-medium hover:underline">
+										{ bug.Title }
+									</a>
+									<div class="mt-1 flex flex-wrap items-center gap-1.5">
+										@SeverityBadge(p, bug.Severity)
+										@BugStatusBadge(p, bug.Status)
+										if bug.AssigneeName != "" {
+											<span class="badge bg-surface-3 text-muted">{ bug.AssigneeName }</span>
+										}
+										if bug.Environment != "" {
+											<span class="badge bg-surface-3 text-muted">{ bug.Environment }</span>
+										}
+									</div>
+								</td>
+							</tr>
+						}
+					</tbody>
+				</table>
+			</div>
+		}
+	}
+}
+
+templ bugBreadcrumb(p Page, project domain.Project, current string) {
+	<div class="mb-4 flex items-center gap-2 text-sm text-muted">
+		<a href="/projects" class="hover:text-body">{ p.T.T("projects.title") }</a>
+		<span>/</span>
+		<a href={ templ.SafeURL(projectURL(project.ID)) } class="hover:text-body">{ project.Name }</a>
+		<span>/</span>
+		if current == "" {
+			<span class="text-body">{ p.T.T("bugs.title") }</span>
+		} else {
+			<a href={ templ.SafeURL(bugsURL(project.ID)) } class="hover:text-body">{ p.T.T("bugs.title") }</a>
+			<span>/</span>
+			<span class="text-body">{ current }</span>
+		}
+	</div>
+}
+
+templ bugFilters(p Page, data BugsData) {
+	<form method="get" class="card mb-3 flex flex-wrap items-end gap-2 p-3">
+		<div class="min-w-48 flex-1">
+			<input type="search" name="q" class="input" placeholder={ p.T.T("bugs.search") } value={ data.Filter.Query }/>
+		</div>
+		<select name="status" class="input w-auto">
+			<option value="">{ p.T.T("bugs.all_status") }</option>
+			for _, status := range domain.BugStatuses {
+				<option value={ string(status) } selected?={ data.Filter.Status == status }>
+					{ p.T.T("bugstatus." + string(status)) }
+				</option>
+			}
+		</select>
+		<select name="severity" class="input w-auto">
+			<option value="">{ p.T.T("bugs.all_severities") }</option>
+			for _, severity := range domain.Severities {
+				<option value={ string(severity) } selected?={ data.Filter.Severity == severity }>
+					{ p.T.T("severity." + string(severity)) }
+				</option>
+			}
+		</select>
+		if len(data.Members) > 0 {
+			<select name="assignee" class="input w-auto">
+				<option value="">{ p.T.T("bugs.all_assignees") }</option>
+				for _, member := range data.Members {
+					<option value={ idString(member.UserID) } selected?={ data.Filter.AssigneeID == member.UserID }>
+						{ member.UserName }
+					</option>
+				}
+			</select>
+		}
+		<button type="submit" class="btn-secondary">{ p.T.T("common.search") }</button>
+		<a href={ templ.SafeURL(bugsURL(data.Project.ID)) } class="btn-secondary">{ p.T.T("cases.clear_filters") }</a>
+	</form>
+}
+
+templ SeverityBadge(p Page, severity domain.Severity) {
+	<span
+		class={ "badge",
+			templ.KV("bg-surface-3 text-muted", severity == domain.SeverityLow),
+			templ.KV("bg-brand/15 text-brand", severity == domain.SeverityMedium),
+			templ.KV("bg-danger/10 text-danger", severity == domain.SeverityHigh || severity == domain.SeverityCritical) }
+	>
+		{ p.T.T("severity." + string(severity)) }
+	</span>
+}
+
+templ BugStatusBadge(p Page, status domain.BugStatus) {
+	<span
+		class={ "badge",
+			templ.KV("bg-danger/10 text-danger", status == domain.BugOpen),
+			templ.KV("bg-brand/15 text-brand", status == domain.BugInProgress),
+			templ.KV("bg-accent/15 text-accent", status == domain.BugResolved),
+			templ.KV("bg-surface-3 text-muted", status == domain.BugClosed || status == domain.BugNotABug) }
+	>
+		{ p.T.T("bugstatus." + string(status)) }
+	</span>
+}
+
+// BugFormData alimenta o formulário de bug, que também é usado ao abrir um bug
+// a partir de um caso que falhou.
+type BugFormData struct {
+	Project domain.Project
+	Form    Form
+	Members []domain.Member
+	Bug     *domain.Bug
+	BackURL string
+}
+
+templ BugFormPage(p Page, data BugFormData) {
+	@AppLayout(p, bugFormTitle(p, data.Bug)) {
+		<div class="max-w-2xl">
+			@BackLink(data.BackURL, p.T.T("common.back"))
+			<form method="post" action={ templ.SafeURL(bugFormAction(data)) } class="card p-6">
+				<input type="hidden" name="_csrf" value={ p.CSRF }/>
+				<input type="hidden" name="case_id" value={ data.Form.Value("case_id") }/>
+				<input type="hidden" name="execution_id" value={ data.Form.Value("execution_id") }/>
+				<div class="space-y-4">
+					<div>
+						<label class="label" for="title">{ p.T.T("common.name") }</label>
+						<input
+							id="title"
+							name="title"
+							type="text"
+							class={ data.Form.InputClass("title") }
+							value={ data.Form.Value("title") }
+							required
+							autofocus
+						/>
+						@FieldError(p.T, data.Form, "title")
+					</div>
+					<div class="grid gap-4 sm:grid-cols-3">
+						<div>
+							<label class="label" for="severity">{ p.T.T("bugs.severity") }</label>
+							<select id="severity" name="severity" class="input">
+								for _, severity := range domain.Severities {
+									<option value={ string(severity) } selected?={ data.Form.Value("severity") == string(severity) }>
+										{ p.T.T("severity." + string(severity)) }
+									</option>
+								}
+							</select>
+							@FieldError(p.T, data.Form, "severity")
+						</div>
+						<div>
+							<label class="label" for="status">{ p.T.T("bugs.status") }</label>
+							<select id="status" name="status" class="input">
+								for _, status := range domain.BugStatuses {
+									<option value={ string(status) } selected?={ data.Form.Value("status") == string(status) }>
+										{ p.T.T("bugstatus." + string(status)) }
+									</option>
+								}
+							</select>
+							@FieldError(p.T, data.Form, "status")
+						</div>
+						<div>
+							<label class="label" for="environment">{ p.T.T("bugs.environment") }</label>
+							<input
+								id="environment"
+								name="environment"
+								type="text"
+								class={ data.Form.InputClass("environment") }
+								value={ data.Form.Value("environment") }
+							/>
+						</div>
+					</div>
+					<div>
+						<label class="label" for="description">{ p.T.T("common.description") }</label>
+						<textarea id="description" name="description" rows="3" class={ data.Form.InputClass("description") }>{ data.Form.Value("description") }</textarea>
+					</div>
+					<div>
+						<label class="label" for="steps">{ p.T.T("bugs.steps") }</label>
+						<textarea id="steps" name="steps" rows="4" class={ data.Form.InputClass("steps") }>{ data.Form.Value("steps") }</textarea>
+					</div>
+					<div class="grid gap-4 sm:grid-cols-2">
+						<div>
+							<label class="label" for="actual">{ p.T.T("bugs.actual") }</label>
+							<textarea id="actual" name="actual" rows="3" class={ data.Form.InputClass("actual") }>{ data.Form.Value("actual") }</textarea>
+						</div>
+						<div>
+							<label class="label" for="expected">{ p.T.T("bugs.expected") }</label>
+							<textarea id="expected" name="expected" rows="3" class={ data.Form.InputClass("expected") }>{ data.Form.Value("expected") }</textarea>
+						</div>
+					</div>
+					<div class="grid gap-4 sm:grid-cols-2">
+						<div>
+							<label class="label" for="assignee_id">{ p.T.T("bugs.assignee") }</label>
+							<select id="assignee_id" name="assignee_id" class="input">
+								<option value="0">{ p.T.T("bugs.unassigned") }</option>
+								for _, member := range data.Members {
+									<option value={ idString(member.UserID) } selected?={ data.Form.Value("assignee_id") == idString(member.UserID) }>
+										{ member.UserName }
+									</option>
+								}
+							</select>
+							@FieldError(p.T, data.Form, "assignee_id")
+						</div>
+						<div>
+							<label class="label" for="external_link">{ p.T.T("bugs.external_link") }</label>
+							<input
+								id="external_link"
+								name="external_link"
+								type="url"
+								class={ data.Form.InputClass("external_link") }
+								value={ data.Form.Value("external_link") }
+								placeholder="https://..."
+							/>
+							<p class="hint">{ p.T.T("bugs.external_link_hint") }</p>
+							@FieldError(p.T, data.Form, "external_link")
+						</div>
+					</div>
+				</div>
+				<div class="mt-6 flex gap-2">
+					<button type="submit" class="btn-primary">{ p.T.T("common.save") }</button>
+					<a href={ templ.SafeURL(data.BackURL) } class="btn-secondary">{ p.T.T("common.cancel") }</a>
+				</div>
+			</form>
+		</div>
+	}
+}
+
+// BugDetailData é a tela de um bug.
+type BugDetailData struct {
+	Project domain.Project
+	Access  domain.Access
+	Bug     domain.Bug
+	RunName string
+	ExecNum int64
+}
+
+templ BugDetailPage(p Page, data BugDetailData) {
+	@AppLayout(p, data.Bug.Title) {
+		@bugBreadcrumb(p, data.Project, domain.BugKey(data.Project.Key, data.Bug.Seq))
+		<div class="grid gap-4 lg:grid-cols-[1fr_18rem]">
+			<div class="min-w-0 space-y-4">
+				<div class="card p-5">
+					<div class="flex flex-wrap items-center gap-2">
+						<span class="badge bg-surface-3 font-mono text-muted">
+							{ domain.BugKey(data.Project.Key, data.Bug.Seq) }
+						</span>
+						@SeverityBadge(p, data.Bug.Severity)
+						@BugStatusBadge(p, data.Bug.Status)
+						if data.Bug.Environment != "" {
+							<span class="badge bg-surface-3 text-muted">{ data.Bug.Environment }</span>
+						}
+					</div>
+					<h2 class="mt-3 text-lg font-semibold">{ data.Bug.Title }</h2>
+					if data.Bug.Description != "" {
+						<p class="mt-2 whitespace-pre-wrap text-sm">{ data.Bug.Description }</p>
+					}
+				</div>
+				@bugSection(p.T.T("bugs.steps"), data.Bug.Steps)
+				<div class="grid gap-4 sm:grid-cols-2">
+					@bugSection(p.T.T("bugs.actual"), data.Bug.Actual)
+					@bugSection(p.T.T("bugs.expected"), data.Bug.Expected)
+				</div>
+				@bugAttachments(p, data)
+			</div>
+			<div class="space-y-4">
+				@bugMeta(p, data)
+				if data.Access.CanEdit() {
+					<div class="card flex flex-col gap-2 p-4">
+						<a href={ templ.SafeURL(bugURL(data.Project.ID, data.Bug.ID, "edit")) } class="btn-primary">
+							{ p.T.T("common.edit") }
+						</a>
+						if data.Access.CanAdmin() {
+							<form
+								method="post"
+								action={ templ.SafeURL(bugURL(data.Project.ID, data.Bug.ID, "delete")) }
+								onsubmit="return confirm(this.dataset.confirm)"
+								data-confirm={ p.T.T("common.confirm_delete") }
+							>
+								<input type="hidden" name="_csrf" value={ p.CSRF }/>
+								<button type="submit" class="btn-danger w-full">{ p.T.T("common.delete") }</button>
+							</form>
+						}
+					</div>
+				}
+			</div>
+		</div>
+	}
+}
+
+templ bugSection(title, content string) {
+	if content != "" {
+		<div class="card p-5">
+			<h3 class="text-xs font-semibold uppercase tracking-wide text-muted">{ title }</h3>
+			<p class="mt-2 whitespace-pre-wrap text-sm">{ content }</p>
+		</div>
+	}
+}
+
+templ bugMeta(p Page, data BugDetailData) {
+	<div class="card space-y-3 p-4 text-sm">
+		if data.Bug.ReporterName != "" {
+			<div>
+				<p class="text-xs text-muted">{ p.T.T("bugs.reporter") }</p>
+				<p>{ data.Bug.ReporterName }</p>
+			</div>
+		}
+		<div>
+			<p class="text-xs text-muted">{ p.T.T("bugs.assignee") }</p>
+			if data.Bug.AssigneeName != "" {
+				<p>{ data.Bug.AssigneeName }</p>
+			} else {
+				<p class="text-muted">{ p.T.T("bugs.unassigned") }</p>
+			}
+		</div>
+		if data.Bug.CaseID != nil {
+			<div>
+				<p class="text-xs text-muted">{ p.T.T("bugs.linked_case") }</p>
+				<a href={ templ.SafeURL(caseURL(data.Project.ID, *data.Bug.CaseID)) } class="font-mono text-xs hover:underline">
+					{ domain.CaseKey(data.Project.Key, data.Bug.CaseSeq) }
+				</a>
+			</div>
+		}
+		if data.Bug.ExecutionID != nil && data.RunName != "" {
+			<div>
+				<p class="text-xs text-muted">{ p.T.T("bugs.linked_execution") }</p>
+				<p>{ data.RunName } · { p.T.T("runs.execution_number", data.ExecNum) }</p>
+			</div>
+		}
+		if data.Bug.ExternalLink != "" {
+			<div>
+				<p class="text-xs text-muted">{ p.T.T("bugs.external_link") }</p>
+				<a href={ templ.SafeURL(data.Bug.ExternalLink) } target="_blank" rel="noopener noreferrer" class="break-all text-brand hover:underline">
+					{ data.Bug.ExternalLink }
+				</a>
+			</div>
+		}
+	</div>
+}
+
+templ bugAttachments(p Page, data BugDetailData) {
+	<div class="card p-5">
+		<h3 class="text-xs font-semibold uppercase tracking-wide text-muted">
+			{ p.T.T("exec.attachments") }
+		</h3>
+		if len(data.Bug.Attachments) > 0 {
+			<ul class="mt-3 flex flex-wrap gap-3">
+				for _, attachment := range data.Bug.Attachments {
+					<li class="w-40">
+						<a href={ templ.SafeURL(attachmentURL(attachment.ID)) } target="_blank" class="block">
+							if attachment.IsImage() {
+								<img src={ attachmentURL(attachment.ID) } alt={ attachment.Filename } class="border-line h-24 w-full rounded-lg border object-cover"/>
+							} else {
+								<div class="border-line flex h-24 items-center justify-center rounded-lg border bg-surface-2 text-xs text-muted">
+									{ attachment.Filename }
+								</div>
+							}
+							<p class="mt-1 truncate text-xs">{ attachment.Filename }</p>
+							<p class="text-xs text-muted">{ humanSize(attachment.Size) }</p>
+						</a>
+						if data.Access.CanEdit() {
+							<form method="post" action={ templ.SafeURL(attachmentURL(attachment.ID) + "/delete") } class="mt-1">
+								<input type="hidden" name="_csrf" value={ p.CSRF }/>
+								<button type="submit" class="btn-danger btn-sm">{ p.T.T("common.delete") }</button>
+							</form>
+						}
+					</li>
+				}
+			</ul>
+		}
+		if data.Access.CanEdit() {
+			<form
+				method="post"
+				action={ templ.SafeURL(bugURL(data.Project.ID, data.Bug.ID, "attachments")) }
+				enctype="multipart/form-data"
+				class="mt-3 flex flex-wrap items-end gap-2"
+			>
+				<input type="hidden" name="_csrf" value={ p.CSRF }/>
+				<input type="file" name="file" class="input max-w-xs" required/>
+				<button type="submit" class="btn-secondary">{ p.T.T("exec.attach") }</button>
+			</form>
+		}
+	</div>
+}

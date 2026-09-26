@@ -27,6 +27,7 @@ type Server struct {
 	log      *slog.Logger
 	cfg      config.Config
 	oneshot  *oneshotStore
+	now      func() time.Time
 }
 
 func NewServer(svc *service.Services, bundle *i18n.Bundle, sessions *auth.Manager, assets fs.FS, log *slog.Logger, cfg config.Config) *Server {
@@ -38,6 +39,7 @@ func NewServer(svc *service.Services, bundle *i18n.Bundle, sessions *auth.Manage
 		log:      log,
 		cfg:      cfg,
 		oneshot:  newOneshotStore(2 * time.Minute),
+		now:      func() time.Time { return time.Now() },
 	}
 }
 
@@ -121,6 +123,18 @@ func (s *Server) Routes() http.Handler {
 						r.Post("/{runID}/executions/{executionID}/cases/{caseID}/result", s.handleExecutionRecord)
 						r.Post("/{runID}/executions/{executionID}/cases/{caseID}/assign", s.handleExecutionAssign)
 						r.Post("/{runID}/executions/{executionID}/cases/{caseID}/attachments", s.handleExecutionAttach)
+						r.Get("/{runID}/executions/{executionID}/report", s.handleBugReport)
+					})
+
+					r.Route("/bugs", func(r chi.Router) {
+						r.Get("/", s.handleBugList)
+						r.Get("/new", s.handleBugNew)
+						r.Post("/", s.handleBugCreate)
+						r.Get("/{bugID}", s.handleBugDetail)
+						r.Get("/{bugID}/edit", s.handleBugEdit)
+						r.Post("/{bugID}/edit", s.handleBugUpdate)
+						r.Post("/{bugID}/delete", s.handleBugDelete)
+						r.Post("/{bugID}/attachments", s.handleBugAttach)
 					})
 
 					r.Route("/plans", func(r chi.Router) {

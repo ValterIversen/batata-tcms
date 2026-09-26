@@ -20,6 +20,27 @@ type Attachment struct {
 	CreatedAt  int64
 }
 
+type Bug struct {
+	ID           int64
+	ProjectID    int64
+	Seq          int64
+	Title        string
+	Description  string
+	Steps        string
+	Actual       string
+	Expected     string
+	Severity     string
+	Status       string
+	Environment  string
+	ExternalLink string
+	CaseID       sql.NullInt64
+	ExecutionID  sql.NullInt64
+	ReporterID   sql.NullInt64
+	AssigneeID   sql.NullInt64
+	CreatedAt    int64
+	UpdatedAt    int64
+}
+
 type CaseStep struct {
 	ID        int64
 	VersionID int64

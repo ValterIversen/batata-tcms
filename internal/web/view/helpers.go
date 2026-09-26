@@ -200,6 +200,47 @@ func caseFormBackURL(data CaseFormData) string {
 	return caseURL(data.Project.ID, data.Case.ID)
 }
 
+func bugsURL(projectID int64, suffix ...string) string {
+	url := projectURL(projectID, "bugs")
+	for _, s := range suffix {
+		url += "/" + s
+	}
+	return url
+}
+
+func bugURL(projectID, bugID int64, suffix ...string) string {
+	url := bugsURL(projectID) + "/" + strconv.FormatInt(bugID, 10)
+	for _, s := range suffix {
+		url += "/" + s
+	}
+	return url
+}
+
+func bugFormTitle(p Page, bug *domain.Bug) string {
+	if bug == nil {
+		return p.T.T("bugs.new")
+	}
+	return p.T.T("bugs.edit")
+}
+
+func bugFormAction(data BugFormData) string {
+	if data.Bug == nil {
+		return bugsURL(data.Project.ID)
+	}
+	return bugURL(data.Project.ID, data.Bug.ID, "edit")
+}
+
+// reverseSeverities lista as gravidades da mais alta para a mais baixa, que é a
+// ordem em que o relatório resume.
+func reverseSeverities() []domain.Severity {
+	return []domain.Severity{
+		domain.SeverityCritical,
+		domain.SeverityHigh,
+		domain.SeverityMedium,
+		domain.SeverityLow,
+	}
+}
+
 func executionTitle(p Page, data ExecutionData) string {
 	return data.Run.Name + " · " + p.T.T("runs.execution_number", data.Execution.Number)
 }
@@ -430,4 +471,12 @@ func orgOrAppName(p Page) string {
 		return p.Org.Name
 	}
 	return "Batata"
+}
+
+// newBugFromResultURL abre o formulário de bug já preenchido com os dados do
+// caso que falhou.
+func newBugFromResultURL(projectID, executionID, caseID int64) string {
+	return bugsURL(projectID, "new") +
+		"?execution=" + strconv.FormatInt(executionID, 10) +
+		"&case=" + strconv.FormatInt(caseID, 10)
 }

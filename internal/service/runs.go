@@ -16,6 +16,8 @@ var (
 	ErrExecutionClosed = errors.New("execução encerrada não pode ser alterada")
 	// ErrRunEmpty evita abrir execução sem nenhum caso.
 	ErrRunEmpty = errors.New("a run precisa de ao menos um caso")
+	// ErrNoFileStorage aparece se a instalação subir sem diretório de anexos.
+	ErrNoFileStorage = errors.New("armazenamento de anexos não configurado")
 )
 
 // RunInput são os campos do formulário da run.
@@ -434,7 +436,7 @@ func (s *Services) AttachToResult(ctx context.Context, actor domain.User, execut
 	}
 
 	if s.files == nil {
-		return domain.Attachment{}, errors.New("armazenamento de anexos não configurado")
+		return domain.Attachment{}, ErrNoFileStorage
 	}
 
 	key, size, err := s.files.Save(r, filename)
@@ -541,6 +543,12 @@ func (s *Services) attachmentProject(ctx context.Context, attachment domain.Atta
 			return 0, err
 		}
 		return run.ProjectID, nil
+	case "bug":
+		bug, err := s.store.GetBug(ctx, attachment.OwnerID)
+		if err != nil {
+			return 0, err
+		}
+		return bug.ProjectID, nil
 	default:
 		return 0, domain.ErrNotFound
 	}

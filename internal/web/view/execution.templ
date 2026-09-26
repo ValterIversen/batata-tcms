@@ -67,6 +67,13 @@ templ executionHeader(p Page, data ExecutionData) {
 						</span>
 					</div>
 				</div>
+				<div class="flex flex-wrap gap-2">
+				<a
+					href={ templ.SafeURL(executionURL(data.Project.ID, data.Run.ID, data.Execution.ID, "report")) }
+					class="btn-secondary btn-sm"
+				>
+					{ p.T.T("report.open_report") }
+				</a>
 				if data.Execution.Open() && data.Access.CanEdit() {
 					<form
 						method="post"
@@ -78,6 +85,7 @@ templ executionHeader(p Page, data ExecutionData) {
 						<button type="submit" class="btn-secondary btn-sm">{ p.T.T("exec.close") }</button>
 					</form>
 				}
+				</div>
 			</div>
 			if !data.Execution.Open() {
 				<p class="mt-3 rounded-lg bg-surface-2 px-3 py-2 text-xs text-muted">
@@ -258,6 +266,12 @@ templ executionResultForm(p Page, data ExecutionData) {
 						<span class="ml-1 font-mono text-xs opacity-70">{ shortcutKey(status) }</span>
 					</button>
 				}
+				<a
+					href={ templ.SafeURL(newBugFromResultURL(data.Project.ID, data.Execution.ID, data.Current.CaseID)) }
+					class="btn-secondary"
+				>
+					{ p.T.T("exec.create_bug") }
+				</a>
 				if data.NextCase != 0 {
 					<a
 						id="next-case"

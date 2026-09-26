@@ -77,10 +77,12 @@ Tudo por variáveis de ambiente, todas opcionais:
 - [x] Runs montadas por caso, por suíte ou por plano inteiro
 - [x] Execuções numeradas e repetíveis, com resultados permanentes
 - [x] Tela de execução focada, com atalhos `P` `F` `B` `S` e anexos
+- [x] Bugs com severidade, situação, anexos e link externo (Jira, GitHub)
+- [x] Bug pré-preenchido a partir do caso que falhou
+- [x] Bug report da execução, pronto para imprimir ou salvar em PDF
 
 **Em construção**
 
-- [ ] Bugs e bug report em PDF
 - [ ] Relatórios de aprovação, cobertura e bugs
 - [ ] API REST `/api/v1` com token, OpenAPI e webhooks
 
