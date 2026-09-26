@@ -28,6 +28,13 @@ type Server struct {
 	cfg      config.Config
 	oneshot  *oneshotStore
 	now      func() time.Time
+	api      http.Handler
+}
+
+// WithAPI monta a API REST em /api/v1.
+func (s *Server) WithAPI(handler http.Handler) *Server {
+	s.api = handler
+	return s
 }
 
 func NewServer(svc *service.Services, bundle *i18n.Bundle, sessions *auth.Manager, assets fs.FS, log *slog.Logger, cfg config.Config) *Server {
@@ -52,6 +59,12 @@ func (s *Server) Routes() http.Handler {
 	r.Use(middleware.RealIP)
 	r.Use(middleware.Recoverer)
 	r.Use(middleware.Compress(5))
+
+	// A API REST fica fora do grupo das telas: sem sessão e sem CSRF, porque a
+	// autenticação dela é por token.
+	if s.api != nil {
+		r.Mount("/api/v1", s.api)
+	}
 
 	// Arquivos estáticos são imutáveis: a URL carrega a versão do build.
 	r.Handle("/static/*", s.staticHandler())
@@ -83,6 +96,12 @@ func (s *Server) Routes() http.Handler {
 			r.Post("/account", s.handleAccountSubmit)
 			r.Get(passwordPath, s.handlePasswordForm)
 			r.Post(passwordPath, s.handlePasswordSubmit)
+
+			r.Get("/account/tokens", s.handleTokenList)
+			r.Post("/account/tokens", s.handleTokenCreate)
+			r.Post("/account/tokens/{tokenID}/revoke", s.handleTokenRevoke)
+
+			r.Get("/api/docs", s.handleAPIDocs)
 
 			r.Route("/projects", func(r chi.Router) {
 				r.Get("/", s.handleProjectList)
@@ -127,6 +146,11 @@ func (s *Server) Routes() http.Handler {
 						r.Get("/{runID}/executions/{executionID}/summary", s.handleExecutionSummary)
 						r.Get("/{runID}/executions/{executionID}/summary/export.csv", s.handleExecutionSummaryCSV)
 					})
+
+					r.Get("/webhooks", s.handleWebhookList)
+					r.Post("/webhooks", s.handleWebhookCreate)
+					r.Post("/webhooks/{webhookID}", s.handleWebhookUpdate)
+					r.Post("/webhooks/{webhookID}/delete", s.handleWebhookDelete)
 
 					r.Get("/reports", s.handleProjectReport)
 					r.Get("/reports/export.csv", s.handleProjectReportCSV)

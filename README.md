@@ -81,12 +81,38 @@ Tudo por variáveis de ambiente, todas opcionais:
 - [x] Bug pré-preenchido a partir do caso que falhou
 - [x] Bug report da execução, pronto para imprimir ou salvar em PDF
 - [x] Relatórios de cobertura, evolução da aprovação e bugs, com CSV e PDF
-
-**Em construção**
-
-- [ ] API REST `/api/v1` com token, OpenAPI e webhooks
+- [x] API REST `/api/v1` com token pessoal, OpenAPI e webhooks assinados
 
 O escopo completo está em [docs/ESPECIFICACAO.md](docs/ESPECIFICACAO.md).
+
+## Integração com o CI
+
+Crie um token em **Minha conta → Tokens de API** e envie os resultados no fim do
+pipeline:
+
+```bash
+curl -X POST https://tcms.suaempresa.com/api/v1/projects/APP/results \
+  -H "Authorization: Bearer $BATATA_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "run": "CI main",
+    "plan": "Regressivo",
+    "build": "1.2.3",
+    "close": true,
+    "results": [
+      { "case": "APP-1", "status": "passed" },
+      { "case": "APP-2", "status": "failed", "comment": "Erro 500 ao salvar" }
+    ]
+  }'
+```
+
+A run é reaproveitada pelo nome e a execução aberta continua de onde parou, então
+o pipeline manda sempre o mesmo corpo. Casos desconhecidos voltam em `ignored`
+em vez de derrubar a rodada.
+
+A documentação fica em `/api/docs` e a especificação em `/api/v1/openapi.json`.
+Webhooks por projeto avisam quando uma execução termina ou um bug é registrado,
+assinados com HMAC-SHA256.
 
 ## Como funciona por dentro
 

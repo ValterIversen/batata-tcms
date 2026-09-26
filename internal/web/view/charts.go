@@ -245,3 +245,33 @@ func pendingBugsHint(p Page, bugs []domain.Bug) string {
 	}
 	return fmt.Sprintf("%d %s", pending, p.T.T("report.pending"))
 }
+
+// methodBadgeClass colore o método HTTP na documentação.
+func methodBadgeClass(method string) string {
+	switch method {
+	case "GET":
+		return "bg-brand/15 text-brand"
+	case "POST":
+		return "bg-accent/15 text-accent"
+	default:
+		return "bg-surface-3 text-muted"
+	}
+}
+
+// quickstartSnippet mostra a chamada mais comum: enviar resultados de uma
+// rodada do pipeline.
+func quickstartSnippet(baseURL string) string {
+	return `curl -X POST ` + baseURL + `/projects/APP/results \
+  -H "Authorization: Bearer $BATATA_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "run": "CI main",
+    "plan": "Regressivo",
+    "build": "1.2.3",
+    "close": true,
+    "results": [
+      { "case": "APP-1", "status": "passed" },
+      { "case": "APP-2", "status": "failed", "comment": "Erro 500 ao salvar" }
+    ]
+  }'`
+}

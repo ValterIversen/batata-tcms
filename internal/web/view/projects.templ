@@ -166,6 +166,9 @@ templ ProjectDetailPage(p Page, project domain.Project, access domain.Access, me
 					{ p.T.T("reports.title") }
 				</a>
 				if access.CanAdmin() {
+					<a href={ templ.SafeURL(projectURL(project.ID, "webhooks")) } class="btn-secondary btn-sm">
+						{ p.T.T("webhooks.title") }
+					</a>
 					<a href={ templ.SafeURL(projectURL(project.ID, "edit")) } class="btn-secondary btn-sm">
 						{ p.T.T("common.edit") }
 					</a>

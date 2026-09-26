@@ -105,6 +105,13 @@ templ AccountPage(p Page, form Form) {
 				</div>
 				<a href="/account/password" class="btn-secondary">{ p.T.T("password.submit") }</a>
 			</div>
+			<div class="card flex items-center justify-between p-6">
+				<div>
+					<p class="font-medium">{ p.T.T("tokens.title") }</p>
+					<p class="mt-0.5 text-sm text-muted">{ p.T.T("api.intro") }</p>
+				</div>
+				<a href="/account/tokens" class="btn-secondary">{ p.T.T("common.edit") }</a>
+			</div>
 		</div>
 	}
 }

@@ -10,6 +10,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/valteriversen/batata-tcms/internal/api"
 	"github.com/valteriversen/batata-tcms/internal/assets"
 	"github.com/valteriversen/batata-tcms/internal/auth"
 	"github.com/valteriversen/batata-tcms/internal/config"
@@ -62,8 +63,13 @@ func run(log *slog.Logger) error {
 	}
 	view.AssetVersion = assets.Version()
 
+	// O cliente dos webhooks tem tempo limite próprio: um destino lento não
+	// pode segurar a aplicação.
+	svc = svc.WithWebhooks(&http.Client{Timeout: 15 * time.Second}, log)
+
 	sessions := auth.NewManager(st, cfg.SessionTTL, cfg.SecureCookie)
-	server := web.NewServer(svc, bundle, sessions, staticFS, log, cfg)
+	server := web.NewServer(svc, bundle, sessions, staticFS, log, cfg).
+		WithAPI(api.New(svc, log).Routes())
 
 	httpServer := &http.Server{
 		Addr:              ":" + cfg.Port,

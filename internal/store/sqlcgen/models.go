@@ -8,6 +8,17 @@ import (
 	"database/sql"
 )
 
+type ApiToken struct {
+	ID         int64
+	UserID     int64
+	Name       string
+	TokenHash  string
+	Prefix     string
+	LastUsedAt sql.NullInt64
+	RevokedAt  sql.NullInt64
+	CreatedAt  int64
+}
+
 type Attachment struct {
 	ID         int64
 	OwnerType  string
@@ -225,4 +236,18 @@ type User struct {
 	Active             int64
 	CreatedAt          int64
 	UpdatedAt          int64
+}
+
+type Webhook struct {
+	ID         int64
+	ProjectID  int64
+	Url        string
+	Secret     string
+	Events     string
+	Active     int64
+	LastStatus sql.NullInt64
+	LastError  string
+	LastSentAt sql.NullInt64
+	CreatedAt  int64
+	UpdatedAt  int64
 }

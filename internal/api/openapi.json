@@ -1,0 +1,232 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "Batata TCMS API",
+    "version": "1.0.0",
+    "description": "API REST para integrar o Batata TCMS ao seu pipeline de CI: enviar resultados de testes automatizados e registrar bugs. A autenticação é por token pessoal, criado em Minha conta → Tokens de API.",
+    "license": { "name": "MIT", "url": "https://opensource.org/licenses/MIT" }
+  },
+  "servers": [{ "url": "/api/v1" }],
+  "security": [{ "bearerAuth": [] }],
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "Envie o token no cabeçalho Authorization: Bearer batata_..."
+      }
+    },
+    "schemas": {
+      "Error": {
+        "type": "object",
+        "properties": {
+          "error": { "type": "string", "example": "invalid_token" },
+          "message": { "type": "string" },
+          "fields": { "type": "object", "additionalProperties": { "type": "string" } }
+        }
+      },
+      "Progress": {
+        "type": "object",
+        "properties": {
+          "total": { "type": "integer" },
+          "passed": { "type": "integer" },
+          "failed": { "type": "integer" },
+          "blocked": { "type": "integer" },
+          "skipped": { "type": "integer" },
+          "not_run": { "type": "integer" },
+          "pass_rate": { "type": "integer", "description": "Taxa de aprovação sobre os casos executados, de 0 a 100." }
+        }
+      },
+      "Execution": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "integer" },
+          "number": { "type": "integer" },
+          "status": { "type": "string", "enum": ["open", "closed"] },
+          "progress": { "$ref": "#/components/schemas/Progress" }
+        }
+      },
+      "ResultsRequest": {
+        "type": "object",
+        "required": ["run", "results"],
+        "properties": {
+          "run": {
+            "type": "string",
+            "description": "Nome da run. Se não existir, é criada; se existir, é reaproveitada.",
+            "example": "CI main"
+          },
+          "plan": {
+            "type": "string",
+            "description": "Plano de teste cujos casos entram na run. Opcional depois da primeira chamada.",
+            "example": "Regressivo"
+          },
+          "environment": { "type": "string", "example": "Staging" },
+          "build": { "type": "string", "example": "3.2.0" },
+          "new_execution": {
+            "type": "boolean",
+            "description": "Força uma execução nova em vez de reaproveitar a aberta.",
+            "default": false
+          },
+          "close": {
+            "type": "boolean",
+            "description": "Encerra a execução ao final do envio, disparando os webhooks.",
+            "default": false
+          },
+          "results": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["case", "status"],
+              "properties": {
+                "case": {
+                  "type": "string",
+                  "description": "Identificador do caso: APP-12 ou apenas 12.",
+                  "example": "APP-12"
+                },
+                "status": {
+                  "type": "string",
+                  "enum": ["passed", "failed", "blocked", "skipped", "not_run"]
+                },
+                "comment": { "type": "string", "example": "Erro 500 ao salvar" }
+              }
+            }
+          }
+        }
+      },
+      "ResultsResponse": {
+        "type": "object",
+        "properties": {
+          "project": { "type": "string" },
+          "run": { "type": "object", "properties": { "id": { "type": "integer" }, "name": { "type": "string" } } },
+          "execution": { "$ref": "#/components/schemas/Execution" },
+          "applied": { "type": "integer", "description": "Quantos resultados foram gravados." },
+          "ignored": {
+            "type": "array",
+            "items": { "type": "string" },
+            "description": "Casos que não existem no projeto ou não fazem parte da execução."
+          }
+        }
+      },
+      "Bug": {
+        "type": "object",
+        "properties": {
+          "title": { "type": "string", "example": "Erro 500 ao salvar cupom" },
+          "description": { "type": "string" },
+          "steps": { "type": "string", "description": "Passos para reproduzir." },
+          "actual": { "type": "string" },
+          "expected": { "type": "string" },
+          "severity": { "type": "string", "enum": ["low", "medium", "high", "critical"], "default": "medium" },
+          "status": {
+            "type": "string",
+            "enum": ["open", "in_progress", "resolved", "closed", "not_a_bug"],
+            "default": "open"
+          },
+          "environment": { "type": "string" },
+          "external_link": { "type": "string", "description": "Link no Jira, GitHub etc. Apenas http e https." },
+          "case": { "type": "string", "description": "Caso relacionado, como APP-12." },
+          "execution_id": { "type": "integer", "description": "Execução em que o defeito apareceu." }
+        }
+      }
+    }
+  },
+  "paths": {
+    "/me": {
+      "get": {
+        "summary": "Confere a qual usuário o token pertence",
+        "description": "Use para validar a configuração do pipeline.",
+        "responses": {
+          "200": { "description": "Usuário do token" },
+          "401": {
+            "description": "Token ausente, inválido ou revogado",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          }
+        }
+      }
+    },
+    "/projects": {
+      "get": {
+        "summary": "Lista os projetos que o token enxerga",
+        "responses": { "200": { "description": "Projetos visíveis" } }
+      }
+    },
+    "/projects/{projectKey}/results": {
+      "post": {
+        "summary": "Envia resultados de testes automatizados",
+        "description": "Reaproveita a run pelo nome e a execução aberta, então o pipeline manda sempre o mesmo corpo. Casos desconhecidos voltam em \"ignored\" em vez de derrubar a rodada.",
+        "parameters": [
+          {
+            "name": "projectKey",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string" },
+            "description": "Prefixo do projeto, como APP.",
+            "example": "APP"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ResultsRequest" } } }
+        },
+        "responses": {
+          "200": {
+            "description": "Resultados gravados",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ResultsResponse" } } }
+          },
+          "403": { "description": "O token não pode escrever neste projeto" },
+          "404": { "description": "Projeto não encontrado" },
+          "422": { "description": "Corpo inválido ou run sem casos" }
+        }
+      }
+    },
+    "/projects/{projectKey}/bugs": {
+      "post": {
+        "summary": "Registra um ou vários bugs",
+        "description": "Aceite um bug direto no corpo ou uma lista em \"bugs\".",
+        "parameters": [
+          {
+            "name": "projectKey",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string" },
+            "example": "APP"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  { "$ref": "#/components/schemas/Bug" },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "bugs": { "type": "array", "items": { "$ref": "#/components/schemas/Bug" } }
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": { "description": "Bugs criados" },
+          "422": { "description": "Corpo inválido" }
+        }
+      }
+    },
+    "/projects/{projectKey}/executions/{executionID}": {
+      "get": {
+        "summary": "Consulta o andamento de uma execução",
+        "parameters": [
+          { "name": "projectKey", "in": "path", "required": true, "schema": { "type": "string" }, "example": "APP" },
+          { "name": "executionID", "in": "path", "required": true, "schema": { "type": "integer" } }
+        ],
+        "responses": {
+          "200": { "description": "Execução com os resultados por caso" },
+          "404": { "description": "Execução não encontrada" }
+        }
+      }
+    }
+  }
+}

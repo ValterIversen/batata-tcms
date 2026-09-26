@@ -425,7 +425,30 @@ func (s *Services) CloseExecution(ctx context.Context, actor domain.User, execut
 		return ErrExecutionClosed
 	}
 
-	return s.store.CloseExecution(ctx, executionID, s.now())
+	if err := s.store.CloseExecution(ctx, executionID, s.now()); err != nil {
+		return err
+	}
+
+	// Avisa os sistemas externos com o resultado consolidado.
+	progress, err := s.store.ExecutionProgress(ctx, executionID)
+	if err != nil {
+		return err
+	}
+	s.notify(run.ProjectID, domain.EventExecutionClosed, map[string]any{
+		"execution_id": executionID,
+		"run":          run.Name,
+		"number":       execution.Number,
+		"environment":  run.Environment,
+		"build":        run.Build,
+		"total":        progress.Total,
+		"passed":       progress.Passed,
+		"failed":       progress.Failed,
+		"blocked":      progress.Blocked,
+		"skipped":      progress.Skipped,
+		"pass_rate":    progress.PassRate(),
+	})
+
+	return nil
 }
 
 // AttachToResult guarda um anexo do resultado (print, vídeo, log).

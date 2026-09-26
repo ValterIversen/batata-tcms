@@ -1,6 +1,8 @@
 package service
 
 import (
+	"log/slog"
+	"net/http"
 	"time"
 
 	"github.com/valteriversen/batata-tcms/internal/files"
@@ -13,6 +15,10 @@ type Services struct {
 	store *store.Store
 	files *files.Storage
 	now   func() time.Time
+
+	// Usados pelos webhooks; nulos nos testes, que não falam com a rede.
+	webhookClient *http.Client
+	log           *slog.Logger
 }
 
 func New(s *store.Store) *Services {

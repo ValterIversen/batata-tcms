@@ -98,7 +98,21 @@ func (s *Services) CreateBug(ctx context.Context, actor domain.User, projectID i
 	}
 	newBug.ReporterID = &actor.ID
 
-	return s.store.CreateBug(ctx, projectID, newBug, s.now())
+	bug, err := s.store.CreateBug(ctx, projectID, newBug, s.now())
+	if err != nil {
+		return domain.Bug{}, err
+	}
+
+	s.notify(projectID, domain.EventBugCreated, map[string]any{
+		"bug_id":   bug.ID,
+		"seq":      bug.Seq,
+		"title":    bug.Title,
+		"severity": string(bug.Severity),
+		"status":   string(bug.Status),
+		"reporter": actor.Name,
+	})
+
+	return bug, nil
 }
 
 // UpdateBug altera o bug. As ligações com caso e execução não mudam: elas

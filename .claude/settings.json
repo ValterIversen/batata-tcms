@@ -21,7 +21,23 @@
       "Bash(curl -s -b f6.txt \"http://localhost:8093/projects/1/reports\" -o /tmp/rel.html -w \"http=%{http_code}\\\\n\")",
       "Bash(find ~/Library/Caches/ms-playwright/chromium_headless_shell-1243 -type f -name \"*headless*\" -maxdepth 4 2>/dev/null | head -3; find ~/Library/Caches/ms-playwright/chromium-1243 -maxdepth 4 -name \"Chromium\" -o -maxdepth 4 -name \"Google Chrome for Testing\" 2>/dev/null | head -3)",
       "Read(//Users/valtersouza/Library/Caches/ms-playwright/chromium_headless_shell-1243/**)",
-      "Read(//Users/valtersouza/Library/Caches/ms-playwright/chromium-1243/**)"
+      "Read(//Users/valtersouza/Library/Caches/ms-playwright/chromium-1243/**)",
+      "Bash(gofmt -w internal/domain/api_test.go)",
+      "Bash(python3 -c \"import json;json.load\\(open\\('internal/api/openapi.json'\\)\\);print\\('openapi.json válido'\\)\")",
+      "Bash(curl -s -o /dev/null -w \"%{http_code}\\\\n\" http://localhost:8092/api/v1/me)",
+      "Bash(curl -s -H \"Authorization: Bearer batata_errado\" http://localhost:8092/api/v1/me -w \"\\\\nhttp=%{http_code}\\\\n\")",
+      "Bash(curl -s -H 'Authorization: Bearer __TRACKED_VAR__' http://localhost:8092/api/v1/me)",
+      "Bash(curl -s -H 'Authorization: Bearer __TRACKED_VAR__' http://localhost:8092/api/v1/projects)",
+      "Bash(curl -s -X POST http://localhost:8092/api/v1/projects/APP/results -H 'Authorization: Bearer __TRACKED_VAR__' -H 'Content-Type: application/json' -d '{ *)",
+      "Bash(python3 -m json.tool)",
+      "Bash(rm -f /tmp/webhook-recebido.json)",
+      "Bash(curl -s -X POST http://localhost:8092/api/v1/projects/APP/results -H 'Authorization: Bearer __TRACKED_VAR__' -H 'Content-Type: application/json' -d '{\"run\":\"CI main\",\"close\":true,\"results\":[{\"case\":\"APP-3\",\"status\":\"passed\"}]}')",
+      "Bash(python3 -c \"import json,sys; d=json.load\\(sys.stdin\\); print\\('execução', d['execution']['number'], d['execution']['status'], 'taxa', d['execution']['progress']['pass_rate'],'%'\\)\")",
+      "Bash(python3 -c ' *)",
+      "Bash(curl -s -X POST http://localhost:8092/api/v1/projects/APP/bugs -H 'Authorization: Bearer __TRACKED_VAR__' -H 'Content-Type: application/json' -d '{\"bugs\":[{\"title\":\"Erro 500 ao salvar\",\"severity\":\"critical\",\"case\":\"APP-2\",\"execution_id\":1,\"steps\":\"1. Abrir\\\\n2. Salvar\"},{\"title\":\"Texto desalinhado\",\"severity\":\"low\"}]}')",
+      "Bash(python3 -c \"import json,sys; d=json.load\\(sys.stdin\\); print\\('run:', d['run']['name'], '| status:', d['execution']['status']\\); [print\\(' ', r['case'], r['status'], r['comment']\\) for r in d['results']]\")",
+      "Bash(curl -s -o /dev/null -w \"spec=%{http_code} tipo=%{content_type}\\\\n\" http://localhost:8092/api/v1/openapi.json)",
+      "Bash(curl -s -b f7.txt http://localhost:8092/api/docs)"
     ]
   }
 }
