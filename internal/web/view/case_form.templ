@@ -15,7 +15,6 @@ type CaseFormData struct {
 
 templ CaseFormPage(p Page, data CaseFormData) {
 	@AppLayout(p, caseFormTitle(p, data)) {
-		@ProjectNav(p, data.Project, domain.RootAccess(), "cases")
 		<div class="max-w-3xl">
 			<form method="post" action={ templ.SafeURL(caseFormAction(data)) } class="card p-6">
 				<input type="hidden" name="_csrf" value={ p.CSRF }/>

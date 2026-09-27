@@ -12,9 +12,8 @@ type PlansData struct {
 }
 
 templ PlansPage(p Page, data PlansData) {
-	@AppLayout(p, data.Project.Name) {
-		@ProjectNav(p, data.Project, data.Access, "plans")
-		@PageHeader(p.T.T("plans.title"), "") {
+	@AppLayout(p, p.T.T("plans.title")) {
+		@PageHeader("", "") {
 			<div class="flex items-center gap-3">
 				<label class="flex cursor-pointer items-center gap-2 text-sm text-muted">
 					<input
@@ -76,7 +75,6 @@ templ PlansPage(p Page, data PlansData) {
 // PlanFormPage serve para criar e editar o plano.
 templ PlanFormPage(p Page, project domain.Project, form Form, plan *domain.TestPlan) {
 	@AppLayout(p, planFormTitle(p, plan)) {
-		@ProjectNav(p, project, domain.RootAccess(), "plans")
 		<div class="max-w-lg">
 			<form method="post" action={ templ.SafeURL(planFormAction(project.ID, plan)) } class="card p-6">
 				<input type="hidden" name="_csrf" value={ p.CSRF }/>
@@ -135,7 +133,6 @@ type PlanDetailData struct {
 
 templ PlanDetailPage(p Page, data PlanDetailData) {
 	@AppLayout(p, data.Plan.Name) {
-		@ProjectNav(p, data.Project, data.Access, "plans")
 		<div class="mb-5 flex flex-wrap items-start justify-between gap-3">
 			<div>
 				<div class="flex items-center gap-2">

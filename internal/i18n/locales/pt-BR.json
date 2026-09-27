@@ -433,5 +433,8 @@
   "count.runs_one": "%d run",
   "count.runs_many": "%d runs",
   "count.bugs_one": "%d bug",
-  "count.bugs_many": "%d bugs"
+  "count.bugs_many": "%d bugs",
+  "nav.select_project": "Selecionar projeto",
+  "nav.all_projects": "Ver todos os projetos",
+  "nav.project_settings": "Configurações"
 }

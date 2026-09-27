@@ -86,9 +86,22 @@ templ sidebar(p Page) {
 			@Logo(p, 32)
 			<span class="truncate text-sm font-semibold">{ p.Org.Name }</span>
 		</div>
+		if p.HasProject() {
+			<nav class="flex flex-col gap-0.5 px-2 pb-2 lg:px-3">
+				@navLink(p, p.ProjectSection("cases"), p.T.T("cases.title"), iconFolder())
+				@navLink(p, p.ProjectSection("plans"), p.T.T("plans.title"), iconClipboard())
+				@navLink(p, p.ProjectSection("runs"), p.T.T("runs.title"), iconPlay())
+				@navLink(p, p.ProjectSection("bugs"), p.T.T("bugs.title"), iconBug())
+				@navLink(p, p.ProjectSection("reports"), p.T.T("reports.title"), iconChart())
+				if p.Access.CanAdmin() {
+					@navLink(p, p.ProjectSection(""), p.T.T("nav.project_settings"), iconSliders())
+				}
+			</nav>
+			<div class="border-line mx-3 my-2 border-t"></div>
+		}
 		<nav class="flex flex-col gap-0.5 px-2 pb-4 lg:px-3">
 			@navLink(p, "/", p.T.T("nav.dashboard"), iconHome())
-			@navLink(p, "/projects", p.T.T("nav.projects"), iconFolder())
+			@navLink(p, "/projects", p.T.T("nav.projects"), iconGrid())
 			if p.User != nil && p.User.IsRoot {
 				@navLink(p, "/users", p.T.T("nav.users"), iconUsers())
 				@navLink(p, "/case-types", p.T.T("casetypes.title"), iconTag())
@@ -125,7 +138,8 @@ templ topbar(p Page, title string) {
 			>
 				@iconMenu()
 			</button>
-			<h1 class="min-w-0 flex-1 truncate text-base font-semibold">{ title }</h1>
+			@projectPicker(p)
+			<h1 class="hidden min-w-0 flex-1 truncate text-base font-semibold sm:block">{ title }</h1>
 			if p.User != nil {
 				<div class="flex items-center gap-3">
 					<span class="hidden text-sm text-muted sm:inline">{ p.User.Name }</span>
@@ -196,10 +210,14 @@ templ FieldError(p *i18n.Printer, form Form, field string) {
 	}
 }
 
+// PageHeader traz o que acompanha o título: subtítulo e ações. O título em si
+// fica na barra de cima, então aqui ele só aparece quando é diferente dela.
 templ PageHeader(title, subtitle string) {
 	<div class="mb-5 flex flex-wrap items-end justify-between gap-3">
 		<div>
-			<h2 class="text-lg font-semibold">{ title }</h2>
+			if title != "" {
+				<h2 class="text-lg font-semibold">{ title }</h2>
+			}
 			if subtitle != "" {
 				<p class="mt-0.5 text-sm text-muted">{ subtitle }</p>
 			}
@@ -217,4 +235,43 @@ templ EmptyState(title, text string) {
 		<p class="max-w-sm text-sm text-muted">{ text }</p>
 		{ children... }
 	</div>
+}
+
+// projectPicker é o seletor do topo: mostra o projeto em foco e troca para
+// qualquer outro sem sair da seção atual. Usa <details>, então funciona mesmo
+// sem JavaScript.
+templ projectPicker(p Page) {
+	if len(p.Projects) > 0 {
+		<details class="relative" name="topbar">
+			<summary class="btn-secondary btn-sm cursor-pointer list-none gap-2">
+				@iconGrid()
+				<span class="max-w-40 truncate">
+					if p.HasProject() {
+						{ p.Project.Name }
+					} else {
+						{ p.T.T("nav.select_project") }
+					}
+				</span>
+				<span class="text-muted">▾</span>
+			</summary>
+			<div class="card absolute left-0 z-30 mt-1 max-h-80 w-64 overflow-y-auto p-1.5">
+				for _, membership := range p.Projects {
+					<a
+						href={ templ.SafeURL(p.SwitchURL(membership.Project.ID)) }
+						class={ "flex items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-sm hover:bg-surface-3",
+							templ.KV("bg-surface-3", p.HasProject() && p.Project.ID == membership.Project.ID) }
+					>
+						<span class="min-w-0">
+							<span class="block truncate">{ membership.Project.Name }</span>
+							<span class="block font-mono text-xs text-muted">{ membership.Project.Key }</span>
+						</span>
+						@RoleBadge(p, membership.Role)
+					</a>
+				}
+				<a href="/projects" class="border-line mt-1.5 block border-t px-2.5 pt-2 text-xs text-muted hover:text-body">
+					{ p.T.T("nav.all_projects") }
+				</a>
+			</div>
+		</details>
+	}
 }

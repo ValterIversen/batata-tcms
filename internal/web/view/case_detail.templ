@@ -15,7 +15,6 @@ type CaseDetailData struct {
 
 templ CaseDetailPage(p Page, data CaseDetailData) {
 	@AppLayout(p, data.Version.Title) {
-		@ProjectNav(p, data.Project, data.Access, "cases")
 		<div class="grid gap-4 lg:grid-cols-[1fr_16rem]">
 			<div class="min-w-0 space-y-4">
 				@caseHeader(p, data)

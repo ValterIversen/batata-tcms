@@ -16,9 +16,8 @@ type CasesData struct {
 }
 
 templ CasesPage(p Page, data CasesData) {
-	@AppLayout(p, data.Project.Name) {
+	@AppLayout(p, p.T.T("cases.title")) {
 		<script src="/static/dnd.js" defer></script>
-		@ProjectNav(p, data.Project, data.Access, "cases")
 		<div class="grid gap-4 lg:grid-cols-[18rem_1fr]">
 			@suitePanel(p, data)
 			<div class="min-w-0">

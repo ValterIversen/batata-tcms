@@ -11,9 +11,8 @@ type RunsData struct {
 }
 
 templ RunsPage(p Page, data RunsData) {
-	@AppLayout(p, data.Project.Name) {
-		@ProjectNav(p, data.Project, data.Access, "runs")
-		@PageHeader(p.T.T("runs.title"), "") {
+	@AppLayout(p, p.T.T("runs.title")) {
+		@PageHeader("", "") {
 			<div class="flex items-center gap-3">
 				<label class="flex cursor-pointer items-center gap-2 text-sm text-muted">
 					<input
@@ -77,7 +76,6 @@ templ RunsPage(p Page, data RunsData) {
 
 templ RunFormPage(p Page, project domain.Project, form Form, run *domain.Run) {
 	@AppLayout(p, runFormTitle(p, run)) {
-		@ProjectNav(p, project, domain.RootAccess(), "runs")
 		<div class="max-w-lg">
 			<form method="post" action={ templ.SafeURL(runFormAction(project.ID, run)) } class="card p-6">
 				<input type="hidden" name="_csrf" value={ p.CSRF }/>
@@ -151,7 +149,6 @@ type RunDetailData struct {
 
 templ RunDetailPage(p Page, data RunDetailData) {
 	@AppLayout(p, data.Run.Name) {
-		@ProjectNav(p, data.Project, data.Access, "runs")
 		<div class="mb-5 flex flex-wrap items-start justify-between gap-3">
 			<div>
 				<h2 class="text-lg font-semibold">{ data.Run.Name }</h2>

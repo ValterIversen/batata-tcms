@@ -39,7 +39,10 @@
       "Bash(curl -s -o /dev/null -w \"spec=%{http_code} tipo=%{content_type}\\\\n\" http://localhost:8092/api/v1/openapi.json)",
       "Bash(curl -s -b f7.txt http://localhost:8092/api/docs)",
       "Bash(/tmp/shot.sh \"/projects/1/runs/1/executions/1\" /tmp/s-mobile.png 390 900)",
-      "Bash(/tmp/shot.sh \"/\" /tmp/s-inicio.png 1280 600)"
+      "Bash(/tmp/shot.sh \"/\" /tmp/s-inicio.png 1280 600)",
+      "Bash(curl -s -b f7.txt \"http://localhost:8092/account\")",
+      "Bash(curl -s -b f7.txt -c f7.txt \"http://localhost:8092/projects/2/cases\" -o /dev/null)",
+      "Bash(awk '{print \"cookie:\", $6, $7}')"
     ]
   }
 }

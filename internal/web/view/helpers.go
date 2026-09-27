@@ -19,13 +19,24 @@ func assetURL(name string) templ.SafeURL {
 	return templ.SafeURL("/static/" + name + "?v=" + AssetVersion)
 }
 
-// isActive marca o item de menu da rota atual. A raiz exige igualdade para não
-// ficar sempre ativa.
+// isActive marca o item de menu da rota atual. A raiz e a visão geral do
+// projeto exigem igualdade: sem isso, "/projects/1" ficaria aceso em todas as
+// seções do projeto, que começam pelo mesmo caminho.
 func isActive(path, href string) bool {
-	if href == "/" {
-		return path == "/"
+	// "/projects" é a lista: dentro de um projeto ela não deve ficar acesa.
+	if href == "/" || href == "/projects" || isProjectRoot(href) {
+		return path == href
 	}
 	return path == href || strings.HasPrefix(path, href+"/")
+}
+
+// isProjectRoot reconhece "/projects/{id}", sem seção depois.
+func isProjectRoot(href string) bool {
+	rest, ok := strings.CutPrefix(href, "/projects/")
+	if !ok || rest == "" {
+		return false
+	}
+	return !strings.Contains(rest, "/")
 }
 
 func sizeAttr(size int) string { return strconv.Itoa(size) }

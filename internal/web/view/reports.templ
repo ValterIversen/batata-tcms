@@ -11,7 +11,6 @@ type ProjectReportData struct {
 
 templ ProjectReportPage(p Page, data ProjectReportData) {
 	@AppLayout(p, p.T.T("reports.project")) {
-		@ProjectNav(p, data.Report.Project, data.Access, "reports")
 		<div class="mb-4 flex flex-wrap items-center justify-end gap-2">
 			<div class="flex gap-2 print:hidden">
 				<a href={ templ.SafeURL(reportsURL(data.Report.Project.ID, "export.csv")) } class="btn-secondary btn-sm">

@@ -5,6 +5,8 @@ import (
 	"io/fs"
 	"log/slog"
 	"net/http"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -50,7 +52,12 @@ func NewServer(svc *service.Services, bundle *i18n.Bundle, sessions *auth.Manage
 	}
 }
 
-const passwordPath = "/account/password"
+const (
+	passwordPath = "/account/password"
+	// projectCookie lembra o último projeto aberto, para a navegação não
+	// perder o contexto entre as telas.
+	projectCookie = "batata_project"
+)
 
 func (s *Server) Routes() http.Handler {
 	r := chi.NewRouter()
@@ -277,7 +284,7 @@ func (s *Server) page(w http.ResponseWriter, r *http.Request) view.Page {
 
 	locale := i18n.Resolve(userLocale, org.DefaultLocale, r)
 
-	return view.Page{
+	page := view.Page{
 		T:     s.bundle.For(locale),
 		User:  user,
 		Org:   org,
@@ -285,6 +292,115 @@ func (s *Server) page(w http.ResponseWriter, r *http.Request) view.Page {
 		Path:  r.URL.Path,
 		Theme: theme,
 		Flash: s.popFlash(w, r),
+	}
+
+	if user != nil {
+		s.attachProject(w, r, &page, *user)
+	}
+
+	return page
+}
+
+// attachProject descobre o projeto em foco e a seção aberta. O projeto vem da
+// URL e, na falta dela, do último visitado — assim a lateral continua mostrando
+// as seções mesmo em telas fora do projeto, como a conta do usuário.
+func (s *Server) attachProject(w http.ResponseWriter, r *http.Request, page *view.Page, user domain.User) {
+	ctx := r.Context()
+
+	memberships, err := s.svc.ListProjects(ctx, user, false)
+	if err != nil {
+		s.log.WarnContext(ctx, "falha ao listar projetos para a navegação", "erro", err)
+		return
+	}
+	page.Projects = memberships
+	page.Section = sectionFromPath(r.URL.Path)
+
+	projectID := projectIDFromPath(r.URL.Path)
+	if projectID == 0 {
+		projectID = s.lastProject(r)
+	}
+
+	// O projeto precisa existir e estar entre os que o usuário enxerga.
+	for _, membership := range memberships {
+		if membership.Project.ID == projectID {
+			project := membership.Project
+			page.Project = &project
+			break
+		}
+	}
+	// Sem escolha válida, abre no primeiro projeto disponível.
+	if page.Project == nil && len(memberships) > 0 {
+		project := memberships[0].Project
+		page.Project = &project
+	}
+
+	if page.Project == nil {
+		return
+	}
+
+	if access, err := s.svc.AccessFor(ctx, user, page.Project.ID); err == nil {
+		page.Access = access
+	}
+
+	s.rememberProject(w, page.Project.ID)
+}
+
+// lastProject lê o projeto guardado no cookie.
+func (s *Server) lastProject(r *http.Request) int64 {
+	c, err := r.Cookie(projectCookie)
+	if err != nil {
+		return 0
+	}
+	id, err := strconv.ParseInt(c.Value, 10, 64)
+	if err != nil {
+		return 0
+	}
+	return id
+}
+
+func (s *Server) rememberProject(w http.ResponseWriter, projectID int64) {
+	http.SetCookie(w, &http.Cookie{
+		Name:     projectCookie,
+		Value:    strconv.FormatInt(projectID, 10),
+		Path:     "/",
+		MaxAge:   int((90 * 24 * time.Hour).Seconds()),
+		HttpOnly: true,
+		Secure:   s.cfg.SecureCookie,
+		SameSite: http.SameSiteLaxMode,
+	})
+}
+
+// projectIDFromPath lê o id em /projects/{id}/...
+func projectIDFromPath(path string) int64 {
+	rest, ok := strings.CutPrefix(path, "/projects/")
+	if !ok {
+		return 0
+	}
+	if i := strings.IndexByte(rest, '/'); i >= 0 {
+		rest = rest[:i]
+	}
+	id, err := strconv.ParseInt(rest, 10, 64)
+	if err != nil {
+		return 0
+	}
+	return id
+}
+
+// sectionFromPath identifica a seção aberta dentro do projeto.
+func sectionFromPath(path string) string {
+	rest, ok := strings.CutPrefix(path, "/projects/")
+	if !ok {
+		return ""
+	}
+	parts := strings.Split(rest, "/")
+	if len(parts) < 2 || parts[1] == "" {
+		return "overview"
+	}
+	switch parts[1] {
+	case "cases", "plans", "runs", "bugs", "reports", "webhooks":
+		return parts[1]
+	default:
+		return "overview"
 	}
 }
 

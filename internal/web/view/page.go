@@ -19,6 +19,43 @@ type Page struct {
 	Path  string
 	Theme string
 	Flash *Flash
+
+	// Projeto em foco. Ele fica escolhido no topo e a lateral passa a mostrar
+	// as seções dele, de modo que trocar de tela não exige voltar à lista de
+	// projetos.
+	Project *domain.Project
+	// Access é o acesso do usuário ao projeto em foco.
+	Access domain.Access
+	// Projects alimenta o seletor do topo.
+	Projects []domain.ProjectMembership
+	// Section identifica a seção aberta ("cases", "runs"...), para destacar a
+	// lateral e manter a seção ao trocar de projeto.
+	Section string
+}
+
+// HasProject diz se há um projeto em foco.
+func (p Page) HasProject() bool { return p.Project != nil }
+
+// ProjectSection monta o endereço de uma seção do projeto em foco.
+func (p Page) ProjectSection(section string) string {
+	if p.Project == nil {
+		return "/projects"
+	}
+	if section == "" {
+		return projectURL(p.Project.ID)
+	}
+	return projectURL(p.Project.ID, section)
+}
+
+// SwitchURL leva para a mesma seção em outro projeto, para a troca não jogar a
+// pessoa de volta ao começo.
+func (p Page) SwitchURL(projectID int64) string {
+	switch p.Section {
+	case "", "overview":
+		return projectURL(projectID)
+	default:
+		return projectURL(projectID, p.Section)
+	}
 }
 
 // Flash é a mensagem exibida uma única vez após uma ação.
