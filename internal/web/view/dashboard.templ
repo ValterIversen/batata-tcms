@@ -6,7 +6,7 @@ templ DashboardPage(p Page, projects []domain.ProjectMembership) {
 	@AppLayout(p, p.T.T("dashboard.title")) {
 		<div class="mb-6">
 			<h2 class="text-xl font-semibold">{ p.T.T("dashboard.welcome", firstName(p.User.Name)) }</h2>
-			<p class="mt-1 text-sm text-muted">{ p.T.T("dashboard.coming_soon") }</p>
+			<p class="mt-1 text-sm text-muted">{ p.T.T("dashboard.subtitle") }</p>
 		</div>
 		<section>
 			<div class="mb-3 flex items-center justify-between">

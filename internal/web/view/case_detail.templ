@@ -15,7 +15,7 @@ type CaseDetailData struct {
 
 templ CaseDetailPage(p Page, data CaseDetailData) {
 	@AppLayout(p, data.Version.Title) {
-		@BackLink(casesURL(data.Project.ID, 0), p.T.T("cases.title"))
+		@ProjectNav(p, data.Project, data.Access, "cases")
 		<div class="grid gap-4 lg:grid-cols-[1fr_16rem]">
 			<div class="min-w-0 space-y-4">
 				@caseHeader(p, data)
@@ -53,7 +53,7 @@ templ caseHeader(p Page, data CaseDetailData) {
 		</div>
 		<h2 class="mt-3 text-lg font-semibold">{ data.Version.Title }</h2>
 		<p class="mt-1 text-sm text-muted">
-			{ p.T.T("suites.title") }: { data.SuiteName } · { p.T.T("cases.version") } { idString(data.Version.Version) }
+			{ p.T.T("suites.one") }: { data.SuiteName } · { p.T.T("cases.version") } { idString(data.Version.Version) }
 		</p>
 		if len(data.Version.Tags) > 0 {
 			<div class="mt-3 flex flex-wrap gap-1.5">

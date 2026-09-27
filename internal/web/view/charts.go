@@ -215,14 +215,28 @@ func casesHint(p Page, report domain.ProjectReport) string {
 }
 
 func executionsHint(p Page, report domain.ProjectReport) string {
-	return fmt.Sprintf("%d %s · %d %s",
-		report.TotalRuns, p.T.T("reports.runs"),
+	return fmt.Sprintf("%s · %d %s",
+		countRuns(p, report.TotalRuns),
 		report.OpenExecutions, p.T.T("reports.open_executions"),
 	)
 }
 
+func countRuns(p Page, n int) string {
+	if n == 1 {
+		return p.T.T("count.runs_one", n)
+	}
+	return p.T.T("count.runs_many", n)
+}
+
+func countBugs(p Page, n int) string {
+	if n == 1 {
+		return p.T.T("count.bugs_one", n)
+	}
+	return p.T.T("count.bugs_many", n)
+}
+
 func bugsHint(p Page, report domain.ProjectReport) string {
-	return fmt.Sprintf("%d %s", report.Bugs.Total, p.T.T("bugs.title"))
+	return countBugs(p, report.Bugs.Total)
 }
 
 func passRateHint(p Page, progress domain.Progress) string {
@@ -274,4 +288,12 @@ func quickstartSnippet(baseURL string) string {
       { "case": "APP-2", "status": "failed", "comment": "Erro 500 ao salvar" }
     ]
   }'`
+}
+
+// countCases escreve "1 caso" ou "3 casos", em vez de "caso(s)".
+func countCases(p Page, n int) string {
+	if n == 1 {
+		return p.T.T("count.cases_one", n)
+	}
+	return p.T.T("count.cases_many", n)
 }

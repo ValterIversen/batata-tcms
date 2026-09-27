@@ -94,8 +94,8 @@ type WebhooksData struct {
 
 templ WebhooksPage(p Page, data WebhooksData) {
 	@AppLayout(p, p.T.T("webhooks.title")) {
+		@ProjectNav(p, data.Project, domain.RootAccess(), "webhooks")
 		<div class="max-w-3xl space-y-4">
-			@BackLink(projectURL(data.Project.ID), data.Project.Name)
 			<form method="post" action={ templ.SafeURL(projectURL(data.Project.ID, "webhooks")) } class="card p-5">
 				<input type="hidden" name="_csrf" value={ p.CSRF }/>
 				<h3 class="mb-3 text-sm font-semibold">{ p.T.T("webhooks.new") }</h3>

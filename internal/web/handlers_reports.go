@@ -12,7 +12,7 @@ import (
 func (s *Server) handleProjectReport(w http.ResponseWriter, r *http.Request) {
 	p := s.page(w, r)
 
-	project, _, err := s.projectFromRoute(r, *p.User)
+	project, access, err := s.projectFromRoute(r, *p.User)
 	if err != nil {
 		s.fail(w, r, err)
 		return
@@ -26,6 +26,7 @@ func (s *Server) handleProjectReport(w http.ResponseWriter, r *http.Request) {
 
 	s.render(w, r, view.ProjectReportPage(p, view.ProjectReportData{
 		Report:      report,
+		Access:      access,
 		GeneratedAt: s.now().Format("02/01/2006 15:04"),
 	}))
 }

@@ -34,7 +34,7 @@ templ SetupPage(p Page, form Form) {
 						name="logo"
 						type="file"
 						accept="image/png,image/jpeg,image/svg+xml,image/webp"
-						class={ form.InputClass("logo") }
+						class="input-file"
 					/>
 					<p class="hint">{ p.T.T("setup.logo_hint") }</p>
 					@FieldError(p.T, form, "logo")

@@ -263,6 +263,43 @@ func TestRecordResultWithSteps(t *testing.T) {
 	}
 }
 
+// TestResultCarriesCaseDetails cobre o que a tela de execução precisa mostrar:
+// número, título e prioridade do caso vêm junto do resultado.
+func TestResultCarriesCaseDetails(t *testing.T) {
+	ctx := context.Background()
+	svc, root := setupWithRoot(t)
+	_, run, cases := runWithCases(t, svc, root)
+
+	execution, _ := svc.StartExecution(ctx, root, run.ID)
+
+	// Antes de executar, os dados do caso já devem estar ali.
+	result, _, err := svc.GetResultForCase(ctx, root, execution.ID, cases[0].ID)
+	if err != nil {
+		t.Fatalf("GetResultForCase: %v", err)
+	}
+	if result.Seq != cases[0].Seq {
+		t.Errorf("número do caso esperado %d, obtido %d", cases[0].Seq, result.Seq)
+	}
+	if result.Title != "Cadastrar cupom" {
+		t.Errorf("título esperado \"Cadastrar cupom\", obtido %q", result.Title)
+	}
+	if result.Priority != domain.PriorityHigh {
+		t.Errorf("prioridade esperada high, obtida %q", result.Priority)
+	}
+	if result.Version != 1 {
+		t.Errorf("versão esperada 1, obtida %d", result.Version)
+	}
+
+	// Depois de executar, o nome de quem executou também.
+	if err := svc.RecordResult(ctx, root, execution.ID, cases[0].ID, service.RecordInput{Status: domain.ResultPassed}); err != nil {
+		t.Fatalf("RecordResult: %v", err)
+	}
+	result, _, _ = svc.GetResultForCase(ctx, root, execution.ID, cases[0].ID)
+	if result.ExecutedByName != root.Name {
+		t.Errorf("executado por esperado %q, obtido %q", root.Name, result.ExecutedByName)
+	}
+}
+
 func TestAddPlanToRun(t *testing.T) {
 	ctx := context.Background()
 	svc, root := setupWithRoot(t)

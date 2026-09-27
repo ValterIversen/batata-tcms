@@ -18,7 +18,7 @@ type CasesData struct {
 templ CasesPage(p Page, data CasesData) {
 	@AppLayout(p, data.Project.Name) {
 		<script src="/static/dnd.js" defer></script>
-		@caseBreadcrumb(p, data.Project)
+		@ProjectNav(p, data.Project, data.Access, "cases")
 		<div class="grid gap-4 lg:grid-cols-[18rem_1fr]">
 			@suitePanel(p, data)
 			<div class="min-w-0">
@@ -27,21 +27,6 @@ templ CasesPage(p Page, data CasesData) {
 			</div>
 		</div>
 	}
-}
-
-templ caseBreadcrumb(p Page, project domain.Project) {
-	<div class="mb-4 flex flex-wrap items-center justify-between gap-2">
-		<div class="flex items-center gap-2 text-sm text-muted">
-			<a href="/projects" class="hover:text-body">{ p.T.T("projects.title") }</a>
-			<span>/</span>
-			<a href={ templ.SafeURL(projectURL(project.ID)) } class="hover:text-body">{ project.Name }</a>
-			<span>/</span>
-			<span class="text-body">{ p.T.T("cases.title") }</span>
-		</div>
-		<a href={ templ.SafeURL(projectURL(project.ID, "plans")) } class="text-sm text-muted hover:text-body">
-			{ p.T.T("plans.title") }
-		</a>
-	</div>
 }
 
 // suitePanel é a árvore de suítes, que também recebe os itens arrastados.
@@ -229,7 +214,7 @@ templ caseFilters(p Page, data CasesData) {
 
 templ caseList(p Page, data CasesData) {
 	<div class="mb-3 flex items-center justify-between">
-		<p class="text-sm text-muted">{ countLabel(len(data.Cases)) }</p>
+		<p class="text-sm text-muted">{ countCases(p, len(data.Cases)) }</p>
 		if data.Access.CanEdit() {
 			<a href={ templ.SafeURL(newCaseURL(data.Project.ID, data.Filter.SuiteID)) } class="btn-primary btn-sm">
 				@iconPlus()

@@ -12,7 +12,7 @@ type RunsData struct {
 
 templ RunsPage(p Page, data RunsData) {
 	@AppLayout(p, data.Project.Name) {
-		@runBreadcrumb(p, data.Project, "")
+		@ProjectNav(p, data.Project, data.Access, "runs")
 		@PageHeader(p.T.T("runs.title"), "") {
 			<div class="flex items-center gap-3">
 				<label class="flex cursor-pointer items-center gap-2 text-sm text-muted">
@@ -64,7 +64,7 @@ templ RunsPage(p Page, data RunsData) {
 									</div>
 								</td>
 								<td class="table-cell w-32 text-sm text-muted">
-									{ p.T.T("plans.count", run.CaseCount) }
+									{ countCases(p, run.CaseCount) }
 								</td>
 							</tr>
 						}
@@ -75,26 +75,10 @@ templ RunsPage(p Page, data RunsData) {
 	}
 }
 
-templ runBreadcrumb(p Page, project domain.Project, current string) {
-	<div class="mb-4 flex items-center gap-2 text-sm text-muted">
-		<a href="/projects" class="hover:text-body">{ p.T.T("projects.title") }</a>
-		<span>/</span>
-		<a href={ templ.SafeURL(projectURL(project.ID)) } class="hover:text-body">{ project.Name }</a>
-		<span>/</span>
-		if current == "" {
-			<span class="text-body">{ p.T.T("runs.title") }</span>
-		} else {
-			<a href={ templ.SafeURL(runsURL(project.ID)) } class="hover:text-body">{ p.T.T("runs.title") }</a>
-			<span>/</span>
-			<span class="text-body">{ current }</span>
-		}
-	</div>
-}
-
 templ RunFormPage(p Page, project domain.Project, form Form, run *domain.Run) {
 	@AppLayout(p, runFormTitle(p, run)) {
+		@ProjectNav(p, project, domain.RootAccess(), "runs")
 		<div class="max-w-lg">
-			@BackLink(runsURL(project.ID), p.T.T("runs.title"))
 			<form method="post" action={ templ.SafeURL(runFormAction(project.ID, run)) } class="card p-6">
 				<input type="hidden" name="_csrf" value={ p.CSRF }/>
 				<div class="space-y-4">
@@ -167,7 +151,7 @@ type RunDetailData struct {
 
 templ RunDetailPage(p Page, data RunDetailData) {
 	@AppLayout(p, data.Run.Name) {
-		@runBreadcrumb(p, data.Project, data.Run.Name)
+		@ProjectNav(p, data.Project, data.Access, "runs")
 		<div class="mb-5 flex flex-wrap items-start justify-between gap-3">
 			<div>
 				<h2 class="text-lg font-semibold">{ data.Run.Name }</h2>
@@ -237,7 +221,7 @@ templ runCaseList(p Page, data RunDetailData) {
 	<section class="card overflow-hidden">
 		<div class="border-line flex items-center justify-between border-b px-4 py-3">
 			<h3 class="text-sm font-semibold">{ p.T.T("runs.cases") }</h3>
-			<span class="text-sm text-muted">{ p.T.T("plans.count", len(data.Cases)) }</span>
+			<span class="text-sm text-muted">{ countCases(p, len(data.Cases)) }</span>
 		</div>
 		if len(data.Cases) == 0 {
 			<p class="px-4 py-6 text-center text-sm text-muted">{ p.T.T("runs.no_cases") }</p>
@@ -264,7 +248,7 @@ templ runCaseList(p Page, data RunDetailData) {
 								if data.Access.CanEdit() {
 									<form method="post" action={ templ.SafeURL(runURL(data.Project.ID, data.Run.ID, "cases/"+idString(runCase.CaseID)+"/remove")) }>
 										<input type="hidden" name="_csrf" value={ p.CSRF }/>
-										<button type="submit" class="btn-danger btn-sm">{ p.T.T("common.delete") }</button>
+										<button type="submit" class="btn-secondary btn-sm">{ p.T.T("common.remove") }</button>
 									</form>
 								}
 							</td>
@@ -312,7 +296,7 @@ templ addToRunForms(p Page, data RunDetailData) {
 						}
 					</select>
 				</div>
-				<button type="submit" class="btn-secondary">{ p.T.T("common.create") }</button>
+				<button type="submit" class="btn-secondary">{ p.T.T("common.add") }</button>
 			</form>
 		}
 		if len(data.Suites) > 0 {
@@ -327,7 +311,7 @@ templ addToRunForms(p Page, data RunDetailData) {
 						}
 					</select>
 				</div>
-				<button type="submit" class="btn-secondary">{ p.T.T("common.create") }</button>
+				<button type="submit" class="btn-secondary">{ p.T.T("common.add") }</button>
 			</form>
 		}
 	</div>

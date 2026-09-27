@@ -142,6 +142,14 @@
          placeholder:text-muted;
 }
 
+/* O seletor de arquivo nativo não combina com o resto dos campos. */
+@utility input-file {
+  @apply input py-1.5
+         file:mr-3 file:rounded-md file:border-0 file:bg-surface-3
+         file:px-3 file:py-1.5 file:text-sm file:font-medium file:text-body
+         hover:file:bg-line;
+}
+
 @utility input-error {
   @apply border-danger;
 }

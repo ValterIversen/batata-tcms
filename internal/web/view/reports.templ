@@ -5,21 +5,14 @@ import "github.com/valteriversen/batata-tcms/internal/domain"
 // ProjectReportData é o relatório do projeto.
 type ProjectReportData struct {
 	Report      domain.ProjectReport
+	Access      domain.Access
 	GeneratedAt string
 }
 
 templ ProjectReportPage(p Page, data ProjectReportData) {
 	@AppLayout(p, p.T.T("reports.project")) {
-		<div class="mb-4 flex flex-wrap items-center justify-between gap-2">
-			<div class="flex items-center gap-2 text-sm text-muted print:hidden">
-				<a href="/projects" class="hover:text-body">{ p.T.T("projects.title") }</a>
-				<span>/</span>
-				<a href={ templ.SafeURL(projectURL(data.Report.Project.ID)) } class="hover:text-body">
-					{ data.Report.Project.Name }
-				</a>
-				<span>/</span>
-				<span class="text-body">{ p.T.T("reports.title") }</span>
-			</div>
+		@ProjectNav(p, data.Report.Project, data.Access, "reports")
+		<div class="mb-4 flex flex-wrap items-center justify-end gap-2">
 			<div class="flex gap-2 print:hidden">
 				<a href={ templ.SafeURL(reportsURL(data.Report.Project.ID, "export.csv")) } class="btn-secondary btn-sm">
 					{ p.T.T("reports.export_csv") }

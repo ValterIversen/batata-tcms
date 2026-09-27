@@ -15,8 +15,8 @@ type CaseFormData struct {
 
 templ CaseFormPage(p Page, data CaseFormData) {
 	@AppLayout(p, caseFormTitle(p, data)) {
+		@ProjectNav(p, data.Project, domain.RootAccess(), "cases")
 		<div class="max-w-3xl">
-			@BackLink(caseFormBackURL(data), p.T.T("cases.title"))
 			<form method="post" action={ templ.SafeURL(caseFormAction(data)) } class="card p-6">
 				<input type="hidden" name="_csrf" value={ p.CSRF }/>
 				if data.Case != nil {
@@ -40,7 +40,7 @@ templ CaseFormPage(p Page, data CaseFormData) {
 					</div>
 					<div class="grid gap-4 sm:grid-cols-2">
 						<div>
-							<label class="label" for="suite_id">{ p.T.T("suites.title") }</label>
+							<label class="label" for="suite_id">{ p.T.T("suites.one") }</label>
 							<select id="suite_id" name="suite_id" class="input" required>
 								for _, node := range data.Suites {
 									<option

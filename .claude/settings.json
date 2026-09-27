@@ -37,7 +37,9 @@
       "Bash(curl -s -X POST http://localhost:8092/api/v1/projects/APP/bugs -H 'Authorization: Bearer __TRACKED_VAR__' -H 'Content-Type: application/json' -d '{\"bugs\":[{\"title\":\"Erro 500 ao salvar\",\"severity\":\"critical\",\"case\":\"APP-2\",\"execution_id\":1,\"steps\":\"1. Abrir\\\\n2. Salvar\"},{\"title\":\"Texto desalinhado\",\"severity\":\"low\"}]}')",
       "Bash(python3 -c \"import json,sys; d=json.load\\(sys.stdin\\); print\\('run:', d['run']['name'], '| status:', d['execution']['status']\\); [print\\(' ', r['case'], r['status'], r['comment']\\) for r in d['results']]\")",
       "Bash(curl -s -o /dev/null -w \"spec=%{http_code} tipo=%{content_type}\\\\n\" http://localhost:8092/api/v1/openapi.json)",
-      "Bash(curl -s -b f7.txt http://localhost:8092/api/docs)"
+      "Bash(curl -s -b f7.txt http://localhost:8092/api/docs)",
+      "Bash(/tmp/shot.sh \"/projects/1/runs/1/executions/1\" /tmp/s-mobile.png 390 900)",
+      "Bash(/tmp/shot.sh \"/\" /tmp/s-inicio.png 1280 600)"
     ]
   }
 }

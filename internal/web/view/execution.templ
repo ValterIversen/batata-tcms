@@ -55,17 +55,14 @@ templ executionHeader(p Page, data ExecutionData) {
 							<span class="badge bg-surface-3 text-muted">{ p.T.T("exec.closed") }</span>
 						}
 					</div>
-					@ProgressBar(data.Execution.Progress)
-					<div class="mt-2 flex flex-wrap gap-3 text-xs text-muted">
-						<span>{ p.T.T("result.passed") }: { countLabel(data.Execution.Progress.Passed) }</span>
-						<span>{ p.T.T("result.failed") }: { countLabel(data.Execution.Progress.Failed) }</span>
-						<span>{ p.T.T("result.blocked") }: { countLabel(data.Execution.Progress.Blocked) }</span>
-						<span>{ p.T.T("result.skipped") }: { countLabel(data.Execution.Progress.Skipped) }</span>
-						<span>{ p.T.T("result.not_run") }: { countLabel(data.Execution.Progress.NotRun) }</span>
-						<span class="font-medium text-body">
-							{ p.T.T("exec.pass_rate") }: { countLabel(data.Execution.Progress.PassRate()) }%
+					@StatusBar(p, data.Execution.Progress)
+					<p class="mt-2 text-xs">
+						<span class="text-muted">{ p.T.T("exec.pass_rate") }:</span>
+						<span class="font-medium tabular-nums">{ percentLabel(data.Execution.Progress.PassRate()) }</span>
+						<span class="text-muted">
+							· { countLabel(data.Execution.Progress.Executed()) }/{ countLabel(data.Execution.Progress.Total) } { p.T.T("reports.executed") }
 						</span>
-					</div>
+					</p>
 				</div>
 				<div class="flex flex-wrap gap-2">
 				<a
@@ -161,7 +158,7 @@ templ executionCaseHeader(p Page, data ExecutionData) {
 				{ p.T.T("plans.pinned_version") } { idString(data.Current.Version) }
 			</span>
 		</div>
-		<h3 class="mt-3 text-lg font-semibold">{ data.Current.Title }</h3>
+		<h3 class="mt-2.5 text-lg font-semibold">{ data.Current.Title }</h3>
 		if data.Current.ExecutedByName != "" {
 			<p class="mt-1 text-xs text-muted">
 				{ p.T.T("exec.executed_by") }: { data.Current.ExecutedByName }
@@ -214,7 +211,7 @@ templ executionSteps(p Page, data ExecutionData) {
 						<th class="table-header w-10">#</th>
 						<th class="table-header">{ p.T.T("cases.step_action") }</th>
 						<th class="table-header">{ p.T.T("cases.step_expected") }</th>
-						<th class="table-header w-32">{ p.T.T("exec.step_result") }</th>
+						<th class="table-header w-36 whitespace-nowrap">{ p.T.T("exec.step_result") }</th>
 					</tr>
 				</thead>
 				<tbody class="divide-line divide-y">
@@ -233,7 +230,7 @@ templ executionSteps(p Page, data ExecutionData) {
 										}
 									</select>
 								} else {
-									<span class={ "badge", resultBadgeClass(stepStatusAt(data.Current.Steps, i)) }>
+									<span class={ "badge whitespace-nowrap", resultBadgeClass(stepStatusAt(data.Current.Steps, i)) }>
 										{ p.T.T("result." + string(stepStatusAt(data.Current.Steps, i))) }
 									</span>
 								}
@@ -299,7 +296,8 @@ templ executionResultForm(p Page, data ExecutionData) {
 }
 
 templ executionAttachments(p Page, data ExecutionData) {
-	<div class="card p-5">
+	if len(data.Current.Attachments) > 0 || (data.Execution.Open() && data.Access.CanEdit()) {
+		<div class="card p-5">
 		<h4 class="text-xs font-semibold uppercase tracking-wide text-muted">
 			{ p.T.T("exec.attachments") }
 		</h4>
@@ -340,9 +338,10 @@ templ executionAttachments(p Page, data ExecutionData) {
 				class="mt-3 flex flex-wrap items-end gap-2"
 			>
 				<input type="hidden" name="_csrf" value={ p.CSRF }/>
-				<input type="file" name="file" class="input max-w-xs" required/>
+				<input type="file" name="file" class="input-file max-w-xs" required/>
 				<button type="submit" class="btn-secondary">{ p.T.T("exec.attach") }</button>
 			</form>
-		}
-	</div>
+			}
+		</div>
+	}
 }

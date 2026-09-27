@@ -423,5 +423,15 @@
   "api.download_spec": "Baixar OpenAPI",
   "api.request_body": "Corpo da requisição",
   "api.parameters": "Parâmetros",
-  "api.responses": "Respostas"
+  "api.responses": "Respostas",
+  "count.cases_one": "%d caso",
+  "count.cases_many": "%d casos",
+  "dashboard.subtitle": "Escolha um projeto para ver casos de teste, execuções, bugs e relatórios.",
+  "common.remove": "Remover",
+  "common.add": "Adicionar",
+  "suites.one": "Suíte",
+  "count.runs_one": "%d run",
+  "count.runs_many": "%d runs",
+  "count.bugs_one": "%d bug",
+  "count.bugs_many": "%d bugs"
 }

@@ -423,5 +423,15 @@
   "api.download_spec": "Download OpenAPI",
   "api.request_body": "Request body",
   "api.parameters": "Parameters",
-  "api.responses": "Responses"
+  "api.responses": "Responses",
+  "count.cases_one": "%d case",
+  "count.cases_many": "%d cases",
+  "dashboard.subtitle": "Pick a project to see test cases, executions, bugs and reports.",
+  "common.remove": "Remove",
+  "common.add": "Add",
+  "suites.one": "Suite",
+  "count.runs_one": "%d run",
+  "count.runs_many": "%d runs",
+  "count.bugs_one": "%d bug",
+  "count.bugs_many": "%d bugs"
 }

@@ -13,7 +13,7 @@ type PlansData struct {
 
 templ PlansPage(p Page, data PlansData) {
 	@AppLayout(p, data.Project.Name) {
-		@planBreadcrumb(p, data.Project, "")
+		@ProjectNav(p, data.Project, data.Access, "plans")
 		@PageHeader(p.T.T("plans.title"), "") {
 			<div class="flex items-center gap-3">
 				<label class="flex cursor-pointer items-center gap-2 text-sm text-muted">
@@ -57,7 +57,7 @@ templ PlansPage(p Page, data PlansData) {
 									}
 								</td>
 								<td class="table-cell w-32 text-sm text-muted">
-									{ p.T.T("plans.count", plan.ItemCount) }
+									{ countCases(p, plan.ItemCount) }
 								</td>
 								<td class="table-cell w-24 text-right">
 									if !plan.Active {
@@ -73,27 +73,11 @@ templ PlansPage(p Page, data PlansData) {
 	}
 }
 
-templ planBreadcrumb(p Page, project domain.Project, current string) {
-	<div class="mb-4 flex items-center gap-2 text-sm text-muted">
-		<a href="/projects" class="hover:text-body">{ p.T.T("projects.title") }</a>
-		<span>/</span>
-		<a href={ templ.SafeURL(projectURL(project.ID)) } class="hover:text-body">{ project.Name }</a>
-		<span>/</span>
-		if current == "" {
-			<span class="text-body">{ p.T.T("plans.title") }</span>
-		} else {
-			<a href={ templ.SafeURL(plansURL(project.ID)) } class="hover:text-body">{ p.T.T("plans.title") }</a>
-			<span>/</span>
-			<span class="text-body">{ current }</span>
-		}
-	</div>
-}
-
 // PlanFormPage serve para criar e editar o plano.
 templ PlanFormPage(p Page, project domain.Project, form Form, plan *domain.TestPlan) {
 	@AppLayout(p, planFormTitle(p, plan)) {
+		@ProjectNav(p, project, domain.RootAccess(), "plans")
 		<div class="max-w-lg">
-			@BackLink(plansURL(project.ID), p.T.T("plans.title"))
 			<form method="post" action={ templ.SafeURL(planFormAction(project.ID, plan)) } class="card p-6">
 				<input type="hidden" name="_csrf" value={ p.CSRF }/>
 				<div class="space-y-4">
@@ -151,7 +135,7 @@ type PlanDetailData struct {
 
 templ PlanDetailPage(p Page, data PlanDetailData) {
 	@AppLayout(p, data.Plan.Name) {
-		@planBreadcrumb(p, data.Project, data.Plan.Name)
+		@ProjectNav(p, data.Project, data.Access, "plans")
 		<div class="mb-5 flex flex-wrap items-start justify-between gap-3">
 			<div>
 				<div class="flex items-center gap-2">
@@ -186,7 +170,7 @@ templ PlanDetailPage(p Page, data PlanDetailData) {
 		<section class="card overflow-hidden">
 			<div class="border-line flex items-center justify-between border-b px-4 py-3">
 				<h3 class="text-sm font-semibold">{ p.T.T("plans.cases") }</h3>
-				<span class="text-sm text-muted">{ p.T.T("plans.count", len(data.Items)) }</span>
+				<span class="text-sm text-muted">{ countCases(p, len(data.Items)) }</span>
 			</div>
 			if len(data.Items) == 0 {
 				<p class="px-4 py-6 text-center text-sm text-muted">{ p.T.T("plans.no_cases") }</p>
@@ -246,7 +230,7 @@ templ planItemRow(p Page, data PlanDetailData, item domain.PlanItem) {
 					}
 					<form method="post" action={ templ.SafeURL(planURL(data.Project.ID, data.Plan.ID, "cases/"+idString(item.CaseID)+"/remove")) }>
 						<input type="hidden" name="_csrf" value={ p.CSRF }/>
-						<button type="submit" class="btn-danger btn-sm">{ p.T.T("common.delete") }</button>
+						<button type="submit" class="btn-secondary btn-sm">{ p.T.T("common.remove") }</button>
 					</form>
 				</div>
 			}

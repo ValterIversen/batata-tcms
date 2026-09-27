@@ -215,7 +215,7 @@ templ ProjectDetailPage(p Page, project domain.Project, access domain.Access, me
 										>
 											<input type="hidden" name="_csrf" value={ p.CSRF }/>
 											<input type="hidden" name="user_id" value={ idString(m.UserID) }/>
-											<button type="submit" class="btn-danger btn-sm">{ p.T.T("common.delete") }</button>
+											<button type="submit" class="btn-secondary btn-sm">{ p.T.T("common.remove") }</button>
 										</form>
 									}
 								</td>

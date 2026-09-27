@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"time"
 
 	"github.com/valteriversen/batata-tcms/internal/domain"
@@ -379,6 +380,33 @@ func (s *Store) AssignResult(ctx context.Context, resultID int64, assigneeID *in
 }
 
 func (s *Store) hydrateResult(ctx context.Context, result domain.Result) (domain.Result, error) {
+	// O caso e a versão executada não vêm na linha do resultado, mas a tela de
+	// execução precisa deles para mostrar título, número e prioridade.
+	if testCase, err := s.GetTestCase(ctx, result.CaseID); err == nil {
+		result.Seq = testCase.Seq
+	}
+
+	version, err := s.GetCaseVersion(ctx, result.VersionID)
+	if err == nil {
+		result.Version = version.Version
+		result.Title = version.Title
+		result.Priority = version.Priority
+		result.Automated = version.Automated
+	} else if !errors.Is(err, domain.ErrNotFound) {
+		return result, err
+	}
+
+	if result.ExecutedBy != nil {
+		if user, err := s.GetUser(ctx, *result.ExecutedBy); err == nil {
+			result.ExecutedByName = user.Name
+		}
+	}
+	if result.AssigneeID != nil {
+		if user, err := s.GetUser(ctx, *result.AssigneeID); err == nil {
+			result.AssigneeName = user.Name
+		}
+	}
+
 	steps, err := s.q.ListStepResults(ctx, result.ID)
 	if err != nil {
 		return result, translate(err)
