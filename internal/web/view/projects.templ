@@ -48,7 +48,7 @@ templ ProjectsPage(p Page, projects []domain.ProjectMembership, includeArchived 
 							<tr class="hover:bg-surface-2">
 								<td class="table-cell font-mono text-xs text-muted">{ m.Project.Key }</td>
 								<td class="table-cell">
-									<a href={ templ.SafeURL(projectURL(m.Project.ID)) } class="font-medium hover:underline">
+									<a href={ templ.SafeURL(projectURL(m.Project.ID, "reports")) } class="font-medium hover:underline">
 										{ m.Project.Name }
 									</a>
 									if m.Project.Archived {
@@ -60,7 +60,7 @@ templ ProjectsPage(p Page, projects []domain.ProjectMembership, includeArchived 
 								</td>
 								<td class="table-cell text-right">
 									<a href={ templ.SafeURL(projectURL(m.Project.ID)) } class="text-sm text-muted hover:text-body">
-										{ p.T.T("common.edit") }
+										{ p.T.T("nav.project_settings") }
 									</a>
 								</td>
 							</tr>
@@ -150,21 +150,6 @@ templ ProjectDetailPage(p Page, project domain.Project, access domain.Access, me
 				}
 			</div>
 			<div class="flex flex-wrap gap-2">
-				<a href={ templ.SafeURL(projectURL(project.ID, "cases")) } class="btn-primary btn-sm">
-					{ p.T.T("cases.title") }
-				</a>
-				<a href={ templ.SafeURL(projectURL(project.ID, "plans")) } class="btn-secondary btn-sm">
-					{ p.T.T("plans.title") }
-				</a>
-				<a href={ templ.SafeURL(projectURL(project.ID, "runs")) } class="btn-secondary btn-sm">
-					{ p.T.T("runs.title") }
-				</a>
-				<a href={ templ.SafeURL(projectURL(project.ID, "bugs")) } class="btn-secondary btn-sm">
-					{ p.T.T("bugs.title") }
-				</a>
-				<a href={ templ.SafeURL(projectURL(project.ID, "reports")) } class="btn-secondary btn-sm">
-					{ p.T.T("reports.title") }
-				</a>
 				if access.CanAdmin() {
 					<a href={ templ.SafeURL(projectURL(project.ID, "webhooks")) } class="btn-secondary btn-sm">
 						{ p.T.T("webhooks.title") }

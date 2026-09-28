@@ -41,7 +41,7 @@ templ DashboardPage(p Page, projects []domain.ProjectMembership) {
 }
 
 templ projectCard(p Page, m domain.ProjectMembership) {
-	<a href={ templ.SafeURL(projectURL(m.Project.ID)) } class="card block p-4 transition-shadow hover:shadow-md">
+	<a href={ templ.SafeURL(projectURL(m.Project.ID, "reports")) } class="card block p-4 transition-shadow hover:shadow-md">
 		<div class="flex items-start justify-between gap-2">
 			<span class="badge bg-surface-3 font-mono text-muted">{ m.Project.Key }</span>
 			@RoleBadge(p, m.Role)

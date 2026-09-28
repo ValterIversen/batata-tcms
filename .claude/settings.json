@@ -42,7 +42,8 @@
       "Bash(/tmp/shot.sh \"/\" /tmp/s-inicio.png 1280 600)",
       "Bash(curl -s -b f7.txt \"http://localhost:8092/account\")",
       "Bash(curl -s -b f7.txt -c f7.txt \"http://localhost:8092/projects/2/cases\" -o /dev/null)",
-      "Bash(awk '{print \"cookie:\", $6, $7}')"
+      "Bash(awk '{print \"cookie:\", $6, $7}')",
+      "Bash(curl -s -b f7.txt http://localhost:8092/projects)"
     ]
   }
 }
