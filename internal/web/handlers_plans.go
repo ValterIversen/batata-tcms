@@ -112,7 +112,12 @@ func (s *Server) handlePlanDetail(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if access.CanEdit() {
-		if data.Available, err = s.svc.ReadyCasesForPlan(r.Context(), *p.User, planID); err != nil {
+		options, err := s.svc.ReadyCasesForPlan(r.Context(), *p.User, planID)
+		if err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		if data.Picker, err = s.casePicker(r, *p.User, project, planPath(project.ID, planID)+"/cases", options); err != nil {
 			s.fail(w, r, err)
 			return
 		}
@@ -215,6 +220,55 @@ func (s *Server) handlePlanDelete(w http.ResponseWriter, r *http.Request) {
 
 	s.setFlash(w, "success", "plans.deleted")
 	http.Redirect(w, r, projectPath(project.ID)+"/plans", http.StatusSeeOther)
+}
+
+// casePicker junta os casos disponíveis com as opções do filtro.
+func (s *Server) casePicker(r *http.Request, user domain.User, project domain.Project, action string, options service.CaseOptions) (view.CasePicker, error) {
+	picker := view.CasePicker{Project: project, Action: action, Cases: options.Cases, Total: options.Total}
+
+	var err error
+	if picker.Suites, err = s.svc.ListSuitesFlat(r.Context(), user, project.ID); err != nil {
+		return picker, err
+	}
+	if picker.Tags, err = s.svc.ListProjectTags(r.Context(), user, project.ID); err != nil {
+		return picker, err
+	}
+	picker.Types, err = s.svc.ListCaseTypes(r.Context(), true)
+	return picker, err
+}
+
+// flashAdded avisa quantos casos entraram pelo filtro.
+func (s *Server) flashAdded(w http.ResponseWriter, added int) {
+	if added == 0 {
+		s.setFlash(w, "error", "picker.none")
+		return
+	}
+	s.setFlashArgs(w, "success", "runs.cases_added", added)
+}
+
+// handlePlanAddFilter traz todos os casos que combinam com o filtro.
+func (s *Server) handlePlanAddFilter(w http.ResponseWriter, r *http.Request) {
+	p := s.page(w, r)
+
+	project, _, err := s.projectFromRoute(r, *p.User)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	planID, err := idParam(r, "planID")
+	if err != nil {
+		s.renderStatus(w, r, http.StatusNotFound)
+		return
+	}
+
+	added, err := s.svc.AddCasesToPlan(r.Context(), *p.User, planID, caseFilterFromForm(r))
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+
+	s.flashAdded(w, added)
+	http.Redirect(w, r, planPath(project.ID, planID), http.StatusSeeOther)
 }
 
 func (s *Server) handlePlanAddCase(w http.ResponseWriter, r *http.Request) {

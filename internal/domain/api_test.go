@@ -89,3 +89,11 @@ func TestAPITokenState(t *testing.T) {
 		t.Error("token novo não foi usado")
 	}
 }
+
+func TestParseBugKey(t *testing.T) {
+	for input, want := range map[string]int64{"APP-B7": 7, "app-b7": 7, "B7": 7, "7": 7, "APP-BB": 0, "": 0} {
+		if got, _ := ParseBugKey("APP", input); got != want {
+			t.Errorf("ParseBugKey(%q) = %d, esperado %d", input, got, want)
+		}
+	}
+}

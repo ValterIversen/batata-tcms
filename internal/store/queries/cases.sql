@@ -44,15 +44,17 @@ DELETE FROM test_cases WHERE id = ?;
 
 -- name: CreateCaseVersion :one
 INSERT INTO case_versions (
-    case_id, version, status, title, preconditions,
-    priority, type_id, automated, created_by, created_at, updated_at
-) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    case_id, version, status, title, description, preconditions, test_data,
+    priority, type_id, automated, created_by, via, created_at, updated_at
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 RETURNING *;
 
 -- name: UpdateCaseVersion :one
 UPDATE case_versions SET
     title = ?,
+    description = ?,
     preconditions = ?,
+    test_data = ?,
     priority = ?,
     type_id = ?,
     automated = ?,
@@ -108,3 +110,13 @@ JOIN case_versions v ON v.id = t.version_id
 JOIN test_cases c ON c.id = v.case_id
 WHERE c.project_id = ?
 ORDER BY t.tag;
+
+-- name: ListProjectBugTags :many
+SELECT DISTINCT t.tag
+FROM bug_tags t
+JOIN bugs b ON b.id = t.bug_id
+WHERE b.project_id = ?
+ORDER BY t.tag;
+
+-- name: CountCaseResults :one
+SELECT COUNT(*) FROM execution_results WHERE case_id = ?;

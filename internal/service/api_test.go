@@ -19,6 +19,7 @@ import (
 )
 
 func TestAPITokenLifecycle(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	svc, root := setupWithRoot(t)
 
@@ -66,6 +67,7 @@ func TestAPITokenLifecycle(t *testing.T) {
 }
 
 func TestAPITokenBelongsToOwner(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	svc, root := setupWithRoot(t)
 	maria := newMember(t, svc, root, "Maria", "maria@batata.test")
@@ -90,6 +92,7 @@ func TestAPITokenBelongsToOwner(t *testing.T) {
 }
 
 func TestTokenOfDeactivatedUserStopsWorking(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	svc, root := setupWithRoot(t)
 	maria := newMember(t, svc, root, "Maria", "maria@batata.test")
@@ -111,6 +114,7 @@ func TestTokenOfDeactivatedUserStopsWorking(t *testing.T) {
 }
 
 func TestSubmitResultsCreatesRunAndExecution(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	svc, root := setupWithRoot(t)
 	project, suite := projectWithSuite(t, svc, root)
@@ -179,6 +183,7 @@ func TestSubmitResultsCreatesRunAndExecution(t *testing.T) {
 }
 
 func TestSubmitResultsIgnoresUnknownCases(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	svc, root := setupWithRoot(t)
 	_, run, cases := runWithCases(t, svc, root)
@@ -206,6 +211,7 @@ func TestSubmitResultsIgnoresUnknownCases(t *testing.T) {
 }
 
 func TestSubmitResultsForcesNewExecution(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	svc, root := setupWithRoot(t)
 	_, run, _ := runWithCases(t, svc, root)
@@ -236,6 +242,7 @@ func TestSubmitResultsForcesNewExecution(t *testing.T) {
 }
 
 func TestSubmitResultsChecksProjectAccess(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	svc, root := setupWithRoot(t)
 	project, run, _ := runWithCases(t, svc, root)
@@ -266,13 +273,14 @@ func TestSubmitResultsChecksProjectAccess(t *testing.T) {
 }
 
 func TestCreateBugsInBatch(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	svc, root := setupWithRoot(t)
 	projectWithSuite(t, svc, root)
 
-	bugs, err := svc.CreateBugs(ctx, root, "APP", []service.BugInput{
-		{Title: "Falha no login"},
-		{Title: "Timeout no checkout", Severity: domain.SeverityCritical},
+	bugs, err := svc.CreateBugs(ctx, root, "APP", []service.BugDraft{
+		{BugInput: service.BugInput{Title: "Falha no login"}},
+		{BugInput: service.BugInput{Title: "Timeout no checkout", Severity: domain.SeverityCritical}},
 	})
 	if err != nil {
 		t.Fatalf("CreateBugs: %v", err)
@@ -296,6 +304,7 @@ func TestCreateBugsInBatch(t *testing.T) {
 // TestWebhookIsSignedAndDelivered sobe um servidor de mentira e confere o corpo
 // e a assinatura enviados ao encerrar uma execução.
 func TestWebhookIsSignedAndDelivered(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	svc, root := setupWithRoot(t)
 	project, run, cases := runWithCases(t, svc, root)
@@ -325,7 +334,7 @@ func TestWebhookIsSignedAndDelivered(t *testing.T) {
 
 	svc.WithWebhooks(server.Client(), slog.New(slog.DiscardHandler))
 
-	execution, _ := svc.StartExecution(ctx, root, run.ID)
+	execution, _ := svc.StartExecution(ctx, root, run.ID, "")
 	if err := svc.RecordResult(ctx, root, execution.ID, cases[0].ID, service.RecordInput{Status: domain.ResultPassed}); err != nil {
 		t.Fatalf("RecordResult: %v", err)
 	}
@@ -366,6 +375,7 @@ func TestWebhookIsSignedAndDelivered(t *testing.T) {
 }
 
 func TestWebhookRespectsEventFilterAndPermissions(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	svc, root := setupWithRoot(t)
 	project, _ := projectWithSuite(t, svc, root)

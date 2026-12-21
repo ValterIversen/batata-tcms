@@ -100,6 +100,38 @@ func (s *Server) handleSuiteMove(w http.ResponseWriter, r *http.Request) {
 	s.redirectOrNoContent(w, r, casesPath(project.ID))
 }
 
+func (s *Server) handleSuiteArchive(w http.ResponseWriter, r *http.Request) {
+	s.setSuiteArchived(w, r, true, "suites.archived_ok")
+}
+
+func (s *Server) handleSuiteRestore(w http.ResponseWriter, r *http.Request) {
+	s.setSuiteArchived(w, r, false, "suites.restored_ok")
+}
+
+func (s *Server) setSuiteArchived(w http.ResponseWriter, r *http.Request, archived bool, messageKey string) {
+	p := s.page(w, r)
+
+	project, _, err := s.projectFromRoute(r, *p.User)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+
+	suiteID, err := idParam(r, "suiteID")
+	if err != nil {
+		s.renderStatus(w, r, http.StatusNotFound)
+		return
+	}
+
+	if err := s.svc.SetSuiteArchived(r.Context(), *p.User, suiteID, archived); err != nil {
+		s.flashValidationOrFail(w, r, err, casesPath(project.ID))
+		return
+	}
+
+	s.setFlash(w, "success", messageKey)
+	http.Redirect(w, r, casesPath(project.ID), http.StatusSeeOther)
+}
+
 func (s *Server) handleSuiteDelete(w http.ResponseWriter, r *http.Request) {
 	p := s.page(w, r)
 

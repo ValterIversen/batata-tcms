@@ -2,7 +2,9 @@ package view
 
 import (
 	"fmt"
+	"math"
 	"regexp"
+	"strconv"
 	"strings"
 
 	"github.com/valteriversen/batata-tcms/internal/domain"
@@ -138,8 +140,36 @@ func cssVars(org domain.Organization) string {
 	for _, name := range []string{"--org-primary", "--org-secondary", "--org-accent"} {
 		fmt.Fprintf(&sb, "%s:%s;", name, colors[name])
 	}
+	fmt.Fprintf(&sb, "--on-primary:%s;", textOn(colors["--org-primary"]))
 	sb.WriteString("}")
 	return sb.String()
+}
+
+// textOn escolhe o texto, claro ou escuro, que se lê sobre a cor: numa paleta
+// laranja ou amarela, o branco sumiria nos botões.
+func textOn(hex string) string {
+	const light, dark = "#ffffff", "#0f172a"
+	background := luminance(hex)
+	onLight := (luminance(light) + 0.05) / (background + 0.05)
+	onDark := (background + 0.05) / (luminance(dark) + 0.05)
+	// O branco é o preferido sempre que passa do contraste mínimo (4,5).
+	if onLight >= 4.5 || onLight >= onDark {
+		return light
+	}
+	return dark
+}
+
+// luminance é a luminância relativa da WCAG para uma cor #rrggbb.
+func luminance(hex string) float64 {
+	rgb, _ := strconv.ParseUint(strings.TrimPrefix(hex, "#"), 16, 32)
+	channel := func(shift uint) float64 {
+		v := float64(rgb>>shift&0xff) / 255
+		if v <= 0.03928 {
+			return v / 12.92
+		}
+		return math.Pow((v+0.055)/1.055, 2.4)
+	}
+	return 0.2126*channel(16) + 0.7152*channel(8) + 0.0722*channel(0)
 }
 
 func fallbackColor(value, fallback string) string {

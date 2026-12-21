@@ -1,5 +1,7 @@
 .git
 .github
+.claude
+e2e
 bin
 data
 dist

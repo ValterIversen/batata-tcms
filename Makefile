@@ -3,6 +3,14 @@ TAILWIND := bin/tailwindcss
 CSS_IN := internal/assets/css/app.css
 CSS_OUT := internal/assets/static/app.css
 
+# A mesma porta do servidor, para o "make dev" acompanhar.
+BATATA_PORT ?= 8080
+export BATATA_PORT
+
+VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
+LDFLAGS := -s -w -X main.version=$(VERSION)
+PLATFORMS := linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64
+
 # Detecta a plataforma para baixar o Tailwind standalone certo.
 UNAME_S := $(shell uname -s)
 UNAME_M := $(shell uname -m)
@@ -26,7 +34,7 @@ help: ## Mostra os comandos disponíveis
 
 $(TAILWIND):
 	@mkdir -p bin
-	curl -sSL -o $(TAILWIND) \
+	curl -fsSL -o $(TAILWIND) \
 		https://github.com/tailwindlabs/tailwindcss/releases/download/$(TAILWIND_VERSION)/tailwindcss-$(TAILWIND_TARGET)
 	chmod +x $(TAILWIND)
 
@@ -37,21 +45,37 @@ generate: $(TAILWIND) ## Gera os templates e o CSS
 
 .PHONY: build
 build: generate ## Compila o binário em bin/batata
-	go build -o bin/batata ./cmd/batata
+	go build -trimpath -ldflags "$(LDFLAGS)" -o bin/batata ./cmd/batata
+
+.PHONY: dist
+dist: generate ## Compila os binários de todas as plataformas em dist/
+	rm -rf dist && mkdir dist
+	@for platform in $(PLATFORMS); do \
+		os=$${platform%/*}; arch=$${platform#*/}; ext=; \
+		if [ $$os = windows ]; then ext=.exe; fi; \
+		echo "dist/batata-$$os-$$arch$$ext"; \
+		CGO_ENABLED=0 GOOS=$$os GOARCH=$$arch go build -trimpath -ldflags "$(LDFLAGS)" \
+			-o dist/batata-$$os-$$arch$$ext ./cmd/batata || exit 1; \
+	done
+	cd dist && shasum -a 256 batata-* > checksums.txt
 
 .PHONY: run
-run: generate ## Sobe o servidor localmente em http://localhost:8080
+run: generate ## Sobe o servidor localmente (BATATA_PORT troca a porta)
 	go run ./cmd/batata
 
 .PHONY: dev
 dev: $(TAILWIND) ## Sobe com recarga automática de templates e CSS
 	$(TAILWIND) -i $(CSS_IN) -o $(CSS_OUT) --watch & \
-	go tool templ generate --watch --proxy="http://localhost:8080" --cmd="go run ./cmd/batata"
+	go tool templ generate --watch --proxy="http://localhost:$(BATATA_PORT)" --cmd="go run ./cmd/batata"
 
 .PHONY: test
 test: ## Roda os testes
 	go tool templ generate
 	go test ./...
+
+.PHONY: e2e
+e2e: build ## Roda a jornada completa no navegador (E2E_CHANNEL=chrome usa o Chrome instalado)
+	cd e2e && npm ci --no-fund --no-audit && npx playwright test
 
 .PHONY: lint
 lint: ## Verifica formatação e problemas comuns
@@ -59,10 +83,10 @@ lint: ## Verifica formatação e problemas comuns
 	go vet ./...
 
 .PHONY: clean
-clean: ## Remove artefatos de build e o banco local
-	rm -rf bin dist data
+clean: ## Remove artefatos de build (os dados em data/ ficam)
+	rm -rf bin dist
 	find . -name '*_templ.go' -delete
 
 .PHONY: docker
 docker: ## Constrói a imagem Docker
-	docker build -t batata-tcms:local .
+	docker build --build-arg VERSION=$(VERSION) -t batata-tcms:local .

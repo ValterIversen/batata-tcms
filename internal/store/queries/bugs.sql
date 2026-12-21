@@ -8,8 +8,9 @@ SELECT COALESCE(MAX(seq), 0) + 1 FROM bugs WHERE project_id = ?;
 INSERT INTO bugs (
     project_id, seq, title, description, steps, actual, expected,
     severity, status, environment, external_link,
-    case_id, execution_id, reporter_id, assignee_id, created_at, updated_at
-) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    case_id, execution_id, reporter_id, assignee_id,
+    found_version, fixed_version, created_at, updated_at
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 RETURNING *;
 
 -- name: UpdateBug :one
@@ -24,6 +25,8 @@ UPDATE bugs SET
     environment = ?,
     external_link = ?,
     assignee_id = ?,
+    found_version = ?,
+    fixed_version = ?,
     updated_at = ?
 WHERE id = ?
 RETURNING *;
@@ -53,3 +56,23 @@ ORDER BY
 
 -- name: CountBugsByExecution :one
 SELECT COUNT(*) FROM bugs WHERE execution_id = ?;
+
+-- name: ListBugTags :many
+SELECT tag FROM bug_tags WHERE bug_id = ? ORDER BY tag;
+
+-- name: CreateBugTag :exec
+INSERT INTO bug_tags (bug_id, tag) VALUES (?, ?) ON CONFLICT DO NOTHING;
+
+-- name: DeleteBugTags :exec
+DELETE FROM bug_tags WHERE bug_id = ?;
+
+-- name: CreateBugEvent :exec
+INSERT INTO bug_events (bug_id, user_id, from_status, to_status, note, via, created_at)
+VALUES (?, ?, ?, ?, ?, ?, ?);
+
+-- name: ListBugEvents :many
+SELECT e.*, COALESCE(u.name, '') AS user_name
+FROM bug_events e
+LEFT JOIN users u ON u.id = e.user_id
+WHERE e.bug_id = ?
+ORDER BY e.id DESC;

@@ -11,13 +11,17 @@ import (
 func (s *Server) handleDashboard(w http.ResponseWriter, r *http.Request) {
 	p := s.page(w, r)
 
-	projects, err := s.svc.ListProjects(r.Context(), *p.User, false)
+	data, err := s.svc.Dashboard(r.Context(), *p.User)
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
 
-	s.render(w, r, view.DashboardPage(p, projects))
+	s.render(w, r, view.DashboardPage(p, view.DashboardData{
+		Projects:   data.Projects,
+		Executions: data.Executions,
+		Bugs:       data.Bugs,
+	}))
 }
 
 func (s *Server) handleProjectList(w http.ResponseWriter, r *http.Request) {

@@ -20,7 +20,7 @@ templ TokensPage(p Page, data TokensData) {
 			}
 			<p class="text-sm text-muted">
 				{ p.T.T("api.intro") }
-				<a href="/api/docs" class="text-brand hover:underline">{ p.T.T("api.docs") }</a>
+				<a href="/api/docs" class="text-brand-text hover:underline">{ p.T.T("api.docs") }</a>
 			</p>
 			<form method="post" action="/account/tokens" class="card flex flex-wrap items-end gap-2 p-4">
 				<input type="hidden" name="_csrf" value={ p.CSRF }/>
@@ -247,7 +247,7 @@ templ APIDocsPage(p Page, data APIDocsData) {
 			<section class="card overflow-hidden">
 				<div class="border-line flex items-center justify-between border-b px-5 py-3">
 					<h3 class="text-sm font-semibold">{ p.T.T("api.endpoints") }</h3>
-					<a href="/api/v1/openapi.json" class="text-xs text-brand hover:underline">
+					<a href="/api/v1/openapi.json" class="text-xs text-brand-text hover:underline">
 						{ p.T.T("api.download_spec") }
 					</a>
 				</div>

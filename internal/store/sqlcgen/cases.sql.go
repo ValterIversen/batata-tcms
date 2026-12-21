@@ -10,6 +10,17 @@ import (
 	"database/sql"
 )
 
+const countCaseResults = `-- name: CountCaseResults :one
+SELECT COUNT(*) FROM execution_results WHERE case_id = ?
+`
+
+func (q *Queries) CountCaseResults(ctx context.Context, caseID int64) (int64, error) {
+	row := q.db.QueryRowContext(ctx, countCaseResults, caseID)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const createCaseStep = `-- name: CreateCaseStep :exec
 INSERT INTO case_steps (version_id, position, action, expected) VALUES (?, ?, ?, ?)
 `
@@ -72,10 +83,10 @@ func (q *Queries) CreateCaseType(ctx context.Context, arg CreateCaseTypeParams) 
 
 const createCaseVersion = `-- name: CreateCaseVersion :one
 INSERT INTO case_versions (
-    case_id, version, status, title, preconditions,
-    priority, type_id, automated, created_by, created_at, updated_at
-) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-RETURNING id, case_id, version, status, title, preconditions, priority, type_id, automated, created_by, created_at, updated_at
+    case_id, version, status, title, description, preconditions, test_data,
+    priority, type_id, automated, created_by, via, created_at, updated_at
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+RETURNING id, case_id, version, status, title, preconditions, priority, type_id, automated, created_by, created_at, updated_at, description, test_data, via
 `
 
 type CreateCaseVersionParams struct {
@@ -83,11 +94,14 @@ type CreateCaseVersionParams struct {
 	Version       int64
 	Status        string
 	Title         string
+	Description   string
 	Preconditions string
+	TestData      string
 	Priority      string
 	TypeID        sql.NullInt64
 	Automated     int64
 	CreatedBy     sql.NullInt64
+	Via           string
 	CreatedAt     int64
 	UpdatedAt     int64
 }
@@ -98,11 +112,14 @@ func (q *Queries) CreateCaseVersion(ctx context.Context, arg CreateCaseVersionPa
 		arg.Version,
 		arg.Status,
 		arg.Title,
+		arg.Description,
 		arg.Preconditions,
+		arg.TestData,
 		arg.Priority,
 		arg.TypeID,
 		arg.Automated,
 		arg.CreatedBy,
+		arg.Via,
 		arg.CreatedAt,
 		arg.UpdatedAt,
 	)
@@ -120,6 +137,9 @@ func (q *Queries) CreateCaseVersion(ctx context.Context, arg CreateCaseVersionPa
 		&i.CreatedBy,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Description,
+		&i.TestData,
+		&i.Via,
 	)
 	return i, err
 }
@@ -190,7 +210,7 @@ func (q *Queries) DeleteTestCase(ctx context.Context, id int64) error {
 }
 
 const draftCaseVersion = `-- name: DraftCaseVersion :one
-SELECT id, case_id, version, status, title, preconditions, priority, type_id, automated, created_by, created_at, updated_at FROM case_versions WHERE case_id = ? AND status = 'draft'
+SELECT id, case_id, version, status, title, preconditions, priority, type_id, automated, created_by, created_at, updated_at, description, test_data, via FROM case_versions WHERE case_id = ? AND status = 'draft'
 ORDER BY version DESC LIMIT 1
 `
 
@@ -210,6 +230,9 @@ func (q *Queries) DraftCaseVersion(ctx context.Context, caseID int64) (CaseVersi
 		&i.CreatedBy,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Description,
+		&i.TestData,
+		&i.Via,
 	)
 	return i, err
 }
@@ -232,7 +255,7 @@ func (q *Queries) GetCaseType(ctx context.Context, id int64) (CaseType, error) {
 }
 
 const getCaseVersion = `-- name: GetCaseVersion :one
-SELECT id, case_id, version, status, title, preconditions, priority, type_id, automated, created_by, created_at, updated_at FROM case_versions WHERE id = ?
+SELECT id, case_id, version, status, title, preconditions, priority, type_id, automated, created_by, created_at, updated_at, description, test_data, via FROM case_versions WHERE id = ?
 `
 
 func (q *Queries) GetCaseVersion(ctx context.Context, id int64) (CaseVersion, error) {
@@ -251,6 +274,9 @@ func (q *Queries) GetCaseVersion(ctx context.Context, id int64) (CaseVersion, er
 		&i.CreatedBy,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Description,
+		&i.TestData,
+		&i.Via,
 	)
 	return i, err
 }
@@ -276,7 +302,7 @@ func (q *Queries) GetTestCase(ctx context.Context, id int64) (TestCase, error) {
 }
 
 const latestCaseVersion = `-- name: LatestCaseVersion :one
-SELECT id, case_id, version, status, title, preconditions, priority, type_id, automated, created_by, created_at, updated_at FROM case_versions WHERE case_id = ? ORDER BY version DESC LIMIT 1
+SELECT id, case_id, version, status, title, preconditions, priority, type_id, automated, created_by, created_at, updated_at, description, test_data, via FROM case_versions WHERE case_id = ? ORDER BY version DESC LIMIT 1
 `
 
 func (q *Queries) LatestCaseVersion(ctx context.Context, caseID int64) (CaseVersion, error) {
@@ -295,12 +321,15 @@ func (q *Queries) LatestCaseVersion(ctx context.Context, caseID int64) (CaseVers
 		&i.CreatedBy,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Description,
+		&i.TestData,
+		&i.Via,
 	)
 	return i, err
 }
 
 const latestReadyCaseVersion = `-- name: LatestReadyCaseVersion :one
-SELECT id, case_id, version, status, title, preconditions, priority, type_id, automated, created_by, created_at, updated_at FROM case_versions WHERE case_id = ? AND status = 'ready'
+SELECT id, case_id, version, status, title, preconditions, priority, type_id, automated, created_by, created_at, updated_at, description, test_data, via FROM case_versions WHERE case_id = ? AND status = 'ready'
 ORDER BY version DESC LIMIT 1
 `
 
@@ -320,6 +349,9 @@ func (q *Queries) LatestReadyCaseVersion(ctx context.Context, caseID int64) (Cas
 		&i.CreatedBy,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Description,
+		&i.TestData,
+		&i.Via,
 	)
 	return i, err
 }
@@ -451,7 +483,7 @@ func (q *Queries) ListCaseTypes(ctx context.Context) ([]CaseType, error) {
 }
 
 const listCaseVersions = `-- name: ListCaseVersions :many
-SELECT id, case_id, version, status, title, preconditions, priority, type_id, automated, created_by, created_at, updated_at FROM case_versions WHERE case_id = ? ORDER BY version DESC
+SELECT id, case_id, version, status, title, preconditions, priority, type_id, automated, created_by, created_at, updated_at, description, test_data, via FROM case_versions WHERE case_id = ? ORDER BY version DESC
 `
 
 func (q *Queries) ListCaseVersions(ctx context.Context, caseID int64) ([]CaseVersion, error) {
@@ -476,10 +508,44 @@ func (q *Queries) ListCaseVersions(ctx context.Context, caseID int64) ([]CaseVer
 			&i.CreatedBy,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.Description,
+			&i.TestData,
+			&i.Via,
 		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listProjectBugTags = `-- name: ListProjectBugTags :many
+SELECT DISTINCT t.tag
+FROM bug_tags t
+JOIN bugs b ON b.id = t.bug_id
+WHERE b.project_id = ?
+ORDER BY t.tag
+`
+
+func (q *Queries) ListProjectBugTags(ctx context.Context, projectID int64) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, listProjectBugTags, projectID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var tag string
+		if err := rows.Scan(&tag); err != nil {
+			return nil, err
+		}
+		items = append(items, tag)
 	}
 	if err := rows.Close(); err != nil {
 		return nil, err
@@ -653,18 +719,22 @@ func (q *Queries) UpdateCaseType(ctx context.Context, arg UpdateCaseTypeParams) 
 const updateCaseVersion = `-- name: UpdateCaseVersion :one
 UPDATE case_versions SET
     title = ?,
+    description = ?,
     preconditions = ?,
+    test_data = ?,
     priority = ?,
     type_id = ?,
     automated = ?,
     updated_at = ?
 WHERE id = ?
-RETURNING id, case_id, version, status, title, preconditions, priority, type_id, automated, created_by, created_at, updated_at
+RETURNING id, case_id, version, status, title, preconditions, priority, type_id, automated, created_by, created_at, updated_at, description, test_data, via
 `
 
 type UpdateCaseVersionParams struct {
 	Title         string
+	Description   string
 	Preconditions string
+	TestData      string
 	Priority      string
 	TypeID        sql.NullInt64
 	Automated     int64
@@ -675,7 +745,9 @@ type UpdateCaseVersionParams struct {
 func (q *Queries) UpdateCaseVersion(ctx context.Context, arg UpdateCaseVersionParams) (CaseVersion, error) {
 	row := q.db.QueryRowContext(ctx, updateCaseVersion,
 		arg.Title,
+		arg.Description,
 		arg.Preconditions,
+		arg.TestData,
 		arg.Priority,
 		arg.TypeID,
 		arg.Automated,
@@ -696,6 +768,9 @@ func (q *Queries) UpdateCaseVersion(ctx context.Context, arg UpdateCaseVersionPa
 		&i.CreatedBy,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Description,
+		&i.TestData,
+		&i.Via,
 	)
 	return i, err
 }

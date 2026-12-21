@@ -95,5 +95,6 @@ func (s *Services) AuthenticateToken(ctx context.Context, value string) (domain.
 		return domain.User{}, err
 	}
 
+	user.Via = token.Name
 	return user, nil
 }

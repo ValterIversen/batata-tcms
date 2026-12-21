@@ -24,6 +24,7 @@ func bugInput(title string) service.BugInput {
 }
 
 func TestCreateBug(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	svc, root := setupWithRoot(t)
 	project, _ := projectWithSuite(t, svc, root)
@@ -54,6 +55,7 @@ func TestCreateBug(t *testing.T) {
 }
 
 func TestCreateBugValidates(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	svc, root := setupWithRoot(t)
 	project, _ := projectWithSuite(t, svc, root)
@@ -75,6 +77,7 @@ func TestCreateBugValidates(t *testing.T) {
 }
 
 func TestBugRejectsUnsafeExternalLink(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	svc, root := setupWithRoot(t)
 	project, _ := projectWithSuite(t, svc, root)
@@ -96,11 +99,12 @@ func TestBugRejectsUnsafeExternalLink(t *testing.T) {
 }
 
 func TestBugDraftFromFailedResult(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	svc, root := setupWithRoot(t)
 	_, run, cases := runWithCases(t, svc, root)
 
-	execution, _ := svc.StartExecution(ctx, root, run.ID)
+	execution, _ := svc.StartExecution(ctx, root, run.ID, "")
 
 	if err := svc.RecordResult(ctx, root, execution.ID, cases[0].ID, service.RecordInput{
 		Status:  domain.ResultFailed,
@@ -151,11 +155,12 @@ func TestBugDraftFromFailedResult(t *testing.T) {
 }
 
 func TestBugReportGroupsBySeverity(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	svc, root := setupWithRoot(t)
 	_, run, cases := runWithCases(t, svc, root)
 
-	execution, _ := svc.StartExecution(ctx, root, run.ID)
+	execution, _ := svc.StartExecution(ctx, root, run.ID, "")
 
 	// Três bugs com gravidades diferentes, criados fora de ordem.
 	for _, caso := range []struct {
@@ -214,6 +219,7 @@ func TestBugReportGroupsBySeverity(t *testing.T) {
 }
 
 func TestListBugsFilters(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	svc, root := setupWithRoot(t)
 	project, _ := projectWithSuite(t, svc, root)
@@ -276,6 +282,7 @@ func TestListBugsFilters(t *testing.T) {
 }
 
 func TestBugPermissions(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	svc, root := setupWithRoot(t)
 	project, _ := projectWithSuite(t, svc, root)
@@ -321,11 +328,12 @@ func TestBugPermissions(t *testing.T) {
 }
 
 func TestUpdateBugKeepsLinks(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	svc, root := setupWithRoot(t)
 	_, run, cases := runWithCases(t, svc, root)
 
-	execution, _ := svc.StartExecution(ctx, root, run.ID)
+	execution, _ := svc.StartExecution(ctx, root, run.ID, "")
 
 	in := bugInput("Erro ao salvar")
 	in.CaseID = cases[0].ID

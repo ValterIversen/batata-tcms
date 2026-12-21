@@ -2,204 +2,226 @@ package store
 
 import (
 	"context"
+	"database/sql"
 	"time"
 
 	"github.com/valteriversen/batata-tcms/internal/domain"
 )
 
-// CaseCounts resume os casos do projeto por situação da versão mais recente.
-type CaseCounts struct {
-	Total     int
-	Ready     int
-	Draft     int
-	Automated int
+// latestVersion seleciona a versão mais recente de um caso. As tags que valem
+// no relatório são as de hoje: mudar um caso de módulo leva o histórico junto.
+const latestVersion = `(SELECT id FROM case_versions WHERE case_id = c.id ORDER BY version DESC LIMIT 1)`
+
+// sinceUnix traduz a data zero, que é "desde sempre", para o banco.
+func sinceUnix(since time.Time) int64 {
+	if since.IsZero() {
+		return 0
+	}
+	return since.Unix()
 }
 
-// CountCasesByStatus conta os casos ativos considerando a versão mais recente de
-// cada um.
-func (s *Store) CountCasesByStatus(ctx context.Context, projectID int64) (CaseCounts, error) {
-	const query = `
-		SELECT v.status, v.automated, COUNT(*)
+// ReportCases devolve os casos do projeto com os resultados que cada um teve
+// nas execuções do recorte.
+func (s *Store) ReportCases(ctx context.Context, projectID int64, version string, since time.Time) ([]domain.CaseRecord, error) {
+	cases := []domain.CaseRecord{}
+	index := map[int64]int{}
+
+	err := s.each(ctx, func(rows *sql.Rows) error {
+		var record domain.CaseRecord
+		if err := rows.Scan(&record.ID, &record.Status, &record.Archived); err != nil {
+			return err
+		}
+		index[record.ID] = len(cases)
+		cases = append(cases, record)
+		return nil
+	}, `
+		SELECT c.id, v.status, c.archived_at IS NOT NULL
 		FROM test_cases c
-		JOIN case_versions v ON v.id = (
-			SELECT id FROM case_versions WHERE case_id = c.id ORDER BY version DESC LIMIT 1
-		)
-		WHERE c.project_id = ? AND c.archived_at IS NULL
-		GROUP BY v.status, v.automated`
-
-	rows, err := s.db.QueryContext(ctx, query, projectID)
+		JOIN case_versions v ON v.id = `+latestVersion+`
+		WHERE c.project_id = ?
+		ORDER BY c.id`, projectID)
 	if err != nil {
-		return CaseCounts{}, translate(err)
-	}
-	defer rows.Close()
-
-	var counts CaseCounts
-	for rows.Next() {
-		var status string
-		var automated int64
-		var total int
-		if err := rows.Scan(&status, &automated, &total); err != nil {
-			return CaseCounts{}, err
-		}
-
-		counts.Total += total
-		switch domain.CaseStatus(status) {
-		case domain.StatusReady:
-			counts.Ready += total
-		case domain.StatusDraft:
-			counts.Draft += total
-		}
-		if automated != 0 {
-			counts.Automated += total
-		}
-	}
-
-	return counts, rows.Err()
-}
-
-// CountCoveredCases conta quantos casos do projeto já foram executados ao menos
-// uma vez, o que dá a cobertura.
-func (s *Store) CountCoveredCases(ctx context.Context, projectID int64) (int, error) {
-	const query = `
-		SELECT COUNT(DISTINCT r.case_id)
-		FROM execution_results r
-		JOIN test_cases c ON c.id = r.case_id
-		WHERE c.project_id = ? AND c.archived_at IS NULL AND r.status != 'not_run'`
-
-	var count int
-	if err := s.db.QueryRowContext(ctx, query, projectID).Scan(&count); err != nil {
-		return 0, translate(err)
-	}
-	return count, nil
-}
-
-// RunCounts resume as runs e execuções do projeto.
-type RunCounts struct {
-	Runs           int
-	Executions     int
-	OpenExecutions int
-}
-
-func (s *Store) CountRunsAndExecutions(ctx context.Context, projectID int64) (RunCounts, error) {
-	const query = `
-		SELECT
-			(SELECT COUNT(*) FROM runs WHERE project_id = ? AND archived_at IS NULL),
-			(SELECT COUNT(*) FROM executions e JOIN runs r ON r.id = e.run_id WHERE r.project_id = ?),
-			(SELECT COUNT(*) FROM executions e JOIN runs r ON r.id = e.run_id WHERE r.project_id = ? AND e.status = 'open')`
-
-	var counts RunCounts
-	if err := s.db.QueryRowContext(ctx, query, projectID, projectID, projectID).
-		Scan(&counts.Runs, &counts.Executions, &counts.OpenExecutions); err != nil {
-		return RunCounts{}, translate(err)
-	}
-	return counts, nil
-}
-
-// ExecutionHistory devolve a evolução das execuções do projeto, da mais antiga
-// para a mais recente, com a contagem por status de cada uma.
-func (s *Store) ExecutionHistory(ctx context.Context, projectID int64, limit int) ([]domain.ExecutionPoint, error) {
-	const query = `
-		SELECT e.id, e.run_id, e.number, e.created_at, r.name
-		FROM executions e
-		JOIN runs r ON r.id = e.run_id
-		WHERE r.project_id = ?
-		ORDER BY e.created_at DESC, e.id DESC
-		LIMIT ?`
-
-	rows, err := s.db.QueryContext(ctx, query, projectID, limit)
-	if err != nil {
-		return nil, translate(err)
-	}
-	defer rows.Close()
-
-	points := []domain.ExecutionPoint{}
-	for rows.Next() {
-		var point domain.ExecutionPoint
-		var createdAt int64
-		if err := rows.Scan(&point.ExecutionID, &point.RunID, &point.Number, &createdAt, &point.RunName); err != nil {
-			return nil, err
-		}
-		point.Date = toTime(createdAt)
-		points = append(points, point)
-	}
-	if err := rows.Err(); err != nil {
 		return nil, err
 	}
 
-	// A consulta traz as mais recentes primeiro; o gráfico precisa do contrário.
-	for i, j := 0, len(points)-1; i < j; i, j = i+1, j-1 {
-		points[i], points[j] = points[j], points[i]
-	}
-
-	for i := range points {
-		progress, err := s.ExecutionProgress(ctx, points[i].ExecutionID)
-		if err != nil {
-			return nil, err
+	err = s.each(ctx, func(rows *sql.Rows) error {
+		var caseID int64
+		var tag string
+		if err := rows.Scan(&caseID, &tag); err != nil {
+			return err
 		}
-		points[i].Progress = progress
-	}
-
-	return points, nil
-}
-
-// CountBugsBySeverityAndStatus devolve os bugs do projeto agrupados, para o
-// resumo do relatório.
-func (s *Store) CountBugsBySeverityAndStatus(ctx context.Context, projectID int64) (domain.BugSummary, error) {
-	const query = `
-		SELECT severity, status, COUNT(*)
-		FROM bugs
-		WHERE project_id = ?
-		GROUP BY severity, status`
-
-	rows, err := s.db.QueryContext(ctx, query, projectID)
+		record := &cases[index[caseID]]
+		record.Tags = append(record.Tags, tag)
+		return nil
+	}, `
+		SELECT c.id, t.tag
+		FROM test_cases c
+		JOIN case_tags t ON t.version_id = `+latestVersion+`
+		WHERE c.project_id = ?
+		ORDER BY t.tag`, projectID)
 	if err != nil {
-		return domain.BugSummary{}, translate(err)
-	}
-	defer rows.Close()
-
-	summary := domain.BugSummary{
-		BySeverity: map[domain.Severity]int{},
-		ByStatus:   map[domain.BugStatus]int{},
+		return nil, err
 	}
 
-	for rows.Next() {
-		var severity, status string
+	err = s.each(ctx, func(rows *sql.Rows) error {
+		var caseID int64
+		var status domain.ResultStatus
 		var total int
-		if err := rows.Scan(&severity, &status, &total); err != nil {
-			return domain.BugSummary{}, err
+		if err := rows.Scan(&caseID, &status, &total); err != nil {
+			return err
 		}
-
-		summary.Total += total
-		summary.BySeverity[domain.Severity(severity)] += total
-		summary.ByStatus[domain.BugStatus(status)] += total
-		if domain.BugStatus(status).Pending() {
-			summary.PendingCount += total
-		}
+		record := &cases[index[caseID]]
+		record.Results = record.Results.Add(domain.NewProgress(map[domain.ResultStatus]int{status: total}))
+		return nil
+	}, `
+		SELECT x.case_id, x.status, COUNT(*)
+		FROM execution_results x
+		JOIN executions e ON e.id = x.execution_id
+		JOIN runs r ON r.id = e.run_id
+		WHERE r.project_id = ?1 AND e.created_at >= ?2 AND (?3 = '' OR e.build = ?3)
+		GROUP BY x.case_id, x.status`, projectID, sinceUnix(since), version)
+	if err != nil {
+		return nil, err
 	}
 
-	return summary, rows.Err()
+	return cases, nil
 }
 
-// BugsPerWeek conta os bugs registrados por semana, desde uma data.
-func (s *Store) BugsPerWeek(ctx context.Context, projectID int64, since time.Time) (map[time.Time]int, error) {
-	const query = `SELECT created_at FROM bugs WHERE project_id = ? AND created_at >= ?`
+// ReportExecutions devolve as execuções do recorte, da mais antiga para a mais
+// recente. Com tag, conta só os casos dela e deixa de fora as execuções que não
+// têm nenhum.
+func (s *Store) ReportExecutions(ctx context.Context, projectID int64, filter domain.ReportFilter, since time.Time) ([]domain.ExecutionPoint, error) {
+	points := []domain.ExecutionPoint{}
 
-	rows, err := s.db.QueryContext(ctx, query, projectID, since.Unix())
+	err := s.each(ctx, func(rows *sql.Rows) error {
+		var point domain.ExecutionPoint
+		var createdAt int64
+		var status sql.NullString
+		var total int
+		if err := rows.Scan(
+			&point.ExecutionID, &point.RunID, &point.RunName, &point.Number,
+			&point.Build, &point.Open, &createdAt, &status, &total,
+		); err != nil {
+			return err
+		}
+
+		// Uma linha por situação: as da mesma execução vêm juntas.
+		if n := len(points); n == 0 || points[n-1].ExecutionID != point.ExecutionID {
+			point.Date = toTime(createdAt)
+			points = append(points, point)
+		}
+		last := &points[len(points)-1]
+		last.Progress = last.Progress.Add(domain.NewProgress(
+			map[domain.ResultStatus]int{domain.ResultStatus(status.String): total},
+		))
+		return nil
+	}, `
+		SELECT e.id, r.id, r.name, e.number, e.build, e.status = 'open', e.created_at, x.status, COUNT(x.id)
+		FROM executions e
+		JOIN runs r ON r.id = e.run_id
+		LEFT JOIN execution_results x ON x.execution_id = e.id
+		WHERE r.project_id = ?1 AND e.created_at >= ?2 AND (?3 = '' OR e.build = ?3)
+			AND (?4 = '' OR EXISTS (
+				SELECT 1 FROM test_cases c
+				JOIN case_tags t ON t.version_id = `+latestVersion+`
+				WHERE c.id = x.case_id AND t.tag = ?4
+			))
+		GROUP BY e.id, x.status
+		ORDER BY e.created_at, e.id`, projectID, sinceUnix(since), filter.Version, filter.Tag)
+
+	return points, err
+}
+
+// ReportBugs devolve todos os bugs do projeto com tags e histórico, só com os
+// campos que entram no relatório.
+func (s *Store) ReportBugs(ctx context.Context, projectID int64) ([]domain.BugRecord, error) {
+	bugs := []domain.BugRecord{}
+	index := map[int64]int{}
+
+	err := s.each(ctx, func(rows *sql.Rows) error {
+		var bug domain.BugRecord
+		var assigneeID sql.NullInt64
+		var createdAt int64
+		if err := rows.Scan(
+			&bug.ID, &bug.Severity, &bug.Status, &assigneeID, &bug.AssigneeName,
+			&bug.FoundVersion, &bug.FixedVersion, &createdAt,
+		); err != nil {
+			return err
+		}
+		if assigneeID.Valid {
+			bug.AssigneeID = &assigneeID.Int64
+		}
+		bug.CreatedAt = toTime(createdAt)
+		index[bug.ID] = len(bugs)
+		bugs = append(bugs, bug)
+		return nil
+	}, `
+		SELECT b.id, b.severity, b.status, b.assignee_id, COALESCE(u.name, ''),
+			b.found_version, b.fixed_version, b.created_at
+		FROM bugs b
+		LEFT JOIN users u ON u.id = b.assignee_id
+		WHERE b.project_id = ?
+		ORDER BY b.id`, projectID)
 	if err != nil {
-		return nil, translate(err)
+		return nil, err
+	}
+
+	err = s.each(ctx, func(rows *sql.Rows) error {
+		var bugID int64
+		var tag string
+		if err := rows.Scan(&bugID, &tag); err != nil {
+			return err
+		}
+		bug := &bugs[index[bugID]]
+		bug.Tags = append(bug.Tags, tag)
+		return nil
+	}, `
+		SELECT t.bug_id, t.tag
+		FROM bug_tags t
+		JOIN bugs b ON b.id = t.bug_id
+		WHERE b.project_id = ?
+		ORDER BY t.tag`, projectID)
+	if err != nil {
+		return nil, err
+	}
+
+	err = s.each(ctx, func(rows *sql.Rows) error {
+		var bugID, createdAt int64
+		var event domain.BugEvent
+		if err := rows.Scan(&bugID, &event.From, &event.To, &createdAt); err != nil {
+			return err
+		}
+		event.CreatedAt = toTime(createdAt)
+		bug := &bugs[index[bugID]]
+		bug.Events = append(bug.Events, event)
+		return nil
+	}, `
+		SELECT h.bug_id, h.from_status, h.to_status, h.created_at
+		FROM bug_events h
+		JOIN bugs b ON b.id = h.bug_id
+		WHERE b.project_id = ?
+		ORDER BY h.id`, projectID)
+	if err != nil {
+		return nil, err
+	}
+
+	return bugs, nil
+}
+
+// each roda uma consulta e entrega linha por linha.
+func (s *Store) each(ctx context.Context, scan func(*sql.Rows) error, query string, args ...any) error {
+	rows, err := s.db.QueryContext(ctx, query, args...)
+	if err != nil {
+		return translate(err)
 	}
 	defer rows.Close()
 
-	counts := map[time.Time]int{}
 	for rows.Next() {
-		var createdAt int64
-		if err := rows.Scan(&createdAt); err != nil {
-			return nil, err
+		if err := scan(rows); err != nil {
+			return err
 		}
-		counts[domain.WeekStart(toTime(createdAt))]++
 	}
-
-	return counts, rows.Err()
+	return rows.Err()
 }
 
 // BugsByCaseInExecution agrupa os bugs de uma execução pelo caso de teste, para

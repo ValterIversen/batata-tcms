@@ -131,3 +131,11 @@ func ParseCaseKey(projectKey, value string) (int64, bool) {
 
 	return seq, true
 }
+
+// ParseBugKey extrai o número do bug a partir do identificador visível
+// ("APP-B7" → 7). Também aceita "B7" e "7".
+func ParseBugKey(projectKey, value string) (int64, bool) {
+	value = strings.ToUpper(strings.TrimSpace(value))
+	value = strings.TrimPrefix(value, strings.ToUpper(projectKey)+"-")
+	return ParseCaseKey("", strings.TrimPrefix(value, "B"))
+}

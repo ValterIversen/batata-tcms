@@ -67,23 +67,23 @@ func TestNextPendingCase(t *testing.T) {
 	}
 
 	// A partir do primeiro, o próximo pendente é o 20.
-	if next, ok := NextPendingCase(results, 10); !ok || next != 20 {
+	if next, ok := NextPendingCase(results, 10, 1); !ok || next != 20 {
 		t.Errorf("esperado 20, obtido %d (ok=%v)", next, ok)
 	}
 
 	// A partir do último, dá a volta e encontra o 20.
-	if next, ok := NextPendingCase(results, 30); !ok || next != 20 {
+	if next, ok := NextPendingCase(results, 30, 1); !ok || next != 20 {
 		t.Errorf("esperado 20 ao dar a volta, obtido %d (ok=%v)", next, ok)
 	}
 
 	// Sem caso atual, pega o primeiro pendente.
-	if next, ok := NextPendingCase(results, 0); !ok || next != 20 {
+	if next, ok := NextPendingCase(results, 0, 1); !ok || next != 20 {
 		t.Errorf("esperado 20, obtido %d (ok=%v)", next, ok)
 	}
 
 	// Tudo executado: não há próximo.
 	done := []Result{{CaseID: 1, Status: ResultPassed}, {CaseID: 2, Status: ResultFailed}}
-	if _, ok := NextPendingCase(done, 1); ok {
+	if _, ok := NextPendingCase(done, 1, 1); ok {
 		t.Error("sem pendências, não deveria haver próximo caso")
 	}
 }
@@ -95,6 +95,28 @@ func TestResultStatusExecuted(t *testing.T) {
 	for _, status := range ResultStatuses {
 		if !status.Executed() {
 			t.Errorf("%q deveria contar como executado", status)
+		}
+	}
+}
+
+// Quem executa recebe primeiro os próprios casos, depois os sem responsável.
+func TestNextPendingCasePrefersOwnCases(t *testing.T) {
+	me, other := int64(1), int64(2)
+	results := []Result{
+		{CaseID: 10, Status: ResultNotRun, AssigneeID: &other},
+		{CaseID: 20, Status: ResultNotRun},
+		{CaseID: 30, Status: ResultNotRun, AssigneeID: &me},
+	}
+
+	for _, want := range []int64{30, 20, 10} {
+		next, ok := NextPendingCase(results, 0, me)
+		if !ok || next != want {
+			t.Fatalf("esperado %d, obtido %d (ok=%v)", want, next, ok)
+		}
+		for i := range results {
+			if results[i].CaseID == next {
+				results[i].Status = ResultPassed
+			}
 		}
 	}
 }

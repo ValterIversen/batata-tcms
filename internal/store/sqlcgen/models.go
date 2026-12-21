@@ -50,6 +50,29 @@ type Bug struct {
 	AssigneeID   sql.NullInt64
 	CreatedAt    int64
 	UpdatedAt    int64
+	FoundVersion string
+	FixedVersion string
+}
+
+type BugEvent struct {
+	ID         int64
+	BugID      int64
+	UserID     sql.NullInt64
+	FromStatus string
+	ToStatus   string
+	Note       string
+	Via        string
+	CreatedAt  int64
+}
+
+type BugTag struct {
+	BugID int64
+	Tag   string
+}
+
+type CaseAccount struct {
+	VersionID int64
+	AccountID int64
 }
 
 type CaseStep struct {
@@ -86,6 +109,9 @@ type CaseVersion struct {
 	CreatedBy     sql.NullInt64
 	CreatedAt     int64
 	UpdatedAt     int64
+	Description   string
+	TestData      string
+	Via           string
 }
 
 type Execution struct {
@@ -97,6 +123,7 @@ type Execution struct {
 	ClosedAt  sql.NullInt64
 	CreatedAt int64
 	UpdatedAt int64
+	Build     string
 }
 
 type ExecutionResult struct {
@@ -112,6 +139,7 @@ type ExecutionResult struct {
 	ExecutedAt  sql.NullInt64
 	CreatedAt   int64
 	UpdatedAt   int64
+	Via         string
 }
 
 type ExecutionStepResult struct {
@@ -138,6 +166,13 @@ type Organization struct {
 	DefaultLocale  string
 	CreatedAt      int64
 	UpdatedAt      int64
+}
+
+type PasswordReset struct {
+	TokenHash string
+	UserID    int64
+	ExpiresAt int64
+	CreatedAt int64
 }
 
 type Project struct {
@@ -170,6 +205,11 @@ type Run struct {
 	UpdatedAt   int64
 }
 
+type RunAssignee struct {
+	RunID  int64
+	UserID int64
+}
+
 type RunCase struct {
 	RunID     int64
 	CaseID    int64
@@ -187,13 +227,26 @@ type Session struct {
 }
 
 type Suite struct {
-	ID        int64
-	ProjectID int64
-	ParentID  sql.NullInt64
-	Name      string
-	Position  int64
-	CreatedAt int64
-	UpdatedAt int64
+	ID         int64
+	ProjectID  int64
+	ParentID   sql.NullInt64
+	Name       string
+	Position   int64
+	CreatedAt  int64
+	UpdatedAt  int64
+	ArchivedAt sql.NullInt64
+}
+
+type TestAccount struct {
+	ID          int64
+	ProjectID   int64
+	Name        string
+	Login       string
+	Password    string
+	Environment string
+	Notes       string
+	CreatedAt   int64
+	UpdatedAt   int64
 }
 
 type TestCase struct {

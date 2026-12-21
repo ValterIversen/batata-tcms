@@ -104,7 +104,33 @@ func (s *Services) ResetPassword(ctx context.Context, actor domain.User, userID 
 	if !actor.IsRoot {
 		return "", domain.ErrForbidden
 	}
+	return s.issueTemporaryPassword(ctx, userID)
+}
 
+// RecoverAccess redefine a senha a partir do e-mail, sem exigir um ator. Só a
+// linha de comando usa: quem chega até ela já tem acesso ao arquivo do banco, e
+// é a única saída quando o próprio Root esquece a senha.
+func (s *Services) RecoverAccess(ctx context.Context, email string) (domain.User, string, error) {
+	user, _, err := s.store.GetUserWithHash(ctx, strings.TrimSpace(email))
+	if err != nil {
+		return domain.User{}, "", err
+	}
+
+	temp, err := s.issueTemporaryPassword(ctx, user.ID)
+	if err != nil {
+		return domain.User{}, "", err
+	}
+	// Quem esqueceu a senha costuma ter errado várias vezes antes: sem isto, a
+	// senha nova continuaria bloqueada pelo limite de tentativas.
+	if err := s.store.ClearLoginAttempts(ctx, user.Email); err != nil {
+		return domain.User{}, "", err
+	}
+	return user, temp, nil
+}
+
+// issueTemporaryPassword grava uma senha temporária, de troca obrigatória no
+// próximo login, e derruba as sessões abertas da conta.
+func (s *Services) issueTemporaryPassword(ctx context.Context, userID int64) (string, error) {
 	temp, err := auth.GenerateTemporaryPassword()
 	if err != nil {
 		return "", err
@@ -117,7 +143,6 @@ func (s *Services) ResetPassword(ctx context.Context, actor domain.User, userID 
 	if err := s.store.UpdateUserPassword(ctx, userID, hash, true, s.now()); err != nil {
 		return "", err
 	}
-	// Derruba as sessões abertas dessa conta.
 	if err := s.store.DeleteUserSessions(ctx, userID); err != nil {
 		return "", err
 	}

@@ -2,12 +2,31 @@ package view
 
 import "github.com/valteriversen/batata-tcms/internal/domain"
 
-templ DashboardPage(p Page, projects []domain.ProjectMembership) {
+// DashboardData é o início: por onde continuar, o que está aberto e os projetos.
+type DashboardData struct {
+	Projects   []domain.ProjectMembership
+	Executions []domain.OpenExecution
+	Bugs       []domain.PendingBug
+}
+
+templ DashboardPage(p Page, data DashboardData) {
+	{{ projects := data.Projects }}
 	@AppLayout(p, p.T.T("dashboard.title")) {
 		<div class="mb-6">
 			<h2 class="text-xl font-semibold">{ p.T.T("dashboard.welcome", firstName(p.User.Name)) }</h2>
 			<p class="mt-1 text-sm text-muted">{ p.T.T("dashboard.subtitle") }</p>
 		</div>
+		// Sem nada aberto, as listas somem: quem está começando vê só os projetos.
+		if len(data.Executions) > 0 || len(data.Bugs) > 0 {
+			<div class="mb-8 grid gap-4 lg:grid-cols-2">
+				if len(data.Executions) > 0 {
+					@openExecutions(p, data.Executions)
+				}
+				if len(data.Bugs) > 0 {
+					@pendingBugs(p, data.Bugs)
+				}
+			</div>
+		}
 		<section>
 			<div class="mb-3 flex items-center justify-between">
 				<h3 class="text-sm font-semibold uppercase tracking-wide text-muted">
@@ -54,4 +73,49 @@ templ projectCard(p Page, m domain.ProjectMembership) {
 			<span class="badge mt-2 bg-surface-3 text-muted">{ p.T.T("projects.archived") }</span>
 		}
 	</a>
+}
+
+templ openExecutions(p Page, items []domain.OpenExecution) {
+	<section class="card h-fit overflow-hidden">
+		<h3 class="border-line border-b px-4 py-3 text-sm font-semibold">{ p.T.T("dashboard.open_executions") }</h3>
+		<ul class="divide-line divide-y">
+			for _, item := range items {
+				<li>
+					<a href={ templ.SafeURL(executionURL(item.Project.ID, item.Run.ID, item.Execution.ID)) } class="block px-4 py-3 hover:bg-surface-2">
+						<div class="flex items-center justify-between gap-2">
+							<span class="truncate text-sm font-medium">{ item.Run.Name }</span>
+							if item.Mine > 0 {
+								<span class="badge shrink-0 bg-brand/15 text-brand-text">{ p.T.T("dashboard.mine", item.Mine) }</span>
+							}
+						</div>
+						<p class="mt-0.5 truncate text-xs text-muted">
+							{ item.Project.Name } · { p.T.T("runs.execution_number", item.Execution.Number) } · { countLabel(item.Execution.Progress.Executed()) }/{ countLabel(item.Execution.Progress.Total) }
+						</p>
+						@ProgressBar(item.Execution.Progress)
+					</a>
+				</li>
+			}
+		</ul>
+	</section>
+}
+
+templ pendingBugs(p Page, items []domain.PendingBug) {
+	<section class="card h-fit overflow-hidden">
+		<h3 class="border-line border-b px-4 py-3 text-sm font-semibold">{ p.T.T("dashboard.pending_bugs") }</h3>
+		<ul class="divide-line divide-y">
+			for _, item := range items {
+				<li>
+					<a href={ templ.SafeURL(bugURL(item.Project.ID, item.Bug.ID)) } class="block px-4 py-3 hover:bg-surface-2">
+						<div class="flex items-center justify-between gap-2">
+							<span class="truncate text-sm font-medium">{ item.Bug.Title }</span>
+							@SeverityBadge(p, item.Bug.Severity)
+						</div>
+						<p class="mt-0.5 truncate text-xs text-muted">
+							<span class="font-mono">{ domain.BugKey(item.Project.Key, item.Bug.Seq) }</span> · { item.Project.Name }
+						</p>
+					</a>
+				</li>
+			}
+		</ul>
+	</section>
 }

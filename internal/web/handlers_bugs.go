@@ -2,12 +2,12 @@ package web
 
 import (
 	"errors"
+	"mime/multipart"
 	"net/http"
 	"strconv"
 	"strings"
 
 	"github.com/valteriversen/batata-tcms/internal/domain"
-	"github.com/valteriversen/batata-tcms/internal/files"
 	"github.com/valteriversen/batata-tcms/internal/service"
 	"github.com/valteriversen/batata-tcms/internal/web/view"
 )
@@ -29,18 +29,27 @@ func (s *Server) handleBugList(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	members, err := s.svc.ListProjectMembers(r.Context(), *p.User, project.ID)
+	people, err := s.svc.BugAssignees(r.Context(), *p.User, project.ID)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+
+	options, err := s.svc.BugFilterOptions(r.Context(), *p.User, project.ID)
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
 
 	s.render(w, r, view.BugsPage(p, view.BugsData{
-		Project: project,
-		Access:  access,
-		Bugs:    bugs,
-		Members: members,
-		Filter:  filter,
+		Project:  project,
+		Access:   access,
+		Bugs:     bugs,
+		People:   people,
+		Filter:   filter,
+		Tags:     options.Tags,
+		Versions: options.Versions,
+		Retest:   options.Retest,
 	}))
 }
 
@@ -83,18 +92,7 @@ func (s *Server) handleBugNew(w http.ResponseWriter, r *http.Request) {
 		backURL = executionCasePath(project.ID, run.ID, execution.ID, caseID)
 	}
 
-	members, err := s.svc.ListProjectMembers(r.Context(), *p.User, project.ID)
-	if err != nil {
-		s.fail(w, r, err)
-		return
-	}
-
-	s.render(w, r, view.BugFormPage(p, view.BugFormData{
-		Project: project,
-		Form:    form,
-		Members: members,
-		BackURL: backURL,
-	}))
+	s.renderBugForm(w, r, p, project, form, nil, backURL)
 }
 
 func (s *Server) handleBugCreate(w http.ResponseWriter, r *http.Request) {
@@ -112,10 +110,17 @@ func (s *Server) handleBugCreate(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		var verr *domain.ValidationError
 		if errors.As(err, &verr) {
-			s.renderBugForm(w, r, p, project, form.WithValidation(err), nil)
+			s.renderBugForm(w, r, p, project, form.WithValidation(err), nil, projectPath(project.ID)+"/bugs")
 			return
 		}
 		s.fail(w, r, err)
+		return
+	}
+
+	// O bug já existe: uma evidência recusada vira aviso, e dá para anexar de
+	// novo na tela dele.
+	if err := s.attachFiles(r, *p.User, bug.ID, "files"); err != nil {
+		s.flashValidationOrFail(w, r, err, bugPath(project.ID, bug.ID))
 		return
 	}
 
@@ -154,11 +159,22 @@ func (s *Server) handleBugDetail(w http.ResponseWriter, r *http.Request) {
 		Bug:     bug,
 	}
 
-	// Nome da run e número da execução, quando o bug veio de uma.
 	if bug.ExecutionID != nil {
-		if execution, run, _, _, err := s.svc.GetExecution(r.Context(), *p.User, *bug.ExecutionID); err == nil {
-			data.RunName = run.Name
-			data.ExecNum = execution.Number
+		execution, run, _, _, err := s.svc.GetExecution(r.Context(), *p.User, *bug.ExecutionID)
+		if err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		data.Run, data.Execution = &run, &execution
+	}
+	if data.History, err = s.svc.BugHistory(r.Context(), *p.User, bug.ID); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if access.CanEdit() {
+		if data.Versions, err = s.svc.ListVersions(r.Context(), *p.User, project.ID); err != nil {
+			s.fail(w, r, err)
+			return
 		}
 	}
 
@@ -190,20 +206,34 @@ func (s *Server) handleBugEdit(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	form := view.FormFrom(map[string]string{
-		"title":         bug.Title,
-		"description":   bug.Description,
-		"steps":         bug.Steps,
-		"actual":        bug.Actual,
-		"expected":      bug.Expected,
-		"severity":      string(bug.Severity),
-		"status":        string(bug.Status),
-		"environment":   bug.Environment,
-		"external_link": bug.ExternalLink,
-		"assignee_id":   optionalID(bug.AssigneeID),
-	})
+	form := bugFormFromInput(service.InputFromBug(bug))
+	s.renderBugForm(w, r, p, project, form, &bug, bugPath(project.ID, bug.ID))
+}
 
-	s.renderBugForm(w, r, p, project, form, &bug)
+// handleBugStatus leva o bug à próxima situação, com um clique.
+func (s *Server) handleBugStatus(w http.ResponseWriter, r *http.Request) {
+	p := s.page(w, r)
+
+	project, _, err := s.projectFromRoute(r, *p.User)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+
+	bugID, err := idParam(r, "bugID")
+	if err != nil {
+		s.renderStatus(w, r, http.StatusNotFound)
+		return
+	}
+
+	status := domain.BugStatus(r.FormValue("status"))
+	if _, err := s.svc.ChangeBugStatus(r.Context(), *p.User, bugID, status, r.FormValue("fixed_version"), r.FormValue("note")); err != nil {
+		s.flashValidationOrFail(w, r, err, bugPath(project.ID, bugID))
+		return
+	}
+
+	s.setFlash(w, "success", "bugs.updated")
+	http.Redirect(w, r, bugPath(project.ID, bugID), http.StatusSeeOther)
 }
 
 func (s *Server) handleBugUpdate(w http.ResponseWriter, r *http.Request) {
@@ -231,7 +261,7 @@ func (s *Server) handleBugUpdate(w http.ResponseWriter, r *http.Request) {
 				s.fail(w, r, getErr)
 				return
 			}
-			s.renderBugForm(w, r, p, project, form.WithValidation(err), &current)
+			s.renderBugForm(w, r, p, project, form.WithValidation(err), &current, bugPath(project.ID, bugID))
 			return
 		}
 		s.fail(w, r, err)
@@ -281,38 +311,37 @@ func (s *Server) handleBugAttach(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if err := r.ParseMultipartForm(8 << 20); err != nil {
-		s.fail(w, r, err)
-		return
-	}
-
-	file, header, err := r.FormFile("file")
-	if err != nil {
-		s.setFlash(w, "error", "err.generic")
-		http.Redirect(w, r, bugPath(project.ID, bugID), http.StatusSeeOther)
-		return
-	}
-	defer file.Close()
-
-	if header.Size > files.MaxSize {
-		s.setFlash(w, "error", "err.attachment_too_large")
-		http.Redirect(w, r, bugPath(project.ID, bugID), http.StatusSeeOther)
-		return
-	}
-
-	if _, err := s.svc.AttachToBug(r.Context(), *p.User, bugID, file, header.Filename, header.Header.Get("Content-Type")); err != nil {
-		var verr *domain.ValidationError
-		if errors.As(err, &verr) {
-			s.setFlash(w, "error", firstErrorKey(verr))
-			http.Redirect(w, r, bugPath(project.ID, bugID), http.StatusSeeOther)
-			return
-		}
-		s.fail(w, r, err)
+	if err := s.attachFiles(r, *p.User, bugID, "file"); err != nil {
+		s.flashValidationOrFail(w, r, err, bugPath(project.ID, bugID))
 		return
 	}
 
 	s.setFlash(w, "success", "exec.attached")
 	http.Redirect(w, r, bugPath(project.ID, bugID), http.StatusSeeOther)
+}
+
+// attachFiles guarda no bug todos os arquivos enviados em um campo.
+func (s *Server) attachFiles(r *http.Request, user domain.User, bugID int64, field string) error {
+	if r.MultipartForm == nil {
+		return nil
+	}
+	for _, header := range r.MultipartForm.File[field] {
+		if err := s.attachFile(r, user, bugID, header); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (s *Server) attachFile(r *http.Request, user domain.User, bugID int64, header *multipart.FileHeader) error {
+	file, err := header.Open()
+	if err != nil {
+		return err
+	}
+	defer file.Close()
+
+	_, err = s.svc.AttachToBug(r.Context(), user, bugID, file, header.Filename, header.Header.Get("Content-Type"))
+	return err
 }
 
 // handleBugReport mostra o relatório de bugs de uma execução, pronto para
@@ -352,24 +381,26 @@ func (s *Server) handleBugReport(w http.ResponseWriter, r *http.Request) {
 	}))
 }
 
-func (s *Server) renderBugForm(w http.ResponseWriter, r *http.Request, p view.Page, project domain.Project, form view.Form, bug *domain.Bug) {
-	members, err := s.svc.ListProjectMembers(r.Context(), *p.User, project.ID)
+func (s *Server) renderBugForm(w http.ResponseWriter, r *http.Request, p view.Page, project domain.Project, form view.Form, bug *domain.Bug, backURL string) {
+	people, err := s.svc.BugAssignees(r.Context(), *p.User, project.ID)
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
 
-	backURL := projectPath(project.ID) + "/bugs"
-	if bug != nil {
-		backURL = bugPath(project.ID, bug.ID)
+	versions, err := s.svc.ListVersions(r.Context(), *p.User, project.ID)
+	if err != nil {
+		s.fail(w, r, err)
+		return
 	}
 
 	s.render(w, r, view.BugFormPage(p, view.BugFormData{
-		Project: project,
-		Form:    form,
-		Members: members,
-		Bug:     bug,
-		BackURL: backURL,
+		Project:  project,
+		Form:     form,
+		People:   people,
+		Bug:      bug,
+		BackURL:  backURL,
+		Versions: versions,
 	}))
 }
 
@@ -377,7 +408,7 @@ func bugInputFromForm(r *http.Request) (service.BugInput, view.Form) {
 	form := view.FormFrom(formValues(r,
 		"title", "description", "steps", "actual", "expected",
 		"severity", "status", "environment", "external_link", "assignee_id",
-		"case_id", "execution_id",
+		"case_id", "execution_id", "tags", "found_version", "fixed_version",
 	))
 
 	assigneeID, _ := strconv.ParseInt(form.Value("assignee_id"), 10, 64)
@@ -394,14 +425,17 @@ func bugInputFromForm(r *http.Request) (service.BugInput, view.Form) {
 		Status:       domain.BugStatus(form.Value("status")),
 		Environment:  form.Value("environment"),
 		ExternalLink: form.Value("external_link"),
+		FoundVersion: form.Value("found_version"),
+		FixedVersion: form.Value("fixed_version"),
+		Tags:         form.Value("tags"),
 		AssigneeID:   assigneeID,
 		CaseID:       caseID,
 		ExecutionID:  executionID,
 	}, form
 }
 
-// bugFormFromInput preenche o formulário com o rascunho vindo de um caso que
-// falhou.
+// bugFormFromInput preenche o formulário com um bug gravado ou com o rascunho
+// vindo de um caso que falhou.
 func bugFormFromInput(in service.BugInput) view.Form {
 	return view.FormFrom(map[string]string{
 		"title":         in.Title,
@@ -413,6 +447,10 @@ func bugFormFromInput(in service.BugInput) view.Form {
 		"status":        string(in.Status),
 		"environment":   in.Environment,
 		"external_link": in.ExternalLink,
+		"found_version": in.FoundVersion,
+		"fixed_version": in.FixedVersion,
+		"tags":          in.Tags,
+		"assignee_id":   strconv.FormatInt(in.AssigneeID, 10),
 		"case_id":       strconv.FormatInt(in.CaseID, 10),
 		"execution_id":  strconv.FormatInt(in.ExecutionID, 10),
 	})
@@ -428,6 +466,8 @@ func bugFilterFromQuery(r *http.Request) domain.BugFilter {
 		AssigneeID:  assigneeID,
 		ExecutionID: executionID,
 		Query:       strings.TrimSpace(query.Get("q")),
+		Tag:         strings.TrimSpace(query.Get("tag")),
+		Version:     strings.TrimSpace(query.Get("version")),
 	}
 
 	if status := query.Get("status"); domain.ValidBugStatus(status) {
@@ -438,13 +478,6 @@ func bugFilterFromQuery(r *http.Request) domain.BugFilter {
 	}
 
 	return filter
-}
-
-func optionalID(id *int64) string {
-	if id == nil {
-		return "0"
-	}
-	return strconv.FormatInt(*id, 10)
 }
 
 func bugPath(projectID, bugID int64) string {

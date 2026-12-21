@@ -58,6 +58,7 @@ type Suite struct {
 	ParentID  *int64
 	Name      string
 	Position  int64
+	Archived  bool
 	CreatedAt time.Time
 	UpdatedAt time.Time
 }
@@ -104,16 +105,38 @@ type CaseVersion struct {
 	Version       int64
 	Status        CaseStatus
 	Title         string
+	Description   string
 	Preconditions string
-	Priority      Priority
-	TypeID        *int64
-	TypeName      string
-	Automated     bool
-	CreatedBy     *int64
-	CreatedAt     time.Time
-	UpdatedAt     time.Time
-	Steps         []Step
-	Tags          []string
+	// TestData são os registros usados nos passos, como um pedido ou um cupom.
+	TestData  string
+	Priority  Priority
+	TypeID    *int64
+	TypeName  string
+	Automated bool
+	CreatedBy *int64
+	Via       string
+	CreatedAt time.Time
+	UpdatedAt time.Time
+	Steps     []Step
+	Tags      []string
+	Accounts  []TestAccount
+}
+
+// TestAccount é um usuário do sistema testado, para quem executa o caso entrar
+// com ele. A senha fica legível, então só devem entrar contas de teste.
+type TestAccount struct {
+	ID          int64
+	ProjectID   int64
+	Name        string
+	Login       string
+	Password    string
+	Environment string
+	Notes       string
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
+
+	// CaseCount é quantos casos usam a conta.
+	CaseCount int
 }
 
 // CaseSummary junta o caso e a sua versão mais recente, que é o que as listas
@@ -132,6 +155,19 @@ type CaseFilter struct {
 	Tag             string
 	Query           string
 	IncludeArchived bool
+
+	// IncludeSubSuites estende o filtro de suíte às pastas de dentro dela.
+	IncludeSubSuites bool
+	// OnlyReady usa a última versão pronta de cada caso, em vez da mais recente,
+	// e deixa de fora quem não tem nenhuma. É o recorte de planos e runs.
+	OnlyReady bool
+	// ExcludeRunID e ExcludePlanID deixam de fora o que já está neles.
+	ExcludeRunID  int64
+	ExcludePlanID int64
+
+	// Limit igual a zero traz tudo.
+	Limit  int
+	Offset int
 }
 
 // CaseKey monta o identificador visível do caso, como APP-123.
@@ -155,6 +191,42 @@ func NormalizeTags(raw string) []string {
 	}
 
 	return tags
+}
+
+// SuitePath separa o caminho escrito de uma suíte, como "Produto / Cupom", nos
+// nomes de cada nível.
+func SuitePath(raw string) []string {
+	path := []string{}
+	for _, part := range strings.Split(raw, "/") {
+		if name := strings.TrimSpace(part); name != "" {
+			path = append(path, name)
+		}
+	}
+	return path
+}
+
+// SuitePaths monta o caminho escrito de cada suíte, pelo id.
+func SuitePaths(suites []Suite) map[int64]string {
+	byID := make(map[int64]Suite, len(suites))
+	for _, suite := range suites {
+		byID[suite.ID] = suite
+	}
+
+	paths := make(map[int64]string, len(suites))
+	for _, suite := range suites {
+		path := suite.Name
+		// O limite evita laço infinito se o banco tiver um ciclo.
+		for parent, depth := suite.ParentID, 0; parent != nil && depth < len(suites); depth++ {
+			above, ok := byID[*parent]
+			if !ok {
+				break
+			}
+			path = above.Name + " / " + path
+			parent = above.ParentID
+		}
+		paths[suite.ID] = path
+	}
+	return paths
 }
 
 // CleanSteps descarta passos totalmente vazios e renumera os que sobraram.

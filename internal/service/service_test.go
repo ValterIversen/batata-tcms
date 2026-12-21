@@ -50,6 +50,7 @@ func setupWithRoot(t *testing.T) (*service.Services, domain.User) {
 }
 
 func TestSetupCreatesOrganizationAndRoot(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	svc := newServices(t)
 
@@ -82,6 +83,7 @@ func TestSetupCreatesOrganizationAndRoot(t *testing.T) {
 }
 
 func TestSetupRunsOnlyOnce(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	svc, _ := setupWithRoot(t)
 
@@ -94,6 +96,7 @@ func TestSetupRunsOnlyOnce(t *testing.T) {
 }
 
 func TestSetupValidatesInput(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	svc := newServices(t)
 
@@ -116,6 +119,7 @@ func TestSetupValidatesInput(t *testing.T) {
 }
 
 func TestAuthenticateSuccessAndFailure(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	svc, root := setupWithRoot(t)
 
@@ -142,6 +146,7 @@ func TestAuthenticateSuccessAndFailure(t *testing.T) {
 }
 
 func TestAuthenticateLocksAfterTooManyFailures(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	svc, _ := setupWithRoot(t)
 
@@ -158,6 +163,7 @@ func TestAuthenticateLocksAfterTooManyFailures(t *testing.T) {
 }
 
 func TestAuthenticateClearsAttemptsOnSuccess(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	svc, _ := setupWithRoot(t)
 
@@ -175,6 +181,7 @@ func TestAuthenticateClearsAttemptsOnSuccess(t *testing.T) {
 }
 
 func TestCreateUserGeneratesTemporaryPassword(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	svc, root := setupWithRoot(t)
 
@@ -199,6 +206,7 @@ func TestCreateUserGeneratesTemporaryPassword(t *testing.T) {
 }
 
 func TestCreateUserRejectsDuplicateEmail(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	svc, root := setupWithRoot(t)
 
@@ -217,6 +225,7 @@ func TestCreateUserRejectsDuplicateEmail(t *testing.T) {
 }
 
 func TestOnlyRootCreatesUsersWithoutProject(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	svc, root := setupWithRoot(t)
 
@@ -236,6 +245,7 @@ func TestOnlyRootCreatesUsersWithoutProject(t *testing.T) {
 }
 
 func TestChangePassword(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	svc, root := setupWithRoot(t)
 
@@ -253,5 +263,44 @@ func TestChangePassword(t *testing.T) {
 
 	if _, err := svc.Authenticate(ctx, "root@batata.test", "nova-senha-longa", "127.0.0.1"); err != nil {
 		t.Fatalf("a senha nova deveria autenticar: %v", err)
+	}
+}
+
+// O Root não tem quem redefina a senha dele pelas telas, então a linha de
+// comando precisa devolver o acesso mesmo com a conta bloqueada por tentativas.
+func TestRecoverAccessUnlocksRoot(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	svc, root := setupWithRoot(t)
+
+	for range 5 {
+		_, _ = svc.Authenticate(ctx, root.Email, "senha-errada", "127.0.0.1")
+	}
+	if _, err := svc.Authenticate(ctx, root.Email, validSetup().RootPassword, "127.0.0.1"); !errors.Is(err, service.ErrAccountLocked) {
+		t.Fatalf("a conta deveria estar bloqueada, veio %v", err)
+	}
+
+	_, temp, err := svc.RecoverAccess(ctx, "  ROOT@batata.test ")
+	if err != nil {
+		t.Fatalf("RecoverAccess: %v", err)
+	}
+
+	user, err := svc.Authenticate(ctx, root.Email, temp, "127.0.0.1")
+	if err != nil {
+		t.Fatalf("a senha temporária deveria funcionar: %v", err)
+	}
+	if !user.MustChangePassword {
+		t.Fatal("a senha temporária deve exigir troca no primeiro login")
+	}
+	if _, err := svc.Authenticate(ctx, root.Email, validSetup().RootPassword, "127.0.0.1"); !errors.Is(err, service.ErrInvalidCredentials) {
+		t.Fatalf("a senha antiga deveria deixar de valer, veio %v", err)
+	}
+}
+
+func TestRecoverAccessUnknownEmail(t *testing.T) {
+	t.Parallel()
+	svc, _ := setupWithRoot(t)
+	if _, _, err := svc.RecoverAccess(context.Background(), "ninguem@batata.test"); !errors.Is(err, domain.ErrNotFound) {
+		t.Fatalf("esperava ErrNotFound, veio %v", err)
 	}
 }

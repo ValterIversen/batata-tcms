@@ -10,6 +10,20 @@ import (
 	"database/sql"
 )
 
+const addRunAssignee = `-- name: AddRunAssignee :exec
+INSERT INTO run_assignees (run_id, user_id) VALUES (?, ?)
+`
+
+type AddRunAssigneeParams struct {
+	RunID  int64
+	UserID int64
+}
+
+func (q *Queries) AddRunAssignee(ctx context.Context, arg AddRunAssigneeParams) error {
+	_, err := q.db.ExecContext(ctx, addRunAssignee, arg.RunID, arg.UserID)
+	return err
+}
+
 const addRunCase = `-- name: AddRunCase :exec
 INSERT INTO run_cases (run_id, case_id, version_id, position)
 VALUES (?, ?, ?, ?)
@@ -153,14 +167,15 @@ func (q *Queries) CreateAttachment(ctx context.Context, arg CreateAttachmentPara
 }
 
 const createExecution = `-- name: CreateExecution :one
-INSERT INTO executions (run_id, number, status, created_by, created_at, updated_at)
-VALUES (?, ?, 'open', ?, ?, ?)
-RETURNING id, run_id, number, status, created_by, closed_at, created_at, updated_at
+INSERT INTO executions (run_id, number, status, build, created_by, created_at, updated_at)
+VALUES (?, ?, 'open', ?, ?, ?, ?)
+RETURNING id, run_id, number, status, created_by, closed_at, created_at, updated_at, build
 `
 
 type CreateExecutionParams struct {
 	RunID     int64
 	Number    int64
+	Build     string
 	CreatedBy sql.NullInt64
 	CreatedAt int64
 	UpdatedAt int64
@@ -170,6 +185,7 @@ func (q *Queries) CreateExecution(ctx context.Context, arg CreateExecutionParams
 	row := q.db.QueryRowContext(ctx, createExecution,
 		arg.RunID,
 		arg.Number,
+		arg.Build,
 		arg.CreatedBy,
 		arg.CreatedAt,
 		arg.UpdatedAt,
@@ -184,14 +200,15 @@ func (q *Queries) CreateExecution(ctx context.Context, arg CreateExecutionParams
 		&i.ClosedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Build,
 	)
 	return i, err
 }
 
 const createExecutionResult = `-- name: CreateExecutionResult :exec
 INSERT INTO execution_results (
-    execution_id, case_id, version_id, position, status, created_at, updated_at
-) VALUES (?, ?, ?, ?, 'not_run', ?, ?)
+    execution_id, case_id, version_id, position, status, assignee_id, created_at, updated_at
+) VALUES (?, ?, ?, ?, 'not_run', ?, ?, ?)
 `
 
 type CreateExecutionResultParams struct {
@@ -199,6 +216,7 @@ type CreateExecutionResultParams struct {
 	CaseID      int64
 	VersionID   int64
 	Position    int64
+	AssigneeID  sql.NullInt64
 	CreatedAt   int64
 	UpdatedAt   int64
 }
@@ -209,6 +227,7 @@ func (q *Queries) CreateExecutionResult(ctx context.Context, arg CreateExecution
 		arg.CaseID,
 		arg.VersionID,
 		arg.Position,
+		arg.AssigneeID,
 		arg.CreatedAt,
 		arg.UpdatedAt,
 	)
@@ -292,6 +311,15 @@ func (q *Queries) DeleteRun(ctx context.Context, id int64) error {
 	return err
 }
 
+const deleteRunAssignees = `-- name: DeleteRunAssignees :exec
+DELETE FROM run_assignees WHERE run_id = ?
+`
+
+func (q *Queries) DeleteRunAssignees(ctx context.Context, runID int64) error {
+	_, err := q.db.ExecContext(ctx, deleteRunAssignees, runID)
+	return err
+}
+
 const deleteStepResults = `-- name: DeleteStepResults :exec
 DELETE FROM execution_step_results WHERE result_id = ?
 `
@@ -323,7 +351,7 @@ func (q *Queries) GetAttachment(ctx context.Context, id int64) (Attachment, erro
 }
 
 const getExecution = `-- name: GetExecution :one
-SELECT id, run_id, number, status, created_by, closed_at, created_at, updated_at FROM executions WHERE id = ?
+SELECT id, run_id, number, status, created_by, closed_at, created_at, updated_at, build FROM executions WHERE id = ?
 `
 
 func (q *Queries) GetExecution(ctx context.Context, id int64) (Execution, error) {
@@ -338,12 +366,13 @@ func (q *Queries) GetExecution(ctx context.Context, id int64) (Execution, error)
 		&i.ClosedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Build,
 	)
 	return i, err
 }
 
 const getExecutionResult = `-- name: GetExecutionResult :one
-SELECT id, execution_id, case_id, version_id, position, status, comment, assignee_id, executed_by, executed_at, created_at, updated_at FROM execution_results WHERE id = ?
+SELECT id, execution_id, case_id, version_id, position, status, comment, assignee_id, executed_by, executed_at, created_at, updated_at, via FROM execution_results WHERE id = ?
 `
 
 func (q *Queries) GetExecutionResult(ctx context.Context, id int64) (ExecutionResult, error) {
@@ -362,12 +391,13 @@ func (q *Queries) GetExecutionResult(ctx context.Context, id int64) (ExecutionRe
 		&i.ExecutedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Via,
 	)
 	return i, err
 }
 
 const getExecutionResultByCase = `-- name: GetExecutionResultByCase :one
-SELECT id, execution_id, case_id, version_id, position, status, comment, assignee_id, executed_by, executed_at, created_at, updated_at FROM execution_results WHERE execution_id = ? AND case_id = ?
+SELECT id, execution_id, case_id, version_id, position, status, comment, assignee_id, executed_by, executed_at, created_at, updated_at, via FROM execution_results WHERE execution_id = ? AND case_id = ?
 `
 
 type GetExecutionResultByCaseParams struct {
@@ -391,6 +421,7 @@ func (q *Queries) GetExecutionResultByCase(ctx context.Context, arg GetExecution
 		&i.ExecutedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Via,
 	)
 	return i, err
 }
@@ -462,7 +493,7 @@ func (q *Queries) ListAttachments(ctx context.Context, arg ListAttachmentsParams
 const listExecutionResults = `-- name: ListExecutionResults :many
 SELECT
     r.id, r.execution_id, r.case_id, r.version_id, r.position, r.status,
-    r.comment, r.assignee_id, r.executed_by, r.executed_at, r.updated_at,
+    r.comment, r.assignee_id, r.executed_by, r.executed_at, r.via, r.updated_at,
     c.seq,
     v.version, v.title, v.priority, v.automated,
     COALESCE(u.name, '') AS assignee_name,
@@ -487,6 +518,7 @@ type ListExecutionResultsRow struct {
 	AssigneeID     sql.NullInt64
 	ExecutedBy     sql.NullInt64
 	ExecutedAt     sql.NullInt64
+	Via            string
 	UpdatedAt      int64
 	Seq            int64
 	Version        int64
@@ -517,6 +549,7 @@ func (q *Queries) ListExecutionResults(ctx context.Context, executionID int64) (
 			&i.AssigneeID,
 			&i.ExecutedBy,
 			&i.ExecutedAt,
+			&i.Via,
 			&i.UpdatedAt,
 			&i.Seq,
 			&i.Version,
@@ -540,7 +573,7 @@ func (q *Queries) ListExecutionResults(ctx context.Context, executionID int64) (
 }
 
 const listExecutions = `-- name: ListExecutions :many
-SELECT id, run_id, number, status, created_by, closed_at, created_at, updated_at FROM executions WHERE run_id = ? ORDER BY number DESC
+SELECT id, run_id, number, status, created_by, closed_at, created_at, updated_at, build FROM executions WHERE run_id = ? ORDER BY number DESC
 `
 
 func (q *Queries) ListExecutions(ctx context.Context, runID int64) ([]Execution, error) {
@@ -561,7 +594,44 @@ func (q *Queries) ListExecutions(ctx context.Context, runID int64) ([]Execution,
 			&i.ClosedAt,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.Build,
 		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listRunAssignees = `-- name: ListRunAssignees :many
+SELECT u.id, u.name
+FROM run_assignees ra
+JOIN users u ON u.id = ra.user_id
+WHERE ra.run_id = ? AND u.active = 1
+ORDER BY u.name COLLATE NOCASE
+`
+
+type ListRunAssigneesRow struct {
+	ID   int64
+	Name string
+}
+
+func (q *Queries) ListRunAssignees(ctx context.Context, runID int64) ([]ListRunAssigneesRow, error) {
+	rows, err := q.db.QueryContext(ctx, listRunAssignees, runID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListRunAssigneesRow{}
+	for rows.Next() {
+		var i ListRunAssigneesRow
+		if err := rows.Scan(&i.ID, &i.Name); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -772,6 +842,7 @@ UPDATE execution_results SET
     comment = ?,
     executed_by = ?,
     executed_at = ?,
+    via = ?,
     updated_at = ?
 WHERE id = ?
 `
@@ -781,6 +852,7 @@ type UpdateExecutionResultParams struct {
 	Comment    string
 	ExecutedBy sql.NullInt64
 	ExecutedAt sql.NullInt64
+	Via        string
 	UpdatedAt  int64
 	ID         int64
 }
@@ -791,6 +863,7 @@ func (q *Queries) UpdateExecutionResult(ctx context.Context, arg UpdateExecution
 		arg.Comment,
 		arg.ExecutedBy,
 		arg.ExecutedAt,
+		arg.Via,
 		arg.UpdatedAt,
 		arg.ID,
 	)

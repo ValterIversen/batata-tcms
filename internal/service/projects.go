@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/valteriversen/batata-tcms/internal/domain"
+	"github.com/valteriversen/batata-tcms/internal/store"
 )
 
 // AccessFor resolve o que o usuário pode fazer em um projeto. O Root tem
@@ -134,7 +135,7 @@ func (s *Services) DeleteProject(ctx context.Context, actor domain.User, project
 		return v
 	}
 
-	return s.store.DeleteProject(ctx, projectID)
+	return s.deleteWithFiles(ctx, store.ProjectAttachments, projectID, s.store.DeleteProject)
 }
 
 func (s *Services) ListProjectMembers(ctx context.Context, actor domain.User, projectID int64) ([]domain.Member, error) {

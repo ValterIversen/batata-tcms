@@ -3,6 +3,7 @@ package web
 import (
 	"errors"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 
@@ -10,6 +11,8 @@ import (
 	"github.com/valteriversen/batata-tcms/internal/service"
 	"github.com/valteriversen/batata-tcms/internal/web/view"
 )
+
+const casesPerPage = 100
 
 // handleCaseList é a tela principal: árvore de suítes, filtros e casos.
 func (s *Server) handleCaseList(w http.ResponseWriter, r *http.Request) {
@@ -30,10 +33,27 @@ func (s *Server) handleCaseList(w http.ResponseWriter, r *http.Request) {
 		Form:    view.NewForm(),
 	}
 
-	if data.Tree, err = s.svc.SuiteTree(r.Context(), *p.User, project.ID); err != nil {
+	if data.Tree, err = s.svc.SuiteTree(r.Context(), *p.User, project.ID, filter.IncludeArchived); err != nil {
 		s.fail(w, r, err)
 		return
 	}
+	if data.Suites, err = s.svc.ListSuitesFlat(r.Context(), *p.User, project.ID); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+
+	data.Pager = view.Pager{Page: 1, Size: casesPerPage, Path: casesPath(project.ID), Query: r.URL.Query()}
+	if data.Pager.Total, err = s.svc.CountCases(r.Context(), *p.User, project.ID, filter); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	// Uma página além do fim, comum depois de arquivar ou mover, volta à última.
+	if page, err := strconv.Atoi(r.URL.Query().Get("page")); err == nil {
+		data.Pager.Page = max(1, min(page, data.Pager.Pages()))
+	}
+	filter.Limit = casesPerPage
+	filter.Offset = data.Pager.First() - 1
+
 	if data.Cases, err = s.svc.ListCases(r.Context(), *p.User, project.ID, filter); err != nil {
 		s.fail(w, r, err)
 		return
@@ -48,14 +68,12 @@ func (s *Server) handleCaseList(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// O total geral alimenta o contador do item "todas as suítes".
-	all, err := s.svc.ListCases(r.Context(), *p.User, project.ID, domain.CaseFilter{
+	if data.TotalCase, err = s.svc.CountCases(r.Context(), *p.User, project.ID, domain.CaseFilter{
 		IncludeArchived: filter.IncludeArchived,
-	})
-	if err != nil {
+	}); err != nil {
 		s.fail(w, r, err)
 		return
 	}
-	data.TotalCase = len(all)
 
 	s.render(w, r, view.CasesPage(p, data))
 }
@@ -218,13 +236,18 @@ func (s *Server) handleCaseEdit(w http.ResponseWriter, r *http.Request) {
 	data.Steps = version.Steps
 	data.Form = view.FormFrom(map[string]string{
 		"title":         version.Title,
+		"description":   version.Description,
 		"preconditions": version.Preconditions,
+		"test_data":     version.TestData,
 		"priority":      string(version.Priority),
 		"suite_id":      strconv.FormatInt(testCase.SuiteID, 10),
 		"type_id":       typeIDValue(version.TypeID),
 		"tags":          strings.Join(version.Tags, ", "),
 		"automated":     boolValue(version.Automated),
 	})
+	for _, account := range version.Accounts {
+		data.Chosen[account.ID] = true
+	}
 
 	s.render(w, r, view.CaseFormPage(p, data))
 }
@@ -337,7 +360,7 @@ func (s *Server) handleCaseDuplicate(w http.ResponseWriter, r *http.Request) {
 
 	created, err := s.svc.DuplicateCase(r.Context(), *p.User, caseID)
 	if err != nil {
-		s.fail(w, r, err)
+		s.flashValidationOrFail(w, r, err, casePath(project.ID, caseID))
 		return
 	}
 
@@ -366,7 +389,7 @@ func (s *Server) handleCaseMove(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if err := s.svc.MoveCase(r.Context(), *p.User, caseID, suiteID); err != nil {
-		s.fail(w, r, err)
+		s.flashValidationOrFail(w, r, err, casePath(project.ID, caseID))
 		return
 	}
 
@@ -398,7 +421,7 @@ func (s *Server) setCaseArchived(w http.ResponseWriter, r *http.Request, archive
 	}
 
 	if err := s.svc.SetCaseArchived(r.Context(), *p.User, caseID, archived); err != nil {
-		s.fail(w, r, err)
+		s.flashValidationOrFail(w, r, err, casePath(project.ID, caseID))
 		return
 	}
 
@@ -422,13 +445,7 @@ func (s *Server) handleCaseDelete(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if err := s.svc.DeleteCase(r.Context(), *p.User, caseID); err != nil {
-		var verr *domain.ValidationError
-		if errors.As(err, &verr) {
-			s.setFlash(w, "error", firstErrorKey(verr))
-			http.Redirect(w, r, casePath(project.ID, caseID), http.StatusSeeOther)
-			return
-		}
-		s.fail(w, r, err)
+		s.flashValidationOrFail(w, r, err, casePath(project.ID, caseID))
 		return
 	}
 
@@ -483,11 +500,18 @@ func (s *Server) caseFormData(r *http.Request, user domain.User, project domain.
 		return view.CaseFormData{}, err
 	}
 
+	accounts, err := s.svc.ListTestAccounts(r.Context(), user, project.ID)
+	if err != nil {
+		return view.CaseFormData{}, err
+	}
+
 	return view.CaseFormData{
-		Project: project,
-		Suites:  suites,
-		Types:   types,
-		Form:    view.NewForm(),
+		Project:  project,
+		Suites:   suites,
+		Types:    types,
+		Accounts: accounts,
+		Chosen:   map[int64]bool{},
+		Form:     view.NewForm(),
 	}, nil
 }
 
@@ -502,13 +526,16 @@ func (s *Server) renderCaseForm(w http.ResponseWriter, r *http.Request, p view.P
 	data.Steps = steps
 	data.Case = testCase
 	data.Version = version
+	for _, id := range formIDs(r, "account_ids") {
+		data.Chosen[id] = true
+	}
 
 	s.render(w, r, view.CaseFormPage(p, data))
 }
 
 // caseInputFromForm lê o formulário do caso, incluindo os passos dinâmicos.
 func caseInputFromForm(r *http.Request) (service.CaseInput, view.Form) {
-	form := view.FormFrom(formValues(r, "title", "preconditions", "priority", "tags", "suite_id", "type_id"))
+	form := view.FormFrom(formValues(r, "title", "description", "preconditions", "test_data", "priority", "tags", "suite_id", "type_id"))
 	form.Values["automated"] = boolValue(r.FormValue("automated") == "true")
 
 	typeID, _ := strconv.ParseInt(r.FormValue("type_id"), 10, 64)
@@ -527,7 +554,10 @@ func caseInputFromForm(r *http.Request) (service.CaseInput, view.Form) {
 
 	return service.CaseInput{
 		Title:         form.Value("title"),
+		Description:   form.Value("description"),
 		Preconditions: form.Value("preconditions"),
+		TestData:      form.Value("test_data"),
+		AccountIDs:    formIDs(r, "account_ids"),
 		Priority:      domain.Priority(form.Value("priority")),
 		TypeID:        typeID,
 		Automated:     r.FormValue("automated") == "true",
@@ -537,8 +567,57 @@ func caseInputFromForm(r *http.Request) (service.CaseInput, view.Form) {
 }
 
 func caseFilterFromQuery(r *http.Request) domain.CaseFilter {
-	query := r.URL.Query()
+	return caseFilterFrom(r.URL.Query())
+}
 
+// handleCaseBulk aplica uma ação aos casos marcados na lista.
+func (s *Server) handleCaseBulk(w http.ResponseWriter, r *http.Request) {
+	p := s.page(w, r)
+
+	project, _, err := s.projectFromRoute(r, *p.User)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+
+	ids := formIDs(r, "case_ids")
+	done := 0
+	switch r.FormValue("action") {
+	case "move":
+		suiteID, idErr := formID(r, "suite_id")
+		if idErr != nil {
+			s.renderStatus(w, r, http.StatusBadRequest)
+			return
+		}
+		done, err = s.svc.MoveCases(r.Context(), *p.User, ids, suiteID)
+	case "ready":
+		done, err = s.svc.MarkCasesReady(r.Context(), *p.User, ids)
+	case "archive":
+		done, err = s.svc.ArchiveCases(r.Context(), *p.User, ids)
+	default:
+		s.renderStatus(w, r, http.StatusBadRequest)
+		return
+	}
+	if err != nil {
+		s.flashValidationOrFail(w, r, err, casesPath(project.ID))
+		return
+	}
+
+	if done == 0 {
+		s.setFlash(w, "error", "cases.bulk_none")
+	} else {
+		s.setFlashArgs(w, "success", "cases.bulk_done", done)
+	}
+	s.redirectBack(w, r)
+}
+
+// caseFilterFromForm lê o filtro enviado pelo formulário de planos e runs.
+func caseFilterFromForm(r *http.Request) domain.CaseFilter {
+	_ = r.FormValue("q") // garante o formulário lido
+	return caseFilterFrom(r.PostForm)
+}
+
+func caseFilterFrom(query url.Values) domain.CaseFilter {
 	suiteID, _ := strconv.ParseInt(query.Get("suite"), 10, 64)
 	typeID, _ := strconv.ParseInt(query.Get("type"), 10, 64)
 

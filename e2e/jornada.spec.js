@@ -1,0 +1,182 @@
+import { expect, test } from '@playwright/test';
+
+// A jornada inteira de um time, na ordem em que ela acontece: instalar, escrever
+// casos, executar, abrir bug e entregar o relatório.
+test.describe.configure({ mode: 'serial' });
+
+const email = 'root@batata.test';
+const password = 'senha-super-secreta';
+
+let page;
+const problems = [];
+
+test.beforeAll(async ({ browser }) => {
+  page = await browser.newPage();
+  page.on('pageerror', (error) => problems.push(`${page.url()}: ${error.message}`));
+  page.on('response', (response) => {
+    if (response.status() >= 500) problems.push(`${response.status()} em ${response.url()}`);
+  });
+  page.on('dialog', (dialog) => dialog.accept());
+});
+
+test.afterAll(() => {
+  expect(problems, 'erros de JavaScript ou do servidor').toEqual([]);
+});
+
+test('instala e aplica a paleta da organização', async () => {
+  await page.goto('/');
+  await expect(page).toHaveURL(/\/setup$/);
+  await page.getByLabel('Nome da organização').fill('Batata QA');
+  await page.locator('[name=color_primary]').first().evaluate((input) => {
+    input.value = '#7c3aed';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  await page.locator('[name=root_name]').fill('Ana Prado');
+  await page.locator('[name=root_email]').fill(email);
+  await page.locator('[name=root_password]').fill(password);
+  await page.getByRole('button', { name: 'Criar organização' }).click();
+
+  await expect(page.getByText('Organização criada')).toBeVisible();
+  const primary = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--org-primary'));
+  expect(primary.trim()).toBe('#7c3aed');
+});
+
+test('segue o tema escuro do sistema', async () => {
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await page.reload();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+  await page.emulateMedia({ colorScheme: 'light' });
+  await page.reload();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+});
+
+test('cria projeto, suíte e casos', async () => {
+  await page.goto('/projects/new');
+  await page.locator('[name=key]').fill('LOJA');
+  await page.locator('[name=name]').fill('Loja virtual');
+  await page.locator('main button[type=submit]').click();
+
+  await page.getByRole('link', { name: 'Casos de teste', exact: true }).first().click();
+  await page.getByTitle('Nova suíte').click();
+  await page.locator('[x-ref=newSuiteInput]').fill('Pedidos');
+  await page.locator('[x-ref=newSuite]').getByRole('button', { name: 'Criar' }).click();
+  await expect(page.locator('aside').getByRole('link', { name: /Pedidos/ })).toBeVisible();
+
+  for (const title of ['Fechar pedido com Pix', 'Cancelar pedido pago']) {
+    await page.getByRole('link', { name: 'Novo caso' }).first().click();
+    await page.locator('[name=title]').fill(title);
+    await page.locator('[name=step_action]').first().fill('Abrir o carrinho');
+    await page.locator('[name=step_expected]').first().fill('O carrinho aparece');
+    await page.locator('main form button[type=submit]').first().click();
+    await expect(page.getByRole('heading', { name: title }).first()).toBeVisible();
+    await page.getByRole('link', { name: 'Casos de teste', exact: true }).first().click();
+  }
+
+  // Marca os dois como prontos de uma vez.
+  await page.getByLabel('Selecionar todos desta página').check();
+  await page.getByRole('button', { name: 'Marcar como prontos' }).click();
+  await expect(page.locator('main .badge').getByText('Pronto', { exact: true })).toHaveCount(2);
+});
+
+test('importa casos de uma planilha como rascunho', async () => {
+  await page.getByRole('link', { name: 'Importar' }).click();
+  const planilha = (title) => ({
+    name: 'casos.csv',
+    mimeType: 'text/csv',
+    buffer: Buffer.from(`Suíte;Título;Tags;Passos;Resultado esperado\nCheckout / Cupom;${title};cupom;1. Aplicar o cupom;1. O cupom é recusado\n`),
+  });
+
+  // Sem título, a prévia aponta a linha e não deixa importar.
+  await page.locator('[name=file]').setInputFiles(planilha(''));
+  await page.getByRole('button', { name: 'Ver prévia' }).click();
+  await expect(page.getByRole('alert')).toContainText('Linha 2');
+
+  await page.locator('[name=file]').setInputFiles(planilha('Recusar cupom vencido'));
+  await page.getByRole('button', { name: 'Ver prévia' }).click();
+  await page.getByRole('button', { name: 'Importar 1 caso(s)' }).click();
+  await expect(page.getByRole('link', { name: 'Recusar cupom vencido' })).toBeVisible();
+});
+
+test('monta o plano e a run, e executa pelo teclado', async () => {
+  await page.getByRole('link', { name: 'Planos de teste' }).click();
+  await page.getByRole('link', { name: 'Novo plano' }).first().click();
+  await page.locator('[name=name]').fill('Regressivo');
+  await page.locator('main button[type=submit]').click();
+  await page.locator('form[action$="/cases/filter"] select[name=suite]').selectOption({ label: 'Pedidos' });
+  await page.locator('form[action$="/cases/filter"] button[type=submit]').click();
+  await expect(page.locator('main').getByText('LOJA-2')).toBeVisible();
+
+  await page.getByRole('link', { name: 'Runs' }).click();
+  await page.getByRole('link', { name: 'Nova run' }).first().click();
+  await page.locator('[name=name]').fill('Versão 3.2');
+  await page.getByLabel('Ana Prado').check();
+  await page.locator('main button[type=submit]').click();
+  await page.locator('[name=plan_id]').selectOption({ label: /Regressivo/.source });
+  await page.locator('form[action$="/plans"] button[type=submit]').click();
+  await page.getByRole('button', { name: 'Nova execução' }).click();
+
+  await expect(page.locator('h3').filter({ hasText: 'Fechar pedido com Pix' })).toBeVisible();
+  await page.keyboard.press('p');
+  await expect(page.locator('h3').filter({ hasText: 'Cancelar pedido pago' })).toBeVisible();
+  await page.keyboard.press('f');
+  await expect(page.getByText('2/2')).toBeVisible();
+});
+
+test('abre o bug a partir da falha e encerra a execução', async () => {
+  await page.getByRole('link', { name: /Cancelar pedido pago/ }).click();
+  await page.getByRole('link', { name: 'Criar bug' }).click();
+  await expect(page.locator('[name=steps]')).toHaveValue(/Abrir o carrinho/);
+  await page.locator('[name=title]').fill('Pedido pago não cancela');
+  await page.locator('[name=assignee_id]').selectOption({ label: 'Ana Prado' });
+  await page.locator('[name=files]').setInputFiles({
+    name: 'tela.png',
+    mimeType: 'image/png',
+    buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64'),
+  });
+  await page.locator('main form button[type=submit]').first().click();
+  await expect(page.getByText('LOJA-B1').first()).toBeVisible();
+  await expect(page.getByRole('img', { name: 'tela.png' })).toBeVisible();
+
+  // A correção chega, o reteste falha, e o histórico conta as duas coisas.
+  await page.locator('[name=fixed_version]').fill('3.2.1');
+  await page.getByRole('button', { name: 'Resolvido' }).click();
+  await page.locator('[name=note]').fill('Continua sem cancelar');
+  await page.getByRole('button', { name: 'Falhou: reabrir' }).click();
+  await expect(page.locator('li').filter({ hasText: 'Reaberto' })).toContainText('Continua sem cancelar');
+
+  await page.goto('/');
+  await page.getByRole('link', { name: /Versão 3.2/ }).click();
+  await page.getByRole('button', { name: 'Encerrar execução' }).click();
+  await expect(page.getByRole('button', { name: /Passou/ })).toHaveCount(0);
+  await page.getByRole('link', { name: 'Bug report' }).click();
+  await expect(page.getByText('Pedido pago não cancela').first()).toBeVisible();
+});
+
+test('recebe os resultados do CI pela API', async ({ request }) => {
+  await page.goto('/account/tokens');
+  await page.locator('[name=name]').fill('CI');
+  await page.locator('main button[type=submit]').first().click();
+  const token = (await page.locator('main').innerText()).match(/batata_[\w-]+/)[0];
+
+  const response = await request.post('/api/v1/projects/LOJA/results', {
+    headers: { Authorization: `Bearer ${token}` },
+    data: { run: 'CI main', close: true, results: [{ case: 'LOJA-1', status: 'passed' }] },
+  });
+  expect(response.ok(), await response.text()).toBeTruthy();
+  expect((await response.json()).applied).toBe(1);
+
+  await page.goto('/projects/1/reports');
+  await expect(page.locator('main')).toContainText('100%');
+  await expect(page.locator('tr').filter({ has: page.getByRole('link', { name: 'Ana Prado' }) })).toContainText('1');
+  await page.locator('[name=period]').selectOption('1m');
+  await page.getByRole('button', { name: 'Aplicar' }).click();
+  await expect(page.getByRole('listitem').filter({ hasText: 'Registrados' }).last()).toBeVisible();
+});
+
+test('sai e entra de novo', async () => {
+  await page.getByRole('button', { name: 'Sair' }).click();
+  await page.locator('[name=email]').fill(email);
+  await page.locator('[name=password]').fill(password);
+  await page.getByRole('button', { name: 'Entrar' }).click();
+  await expect(page.getByRole('heading', { name: 'Olá, Ana' })).toBeVisible();
+});

@@ -39,6 +39,7 @@ func runWithCases(t *testing.T, svc *service.Services, root domain.User) (domain
 }
 
 func TestCreateRunRequiresName(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	svc, root := setupWithRoot(t)
 	project, _ := projectWithSuite(t, svc, root)
@@ -51,6 +52,7 @@ func TestCreateRunRequiresName(t *testing.T) {
 }
 
 func TestRunAcceptsOnlyReadyCases(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	svc, root := setupWithRoot(t)
 	project, suite := projectWithSuite(t, svc, root)
@@ -70,11 +72,12 @@ func TestRunAcceptsOnlyReadyCases(t *testing.T) {
 }
 
 func TestStartExecutionCreatesResultsForEveryCase(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	svc, root := setupWithRoot(t)
 	_, run, cases := runWithCases(t, svc, root)
 
-	execution, err := svc.StartExecution(ctx, root, run.ID)
+	execution, err := svc.StartExecution(ctx, root, run.ID, "")
 	if err != nil {
 		t.Fatalf("StartExecution: %v", err)
 	}
@@ -100,11 +103,12 @@ func TestStartExecutionCreatesResultsForEveryCase(t *testing.T) {
 }
 
 func TestRunCanBeExecutedManyTimes(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	svc, root := setupWithRoot(t)
 	_, run, cases := runWithCases(t, svc, root)
 
-	primeira, err := svc.StartExecution(ctx, root, run.ID)
+	primeira, err := svc.StartExecution(ctx, root, run.ID, "")
 	if err != nil {
 		t.Fatalf("StartExecution: %v", err)
 	}
@@ -121,7 +125,7 @@ func TestRunCanBeExecutedManyTimes(t *testing.T) {
 	}
 
 	// Reexecução: nova tentativa numerada, com resultados zerados.
-	segunda, err := svc.StartExecution(ctx, root, run.ID)
+	segunda, err := svc.StartExecution(ctx, root, run.ID, "")
 	if err != nil {
 		t.Fatalf("StartExecution: %v", err)
 	}
@@ -161,11 +165,12 @@ func TestRunCanBeExecutedManyTimes(t *testing.T) {
 }
 
 func TestClosedExecutionIsReadOnly(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	svc, root := setupWithRoot(t)
 	_, run, cases := runWithCases(t, svc, root)
 
-	execution, _ := svc.StartExecution(ctx, root, run.ID)
+	execution, _ := svc.StartExecution(ctx, root, run.ID, "")
 	if err := svc.CloseExecution(ctx, root, execution.ID); err != nil {
 		t.Fatalf("CloseExecution: %v", err)
 	}
@@ -186,11 +191,12 @@ func TestClosedExecutionIsReadOnly(t *testing.T) {
 }
 
 func TestProgressReflectsResults(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	svc, root := setupWithRoot(t)
 	_, run, cases := runWithCases(t, svc, root)
 
-	execution, _ := svc.StartExecution(ctx, root, run.ID)
+	execution, _ := svc.StartExecution(ctx, root, run.ID, "")
 
 	if err := svc.RecordResult(ctx, root, execution.ID, cases[0].ID, service.RecordInput{Status: domain.ResultPassed}); err != nil {
 		t.Fatalf("RecordResult: %v", err)
@@ -218,11 +224,12 @@ func TestProgressReflectsResults(t *testing.T) {
 }
 
 func TestRecordResultWithSteps(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	svc, root := setupWithRoot(t)
 	_, run, cases := runWithCases(t, svc, root)
 
-	execution, _ := svc.StartExecution(ctx, root, run.ID)
+	execution, _ := svc.StartExecution(ctx, root, run.ID, "")
 
 	if err := svc.RecordResult(ctx, root, execution.ID, cases[0].ID, service.RecordInput{
 		Status:  domain.ResultFailed,
@@ -266,11 +273,12 @@ func TestRecordResultWithSteps(t *testing.T) {
 // TestResultCarriesCaseDetails cobre o que a tela de execução precisa mostrar:
 // número, título e prioridade do caso vêm junto do resultado.
 func TestResultCarriesCaseDetails(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	svc, root := setupWithRoot(t)
 	_, run, cases := runWithCases(t, svc, root)
 
-	execution, _ := svc.StartExecution(ctx, root, run.ID)
+	execution, _ := svc.StartExecution(ctx, root, run.ID, "")
 
 	// Antes de executar, os dados do caso já devem estar ali.
 	result, _, err := svc.GetResultForCase(ctx, root, execution.ID, cases[0].ID)
@@ -301,6 +309,7 @@ func TestResultCarriesCaseDetails(t *testing.T) {
 }
 
 func TestAddPlanToRun(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	svc, root := setupWithRoot(t)
 	project, suite := projectWithSuite(t, svc, root)
@@ -341,6 +350,7 @@ func TestAddPlanToRun(t *testing.T) {
 }
 
 func TestAddSuiteToRunTakesOnlyReadyCases(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	svc, root := setupWithRoot(t)
 	project, suite := projectWithSuite(t, svc, root)
@@ -353,9 +363,9 @@ func TestAddSuiteToRunTakesOnlyReadyCases(t *testing.T) {
 
 	run, _ := svc.CreateRun(ctx, root, project.ID, service.RunInput{Name: "Ciclo da suíte"})
 
-	added, err := svc.AddSuiteToRun(ctx, root, run.ID, suite.ID)
+	added, err := svc.AddCasesToRun(ctx, root, run.ID, domain.CaseFilter{SuiteID: suite.ID})
 	if err != nil {
-		t.Fatalf("AddSuiteToRun: %v", err)
+		t.Fatalf("AddCasesToRun: %v", err)
 	}
 	if added != 2 {
 		t.Fatalf("só os 2 casos prontos deveriam entrar, obtidos %d", added)
@@ -363,18 +373,20 @@ func TestAddSuiteToRunTakesOnlyReadyCases(t *testing.T) {
 }
 
 func TestStartExecutionRequiresCases(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	svc, root := setupWithRoot(t)
 	project, _ := projectWithSuite(t, svc, root)
 
 	run, _ := svc.CreateRun(ctx, root, project.ID, service.RunInput{Name: "Run vazia"})
 
-	if _, err := svc.StartExecution(ctx, root, run.ID); !errors.Is(err, service.ErrRunEmpty) {
+	if _, err := svc.StartExecution(ctx, root, run.ID, ""); !errors.Is(err, service.ErrRunEmpty) {
 		t.Fatalf("esperado ErrRunEmpty, obtido %v", err)
 	}
 }
 
 func TestExecutionUsesPinnedVersionEvenAfterCaseChanges(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	svc, root := setupWithRoot(t)
 	project, suite := projectWithSuite(t, svc, root)
@@ -386,7 +398,7 @@ func TestExecutionUsesPinnedVersionEvenAfterCaseChanges(t *testing.T) {
 		t.Fatalf("AddCaseToRun: %v", err)
 	}
 
-	execution, _ := svc.StartExecution(ctx, root, run.ID)
+	execution, _ := svc.StartExecution(ctx, root, run.ID, "")
 
 	// O caso evolui depois da execução começar.
 	v2, err := svc.NewDraftFrom(ctx, root, testCase.ID, v1.ID)
@@ -411,11 +423,12 @@ func TestExecutionUsesPinnedVersionEvenAfterCaseChanges(t *testing.T) {
 }
 
 func TestAssignResultRequiresProjectMember(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	svc, root := setupWithRoot(t)
 	project, run, cases := runWithCases(t, svc, root)
 
-	execution, _ := svc.StartExecution(ctx, root, run.ID)
+	execution, _ := svc.StartExecution(ctx, root, run.ID, "")
 
 	deFora := newMember(t, svc, root, "De fora", "fora@batata.test")
 	err := svc.AssignResult(ctx, root, execution.ID, cases[0].ID, deFora.ID)
@@ -452,11 +465,12 @@ func TestAssignResultRequiresProjectMember(t *testing.T) {
 }
 
 func TestViewerCannotRecordResults(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	svc, root := setupWithRoot(t)
 	project, run, cases := runWithCases(t, svc, root)
 
-	execution, _ := svc.StartExecution(ctx, root, run.ID)
+	execution, _ := svc.StartExecution(ctx, root, run.ID, "")
 
 	leitor := newMember(t, svc, root, "Leitor", "leitor@batata.test")
 	if err := svc.SetProjectMember(ctx, root, project.ID, leitor.ID, domain.RoleViewer); err != nil {
@@ -474,6 +488,7 @@ func TestViewerCannotRecordResults(t *testing.T) {
 }
 
 func TestDeleteRunRequiresArchiveAndAdmin(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	svc, root := setupWithRoot(t)
 	project, run, _ := runWithCases(t, svc, root)

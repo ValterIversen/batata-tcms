@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"database/sql"
 	"time"
 
 	"github.com/valteriversen/batata-tcms/internal/domain"
@@ -98,6 +99,28 @@ func (s *Store) AddPlanItem(ctx context.Context, planID, caseID, versionID int64
 		VersionID: versionID,
 		Position:  position,
 	}))
+}
+
+// AddPlanItems inclui vários casos de uma vez.
+func (s *Store) AddPlanItems(ctx context.Context, planID int64, cases []PinnedCase) error {
+	return s.inTx(ctx, func(tx *sql.Tx) error {
+		q := s.q.WithTx(tx)
+		position, err := q.NextPlanItemPosition(ctx, planID)
+		if err != nil {
+			return err
+		}
+		for i, pinned := range cases {
+			if err := q.AddPlanItem(ctx, sqlcgen.AddPlanItemParams{
+				PlanID:    planID,
+				CaseID:    pinned.CaseID,
+				VersionID: pinned.VersionID,
+				Position:  position + int64(i),
+			}); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
 }
 
 func (s *Store) RemovePlanItem(ctx context.Context, planID, caseID int64) error {

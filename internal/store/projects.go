@@ -143,6 +143,23 @@ func (s *Store) ListProjectMembers(ctx context.Context, projectID int64) ([]doma
 	return members, nil
 }
 
+// ListAssignees lista quem pode ser responsável por algo no projeto. O Root
+// entra mesmo sem ser membro, porque enxerga e executa tudo.
+func (s *Store) ListAssignees(ctx context.Context, projectID int64, includeViewers bool) ([]domain.Assignee, error) {
+	rows, err := s.q.ListAssignees(ctx, sqlcgen.ListAssigneesParams{
+		ProjectID:      projectID,
+		IncludeViewers: boolToInt(includeViewers),
+	})
+	if err != nil {
+		return nil, translate(err)
+	}
+	people := make([]domain.Assignee, 0, len(rows))
+	for _, row := range rows {
+		people = append(people, domain.Assignee{ID: row.ID, Name: row.Name})
+	}
+	return people, nil
+}
+
 func (s *Store) SetProjectMember(ctx context.Context, projectID, userID int64, role domain.Role, now time.Time) error {
 	return translate(s.q.SetProjectMember(ctx, sqlcgen.SetProjectMemberParams{
 		ProjectID: projectID,

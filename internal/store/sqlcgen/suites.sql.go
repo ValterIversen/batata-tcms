@@ -11,9 +11,11 @@ import (
 )
 
 const countCasesInSuite = `-- name: CountCasesInSuite :one
-SELECT COUNT(*) FROM test_cases WHERE suite_id = ? AND archived_at IS NULL
+SELECT COUNT(*) FROM test_cases WHERE suite_id
 `
 
+// Conta também os arquivados: excluir a suíte os apagaria em cascata, junto com
+// os resultados que eles já têm.
 func (q *Queries) CountCasesInSuite(ctx context.Context, suiteID int64) (int64, error) {
 	row := q.db.QueryRowContext(ctx, countCasesInSuite, suiteID)
 	var count int64
@@ -35,7 +37,7 @@ func (q *Queries) CountSubSuites(ctx context.Context, parentID sql.NullInt64) (i
 const createSuite = `-- name: CreateSuite :one
 INSERT INTO suites (project_id, parent_id, name, position, created_at, updated_at)
 VALUES (?, ?, ?, ?, ?, ?)
-RETURNING id, project_id, parent_id, name, position, created_at, updated_at
+RETURNING id, project_id, parent_id, name, position, created_at, updated_at, archived_at
 `
 
 type CreateSuiteParams struct {
@@ -65,6 +67,7 @@ func (q *Queries) CreateSuite(ctx context.Context, arg CreateSuiteParams) (Suite
 		&i.Position,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.ArchivedAt,
 	)
 	return i, err
 }
@@ -79,7 +82,7 @@ func (q *Queries) DeleteSuite(ctx context.Context, id int64) error {
 }
 
 const getSuite = `-- name: GetSuite :one
-SELECT id, project_id, parent_id, name, position, created_at, updated_at FROM suites WHERE id = ?
+SELECT id, project_id, parent_id, name, position, created_at, updated_at, archived_at FROM suites WHERE id = ?
 `
 
 func (q *Queries) GetSuite(ctx context.Context, id int64) (Suite, error) {
@@ -93,12 +96,13 @@ func (q *Queries) GetSuite(ctx context.Context, id int64) (Suite, error) {
 		&i.Position,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.ArchivedAt,
 	)
 	return i, err
 }
 
 const listSuites = `-- name: ListSuites :many
-SELECT id, project_id, parent_id, name, position, created_at, updated_at FROM suites WHERE project_id = ? ORDER BY position, name COLLATE NOCASE
+SELECT id, project_id, parent_id, name, position, created_at, updated_at, archived_at FROM suites WHERE project_id = ? ORDER BY position, name COLLATE NOCASE
 `
 
 func (q *Queries) ListSuites(ctx context.Context, projectID int64) ([]Suite, error) {
@@ -118,6 +122,7 @@ func (q *Queries) ListSuites(ctx context.Context, projectID int64) ([]Suite, err
 			&i.Position,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.ArchivedAt,
 		); err != nil {
 			return nil, err
 		}

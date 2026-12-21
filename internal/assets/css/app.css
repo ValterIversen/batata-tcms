@@ -18,14 +18,22 @@
   --org-primary: #2563eb;
   --org-secondary: #0f172a;
   --org-accent: #16a34a;
+  /* Texto sobre a cor primária, escolhido pelo contraste. */
+  --on-primary: #ffffff;
 
   --surface: #ffffff;
   --surface-2: #f8fafc;
   --surface-3: #f1f5f9;
   --border: #e2e8f0;
   --text: #0f172a;
-  --text-muted: #64748b;
-  --danger: #dc2626;
+  --text-muted: #5a6a82;
+  --danger: #c51d1d;
+  /*
+    As cores da organização como texto. Misturadas com a cor do texto, continuam
+    legíveis mesmo quando a paleta escolhida é clara ou escura demais.
+  */
+  --brand-text: color-mix(in oklab, var(--org-primary) 80%, var(--text));
+  --accent-text: color-mix(in oklab, var(--org-accent) 60%, var(--text));
 
   /*
     Cores dos gráficos. Elas NÃO seguem a paleta da organização de propósito:
@@ -54,6 +62,8 @@
   --text: #e8eefc;
   --text-muted: #94a3b8;
   --danger: #f87171;
+  --brand-text: color-mix(in oklab, var(--org-primary) 45%, var(--text));
+  --accent-text: color-mix(in oklab, var(--org-accent) 60%, var(--text));
 
   /* Passos próprios para o fundo escuro, validados contra ele. */
   --chart-passed: #31ad68;
@@ -70,8 +80,10 @@
 
 @theme inline {
   --color-brand: var(--org-primary);
+  --color-brand-text: var(--brand-text);
   --color-brand-alt: var(--org-secondary);
   --color-accent: var(--org-accent);
+  --color-accent-text: var(--accent-text);
 
   --color-surface: var(--surface);
   --color-surface-2: var(--surface-2);
@@ -85,6 +97,11 @@
 }
 
 @layer base {
+  /* Alpine ainda não rodou: esconde o que só aparece sob condição. */
+  [x-cloak] {
+    display: none !important;
+  }
+
   html {
     background-color: var(--surface-2);
   }
@@ -109,7 +126,8 @@
 }
 
 @utility btn-primary {
-  @apply btn text-white;
+  @apply btn;
+  color: var(--on-primary);
   background-color: var(--org-primary);
 
   &:hover:not(:disabled) {
@@ -176,9 +194,9 @@
 }
 
 @utility table-header {
-  @apply px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-muted;
+  @apply px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-muted print:px-2 print:tracking-normal;
 }
 
 @utility table-cell {
-  @apply px-4 py-3 text-sm text-body;
+  @apply px-4 py-3 text-sm text-body print:px-2 print:py-1.5;
 }

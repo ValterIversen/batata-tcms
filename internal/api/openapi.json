@@ -2,12 +2,23 @@
   "openapi": "3.0.3",
   "info": {
     "title": "Batata TCMS API",
-    "version": "1.0.0",
-    "description": "API REST para integrar o Batata TCMS ao seu pipeline de CI: enviar resultados de testes automatizados e registrar bugs. A autenticação é por token pessoal, criado em Minha conta → Tokens de API.",
-    "license": { "name": "MIT", "url": "https://opensource.org/licenses/MIT" }
+    "version": "1.1.0",
+    "description": "API REST do Batata TCMS para pipelines de CI e agentes de IA: ler e propor casos de teste, executar, registrar bugs e anexar evidências. A autenticação é por token pessoal, criado em Minha conta → Tokens de API. O token tem as mesmas permissões da pessoa, e o que ele faz aparece na tela com o nome do token.",
+    "license": {
+      "name": "MIT",
+      "url": "https://opensource.org/licenses/MIT"
+    }
   },
-  "servers": [{ "url": "/api/v1" }],
-  "security": [{ "bearerAuth": [] }],
+  "servers": [
+    {
+      "url": "/api/v1"
+    }
+  ],
+  "security": [
+    {
+      "bearerAuth": []
+    }
+  ],
   "components": {
     "securitySchemes": {
       "bearerAuth": {
@@ -20,35 +31,80 @@
       "Error": {
         "type": "object",
         "properties": {
-          "error": { "type": "string", "example": "invalid_token" },
-          "message": { "type": "string" },
-          "fields": { "type": "object", "additionalProperties": { "type": "string" } }
+          "error": {
+            "type": "string",
+            "example": "invalid_token"
+          },
+          "message": {
+            "type": "string"
+          },
+          "fields": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          }
         }
       },
       "Progress": {
         "type": "object",
         "properties": {
-          "total": { "type": "integer" },
-          "passed": { "type": "integer" },
-          "failed": { "type": "integer" },
-          "blocked": { "type": "integer" },
-          "skipped": { "type": "integer" },
-          "not_run": { "type": "integer" },
-          "pass_rate": { "type": "integer", "description": "Taxa de aprovação sobre os casos executados, de 0 a 100." }
+          "total": {
+            "type": "integer"
+          },
+          "passed": {
+            "type": "integer"
+          },
+          "failed": {
+            "type": "integer"
+          },
+          "blocked": {
+            "type": "integer"
+          },
+          "skipped": {
+            "type": "integer"
+          },
+          "not_run": {
+            "type": "integer"
+          },
+          "pass_rate": {
+            "type": "integer",
+            "description": "Taxa de aprovação sobre os casos executados, de 0 a 100."
+          }
         }
       },
       "Execution": {
         "type": "object",
         "properties": {
-          "id": { "type": "integer" },
-          "number": { "type": "integer" },
-          "status": { "type": "string", "enum": ["open", "closed"] },
-          "progress": { "$ref": "#/components/schemas/Progress" }
+          "id": {
+            "type": "integer"
+          },
+          "number": {
+            "type": "integer"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "open",
+              "closed"
+            ]
+          },
+          "build": {
+            "type": "string",
+            "description": "Versão testada nesta execução.",
+            "example": "3.2.0"
+          },
+          "progress": {
+            "$ref": "#/components/schemas/Progress"
+          }
         }
       },
       "ResultsRequest": {
         "type": "object",
-        "required": ["run", "results"],
+        "required": [
+          "run",
+          "results"
+        ],
         "properties": {
           "run": {
             "type": "string",
@@ -57,11 +113,18 @@
           },
           "plan": {
             "type": "string",
-            "description": "Plano de teste cujos casos entram na run. Opcional depois da primeira chamada.",
+            "description": "Plano de teste cujos casos entram na run ao criá-la. Sem plano, a run é montada com os próprios casos enviados.",
             "example": "Regressivo"
           },
-          "environment": { "type": "string", "example": "Staging" },
-          "build": { "type": "string", "example": "3.2.0" },
+          "environment": {
+            "type": "string",
+            "example": "Staging"
+          },
+          "build": {
+            "type": "string",
+            "description": "Versão testada. Se for diferente da execução aberta, abre outra execução.",
+            "example": "3.2.0"
+          },
           "new_execution": {
             "type": "boolean",
             "description": "Força uma execução nova em vez de reaproveitar a aberta.",
@@ -76,7 +139,10 @@
             "type": "array",
             "items": {
               "type": "object",
-              "required": ["case", "status"],
+              "required": [
+                "case",
+                "status"
+              ],
               "properties": {
                 "case": {
                   "type": "string",
@@ -85,9 +151,32 @@
                 },
                 "status": {
                   "type": "string",
-                  "enum": ["passed", "failed", "blocked", "skipped", "not_run"]
+                  "enum": [
+                    "passed",
+                    "failed",
+                    "blocked",
+                    "skipped",
+                    "not_run"
+                  ]
                 },
-                "comment": { "type": "string", "example": "Erro 500 ao salvar" }
+                "comment": {
+                  "type": "string",
+                  "example": "Erro 500 ao salvar"
+                },
+                "steps": {
+                  "type": "array",
+                  "description": "Resultado de cada passo, na ordem do caso.",
+                  "items": {
+                    "type": "string",
+                    "enum": [
+                      "passed",
+                      "failed",
+                      "blocked",
+                      "skipped",
+                      "not_run"
+                    ]
+                  }
+                }
               }
             }
           }
@@ -96,35 +185,665 @@
       "ResultsResponse": {
         "type": "object",
         "properties": {
-          "project": { "type": "string" },
-          "run": { "type": "object", "properties": { "id": { "type": "integer" }, "name": { "type": "string" } } },
-          "execution": { "$ref": "#/components/schemas/Execution" },
-          "applied": { "type": "integer", "description": "Quantos resultados foram gravados." },
+          "project": {
+            "type": "string"
+          },
+          "run": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "integer"
+              },
+              "name": {
+                "type": "string"
+              }
+            }
+          },
+          "execution": {
+            "$ref": "#/components/schemas/Execution"
+          },
+          "applied": {
+            "type": "integer",
+            "description": "Quantos resultados foram gravados."
+          },
           "ignored": {
             "type": "array",
-            "items": { "type": "string" },
-            "description": "Casos que não existem no projeto ou não fazem parte da execução."
+            "items": {
+              "type": "string"
+            },
+            "description": "Casos que não existem no projeto, não têm versão pronta ou, quando a run segue um plano, não fazem parte dele."
           }
         }
       },
       "Bug": {
         "type": "object",
         "properties": {
-          "title": { "type": "string", "example": "Erro 500 ao salvar cupom" },
-          "description": { "type": "string" },
-          "steps": { "type": "string", "description": "Passos para reproduzir." },
-          "actual": { "type": "string" },
-          "expected": { "type": "string" },
-          "severity": { "type": "string", "enum": ["low", "medium", "high", "critical"], "default": "medium" },
+          "title": {
+            "type": "string",
+            "example": "Erro 500 ao salvar cupom"
+          },
+          "description": {
+            "type": "string"
+          },
+          "steps": {
+            "type": "string",
+            "description": "Passos para reproduzir."
+          },
+          "actual": {
+            "type": "string"
+          },
+          "expected": {
+            "type": "string"
+          },
+          "severity": {
+            "type": "string",
+            "enum": [
+              "low",
+              "medium",
+              "high",
+              "critical"
+            ],
+            "default": "medium"
+          },
           "status": {
             "type": "string",
-            "enum": ["open", "in_progress", "resolved", "closed", "not_a_bug"],
-            "default": "open"
+            "enum": [
+              "open",
+              "in_progress",
+              "resolved",
+              "closed",
+              "not_a_bug"
+            ],
+            "default": "open",
+            "description": "Para retestar, filtre por resolved. Passou, vá para closed; falhou, volte para open."
           },
-          "environment": { "type": "string" },
-          "external_link": { "type": "string", "description": "Link no Jira, GitHub etc. Apenas http e https." },
-          "case": { "type": "string", "description": "Caso relacionado, como APP-12." },
-          "execution_id": { "type": "integer", "description": "Execução em que o defeito apareceu." }
+          "environment": {
+            "type": "string",
+            "description": "Com execution_id, vem da run."
+          },
+          "external_link": {
+            "type": "string",
+            "description": "Link no Jira, GitHub etc. Apenas http e https."
+          },
+          "case": {
+            "type": "string",
+            "description": "Caso relacionado, como APP-12."
+          },
+          "execution_id": {
+            "type": "integer",
+            "description": "Execução em que o defeito apareceu."
+          },
+          "found_version": {
+            "type": "string",
+            "description": "Versão em que o defeito apareceu. Com execution_id, vem da execução.",
+            "example": "3.2.0"
+          },
+          "fixed_version": {
+            "type": "string",
+            "description": "Versão com a correção. Só vale em resolved e closed."
+          },
+          "tags": {
+            "type": "array",
+            "description": "Módulos afetados. Com case e sem tags, vêm do caso.",
+            "items": {
+              "type": "string"
+            }
+          },
+          "assignee": {
+            "type": "string",
+            "description": "Nome do responsável, como aparece em people no projeto, ou o e-mail. Vazio tira o responsável."
+          }
+        },
+        "required": [
+          "title"
+        ]
+      },
+      "BugPatch": {
+        "type": "object",
+        "description": "Só os campos enviados mudam.",
+        "properties": {
+          "title": {
+            "type": "string",
+            "example": "Erro 500 ao salvar cupom"
+          },
+          "description": {
+            "type": "string"
+          },
+          "steps": {
+            "type": "string",
+            "description": "Passos para reproduzir."
+          },
+          "actual": {
+            "type": "string"
+          },
+          "expected": {
+            "type": "string"
+          },
+          "severity": {
+            "type": "string",
+            "enum": [
+              "low",
+              "medium",
+              "high",
+              "critical"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "open",
+              "in_progress",
+              "resolved",
+              "closed",
+              "not_a_bug"
+            ],
+            "description": "Para retestar, filtre por resolved. Passou, vá para closed; falhou, volte para open."
+          },
+          "environment": {
+            "type": "string",
+            "description": "Com execution_id, vem da run."
+          },
+          "external_link": {
+            "type": "string",
+            "description": "Link no Jira, GitHub etc. Apenas http e https."
+          },
+          "found_version": {
+            "type": "string",
+            "description": "Versão em que o defeito apareceu. Com execution_id, vem da execução.",
+            "example": "3.2.0"
+          },
+          "fixed_version": {
+            "type": "string",
+            "description": "Versão com a correção. Só vale em resolved e closed."
+          },
+          "tags": {
+            "type": "array",
+            "description": "Módulos afetados. Com case e sem tags, vêm do caso.",
+            "items": {
+              "type": "string"
+            }
+          },
+          "assignee": {
+            "type": "string",
+            "description": "Nome do responsável, como aparece em people no projeto, ou o e-mail. Vazio tira o responsável."
+          },
+          "note": {
+            "type": "string",
+            "description": "Explica a mudança no histórico, como o resultado do reteste."
+          }
+        }
+      },
+      "BugSummary": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "key": {
+            "type": "string",
+            "example": "APP-B7"
+          },
+          "title": {
+            "type": "string"
+          },
+          "severity": {
+            "type": "string",
+            "enum": [
+              "low",
+              "medium",
+              "high",
+              "critical"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "open",
+              "in_progress",
+              "resolved",
+              "closed",
+              "not_a_bug"
+            ]
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "found_version": {
+            "type": "string"
+          },
+          "fixed_version": {
+            "type": "string"
+          },
+          "assignee": {
+            "type": "string"
+          },
+          "case": {
+            "type": "string",
+            "example": "APP-12"
+          },
+          "execution_id": {
+            "type": "integer"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "url": {
+            "type": "string",
+            "description": "Endereço da tela."
+          }
+        }
+      },
+      "Attachment": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "filename": {
+            "type": "string"
+          },
+          "mime": {
+            "type": "string"
+          },
+          "size": {
+            "type": "integer"
+          },
+          "download": {
+            "type": "string",
+            "description": "Caminho para baixar com o mesmo token."
+          }
+        }
+      },
+      "BugDetail": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/BugSummary"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "description": {
+                "type": "string"
+              },
+              "steps": {
+                "type": "string"
+              },
+              "actual": {
+                "type": "string"
+              },
+              "expected": {
+                "type": "string"
+              },
+              "environment": {
+                "type": "string"
+              },
+              "external_link": {
+                "type": "string"
+              },
+              "attachments": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/Attachment"
+                }
+              },
+              "history": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "from": {
+                      "type": "string",
+                      "description": "Vazio no registro do bug."
+                    },
+                    "to": {
+                      "type": "string",
+                      "enum": [
+                        "open",
+                        "in_progress",
+                        "resolved",
+                        "closed",
+                        "not_a_bug"
+                      ]
+                    },
+                    "by": {
+                      "type": "string"
+                    },
+                    "via": {
+                      "type": "string",
+                      "description": "Nome do token, quando veio pela API."
+                    },
+                    "note": {
+                      "type": "string"
+                    },
+                    "at": {
+                      "type": "string",
+                      "format": "date-time"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      "Account": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "example": "Cliente com assinatura ativa"
+          },
+          "login": {
+            "type": "string"
+          },
+          "password": {
+            "type": "string"
+          },
+          "environment": {
+            "type": "string"
+          },
+          "notes": {
+            "type": "string"
+          }
+        }
+      },
+      "CaseInput": {
+        "type": "object",
+        "required": [
+          "title",
+          "steps"
+        ],
+        "properties": {
+          "suite": {
+            "type": "string",
+            "description": "Caminho da suíte, obrigatório ao criar. Os níveis que faltarem são criados.",
+            "example": "Produto / Cupom"
+          },
+          "title": {
+            "type": "string",
+            "example": "Aplicar cupom vencido"
+          },
+          "description": {
+            "type": "string",
+            "description": "O que o caso verifica."
+          },
+          "preconditions": {
+            "type": "string"
+          },
+          "test_data": {
+            "type": "string",
+            "description": "Valores usados, como cupons e pedidos."
+          },
+          "priority": {
+            "type": "string",
+            "enum": [
+              "low",
+              "medium",
+              "high",
+              "critical"
+            ],
+            "default": "medium"
+          },
+          "type": {
+            "type": "string",
+            "description": "Um dos case_types do projeto."
+          },
+          "automated": {
+            "type": "boolean"
+          },
+          "tags": {
+            "type": "array",
+            "description": "Use o nome do módulo.",
+            "items": {
+              "type": "string"
+            }
+          },
+          "accounts": {
+            "type": "array",
+            "description": "Nomes das contas de teste já cadastradas no projeto.",
+            "items": {
+              "type": "string"
+            }
+          },
+          "steps": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "action"
+              ],
+              "properties": {
+                "action": {
+                  "type": "string",
+                  "example": "Clicar em Aplicar"
+                },
+                "expected": {
+                  "type": "string",
+                  "example": "Mostra o desconto"
+                }
+              }
+            }
+          }
+        }
+      },
+      "CaseVersion": {
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "integer"
+          },
+          "title": {
+            "type": "string",
+            "example": "Aplicar cupom vencido"
+          },
+          "description": {
+            "type": "string",
+            "description": "O que o caso verifica."
+          },
+          "preconditions": {
+            "type": "string"
+          },
+          "test_data": {
+            "type": "string",
+            "description": "Valores usados, como cupons e pedidos."
+          },
+          "priority": {
+            "type": "string",
+            "enum": [
+              "low",
+              "medium",
+              "high",
+              "critical"
+            ],
+            "default": "medium"
+          },
+          "type": {
+            "type": "string",
+            "description": "Um dos case_types do projeto."
+          },
+          "automated": {
+            "type": "boolean"
+          },
+          "tags": {
+            "type": "array",
+            "description": "Use o nome do módulo.",
+            "items": {
+              "type": "string"
+            }
+          },
+          "accounts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Account"
+            },
+            "description": "Contas de teste com login e senha."
+          },
+          "steps": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "action"
+              ],
+              "properties": {
+                "action": {
+                  "type": "string",
+                  "example": "Clicar em Aplicar"
+                },
+                "expected": {
+                  "type": "string",
+                  "example": "Mostra o desconto"
+                }
+              }
+            }
+          }
+        }
+      },
+      "Case": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/CaseVersion"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "key": {
+                "type": "string",
+                "example": "APP-12"
+              },
+              "suite": {
+                "type": "string"
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "draft",
+                  "ready",
+                  "obsolete"
+                ]
+              },
+              "archived": {
+                "type": "boolean"
+              },
+              "url": {
+                "type": "string"
+              }
+            }
+          }
+        ]
+      },
+      "RunRequest": {
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Se já existir uma run com este nome, ela é reaproveitada.",
+            "example": "Cupom 3.2"
+          },
+          "description": {
+            "type": "string"
+          },
+          "environment": {
+            "type": "string",
+            "example": "Staging"
+          },
+          "build": {
+            "type": "string",
+            "description": "Versão testada. Se mudar, abre outra execução.",
+            "example": "3.2.0"
+          },
+          "plan": {
+            "type": "string",
+            "description": "Traz os casos de um plano de teste."
+          },
+          "cases": {
+            "type": "array",
+            "description": "Traz estes casos.",
+            "items": {
+              "type": "string",
+              "example": "APP-12"
+            }
+          },
+          "suite": {
+            "type": "string",
+            "description": "Traz os casos de uma suíte e das que estão dentro dela.",
+            "example": "Produto / Cupom"
+          },
+          "tag": {
+            "type": "string",
+            "description": "Traz os casos com esta tag.",
+            "example": "cupom"
+          },
+          "new_execution": {
+            "type": "boolean",
+            "description": "Começa outra execução em vez de continuar a aberta."
+          }
+        }
+      },
+      "RunExecution": {
+        "type": "object",
+        "properties": {
+          "project": {
+            "type": "string"
+          },
+          "run": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "integer"
+              },
+              "name": {
+                "type": "string"
+              },
+              "environment": {
+                "type": "string"
+              },
+              "url": {
+                "type": "string"
+              }
+            }
+          },
+          "execution": {
+            "$ref": "#/components/schemas/Execution"
+          },
+          "results": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "case": {
+                  "type": "string",
+                  "example": "APP-12"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "priority": {
+                  "type": "string"
+                },
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "passed",
+                    "failed",
+                    "blocked",
+                    "skipped",
+                    "not_run"
+                  ]
+                },
+                "comment": {
+                  "type": "string"
+                }
+              }
+            }
+          }
         }
       }
     }
@@ -133,12 +852,20 @@
     "/me": {
       "get": {
         "summary": "Confere a qual usuário o token pertence",
-        "description": "Use para validar a configuração do pipeline.",
+        "description": "Use para validar a configuração.",
         "responses": {
-          "200": { "description": "Usuário do token" },
+          "200": {
+            "description": "Usuário do token"
+          },
           "401": {
             "description": "Token ausente, inválido ou revogado",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
@@ -146,48 +873,288 @@
     "/projects": {
       "get": {
         "summary": "Lista os projetos que o token enxerga",
-        "responses": { "200": { "description": "Projetos visíveis" } }
+        "responses": {
+          "200": {
+            "description": "Projetos visíveis"
+          },
+          "401": {
+            "description": "Token ausente, inválido ou revogado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
       }
     },
-    "/projects/{projectKey}/results": {
-      "post": {
-        "summary": "Envia resultados de testes automatizados",
-        "description": "Reaproveita a run pelo nome e a execução aberta, então o pipeline manda sempre o mesmo corpo. Casos desconhecidos voltam em \"ignored\" em vez de derrubar a rodada.",
+    "/attachments/{attachmentID}": {
+      "get": {
+        "summary": "Baixa uma evidência",
+        "parameters": [
+          {
+            "name": "attachmentID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            },
+            "description": "Anexo, do campo download."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "O arquivo"
+          },
+          "401": {
+            "description": "Token ausente, inválido ou revogado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Não encontrado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{projectKey}": {
+      "get": {
+        "summary": "Resume o projeto",
+        "description": "Suítes, tags, tipos de caso, versões, pessoas e planos, e se o token pode escrever. É por onde começar.",
         "parameters": [
           {
             "name": "projectKey",
             "in": "path",
             "required": true,
-            "schema": { "type": "string" },
+            "schema": {
+              "type": "string"
+            },
             "description": "Prefixo do projeto, como APP.",
             "example": "APP"
           }
         ],
-        "requestBody": {
-          "required": true,
-          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ResultsRequest" } } }
-        },
         "responses": {
           "200": {
-            "description": "Resultados gravados",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ResultsResponse" } } }
+            "description": "Resumo do projeto"
           },
-          "403": { "description": "O token não pode escrever neste projeto" },
-          "404": { "description": "Projeto não encontrado" },
-          "422": { "description": "Corpo inválido ou run sem casos" }
+          "401": {
+            "description": "Token ausente, inválido ou revogado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Não encontrado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
         }
       }
     },
-    "/projects/{projectKey}/bugs": {
-      "post": {
-        "summary": "Registra um ou vários bugs",
-        "description": "Aceite um bug direto no corpo ou uma lista em \"bugs\".",
+    "/projects/{projectKey}/accounts": {
+      "get": {
+        "summary": "Lista as contas de teste com as senhas",
+        "description": "Para entrar no sistema testado.",
         "parameters": [
           {
             "name": "projectKey",
             "in": "path",
             "required": true,
-            "schema": { "type": "string" },
+            "schema": {
+              "type": "string"
+            },
+            "description": "Prefixo do projeto, como APP.",
+            "example": "APP"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Contas de teste",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "accounts": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Account"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token ausente, inválido ou revogado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Não encontrado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{projectKey}/cases": {
+      "get": {
+        "summary": "Procura casos de teste",
+        "description": "Sem os passos. Confira aqui o que já existe antes de criar.",
+        "parameters": [
+          {
+            "name": "projectKey",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Prefixo do projeto, como APP.",
+            "example": "APP"
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Título ou identificador."
+          },
+          {
+            "name": "suite",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Caminho da suíte, com as que estão dentro dela."
+          },
+          {
+            "name": "tag",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Tag."
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "draft",
+                "ready",
+                "obsolete"
+              ]
+            },
+            "description": "Situação."
+          },
+          {
+            "name": "priority",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "low",
+                "medium",
+                "high",
+                "critical"
+              ]
+            },
+            "description": "Prioridade."
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer"
+            },
+            "description": "Página, com 200 casos cada."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Casos"
+          },
+          "401": {
+            "description": "Token ausente, inválido ou revogado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Não encontrado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Filtro inválido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Cria casos de teste em rascunho",
+        "description": "Um caso no corpo ou uma lista em \"cases\". Se um tiver problema, nenhum entra. Um título que já existe na suíte não é criado de novo: volta com \"existing\". Aprovar o rascunho é decisão de uma pessoa, na tela.",
+        "parameters": [
+          {
+            "name": "projectKey",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Prefixo do projeto, como APP.",
             "example": "APP"
           }
         ],
@@ -197,11 +1164,18 @@
             "application/json": {
               "schema": {
                 "oneOf": [
-                  { "$ref": "#/components/schemas/Bug" },
+                  {
+                    "$ref": "#/components/schemas/CaseInput"
+                  },
                   {
                     "type": "object",
                     "properties": {
-                      "bugs": { "type": "array", "items": { "$ref": "#/components/schemas/Bug" } }
+                      "cases": {
+                        "type": "array",
+                        "items": {
+                          "$ref": "#/components/schemas/CaseInput"
+                        }
+                      }
                     }
                   }
                 ]
@@ -210,8 +1184,366 @@
           }
         },
         "responses": {
-          "201": { "description": "Bugs criados" },
-          "422": { "description": "Corpo inválido" }
+          "201": {
+            "description": "Casos criados"
+          },
+          "401": {
+            "description": "Token ausente, inválido ou revogado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "O token não pode escrever neste projeto",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Não encontrado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Corpo inválido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{projectKey}/cases/{caseKey}": {
+      "get": {
+        "summary": "Lê um caso com passos, dados e contas",
+        "parameters": [
+          {
+            "name": "projectKey",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Prefixo do projeto, como APP.",
+            "example": "APP"
+          },
+          {
+            "name": "caseKey",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Identificador do caso.",
+            "example": "APP-12"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Caso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Case"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token ausente, inválido ou revogado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Não encontrado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "summary": "Troca o conteúdo de um caso",
+        "description": "Envie o caso completo. A versão pronta fica como está: a mudança vira um rascunho para alguém aprovar. Sem \"suite\", o caso fica onde está.",
+        "parameters": [
+          {
+            "name": "projectKey",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Prefixo do projeto, como APP.",
+            "example": "APP"
+          },
+          {
+            "name": "caseKey",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Identificador do caso.",
+            "example": "APP-12"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CaseInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Caso em rascunho",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Case"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token ausente, inválido ou revogado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "O token não pode escrever neste projeto",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Não encontrado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Corpo inválido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{projectKey}/results": {
+      "post": {
+        "summary": "Envia resultados de testes automatizados",
+        "description": "Reaproveita a run pelo nome e a execução aberta, então o pipeline manda sempre o mesmo corpo. Sem \"plan\", os casos enviados entram na run sozinhos. Casos desconhecidos voltam em \"ignored\" em vez de derrubar a rodada.",
+        "parameters": [
+          {
+            "name": "projectKey",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Prefixo do projeto, como APP.",
+            "example": "APP"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResultsRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Resultados gravados",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResultsResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "O token não pode escrever neste projeto"
+          },
+          "404": {
+            "description": "Projeto não encontrado"
+          },
+          "422": {
+            "description": "Corpo inválido ou run sem casos"
+          }
+        }
+      }
+    },
+    "/projects/{projectKey}/runs": {
+      "get": {
+        "summary": "Lista as runs ativas",
+        "description": "As 50 mais recentes, com a última execução de cada uma.",
+        "parameters": [
+          {
+            "name": "projectKey",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Prefixo do projeto, como APP.",
+            "example": "APP"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Runs"
+          },
+          "401": {
+            "description": "Token ausente, inválido ou revogado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Não encontrado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Abre uma run para executar caso a caso",
+        "description": "Cria a run ou reaproveita a de mesmo nome e devolve a execução com os casos. Escolha os casos por plano, lista, suíte ou tag. Só entram casos com versão pronta: os demais voltam em \"ignored\".",
+        "parameters": [
+          {
+            "name": "projectKey",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Prefixo do projeto, como APP.",
+            "example": "APP"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RunRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Execução aberta",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunExecution"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token ausente, inválido ou revogado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "O token não pode escrever neste projeto",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Não encontrado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Corpo inválido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
         }
       }
     },
@@ -219,12 +1551,902 @@
       "get": {
         "summary": "Consulta o andamento de uma execução",
         "parameters": [
-          { "name": "projectKey", "in": "path", "required": true, "schema": { "type": "string" }, "example": "APP" },
-          { "name": "executionID", "in": "path", "required": true, "schema": { "type": "integer" } }
+          {
+            "name": "projectKey",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Prefixo do projeto, como APP.",
+            "example": "APP"
+          },
+          {
+            "name": "executionID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            },
+            "description": "Execução, devolvida ao abrir a run."
+          }
         ],
         "responses": {
-          "200": { "description": "Execução com os resultados por caso" },
-          "404": { "description": "Execução não encontrada" }
+          "200": {
+            "description": "Execução com os resultados por caso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunExecution"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token ausente, inválido ou revogado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Não encontrado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{projectKey}/executions/{executionID}/close": {
+      "post": {
+        "summary": "Encerra a execução",
+        "description": "Depois disso os resultados não mudam, e os webhooks são avisados.",
+        "parameters": [
+          {
+            "name": "projectKey",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Prefixo do projeto, como APP.",
+            "example": "APP"
+          },
+          {
+            "name": "executionID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            },
+            "description": "Execução, devolvida ao abrir a run."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Execução encerrada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunExecution"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token ausente, inválido ou revogado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Não encontrado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A execução já estava encerrada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{projectKey}/executions/{executionID}/cases/{caseKey}": {
+      "get": {
+        "summary": "Lê um caso da execução",
+        "description": "Na versão fixada na run, com o resultado já registrado e os bugs abertos para o caso, para não registrar o mesmo de novo.",
+        "parameters": [
+          {
+            "name": "projectKey",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Prefixo do projeto, como APP.",
+            "example": "APP"
+          },
+          {
+            "name": "executionID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            },
+            "description": "Execução, devolvida ao abrir a run."
+          },
+          {
+            "name": "caseKey",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Identificador do caso.",
+            "example": "APP-12"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Caso e resultado"
+          },
+          "401": {
+            "description": "Token ausente, inválido ou revogado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Não encontrado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "summary": "Registra o resultado de um caso",
+        "parameters": [
+          {
+            "name": "projectKey",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Prefixo do projeto, como APP.",
+            "example": "APP"
+          },
+          {
+            "name": "executionID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            },
+            "description": "Execução, devolvida ao abrir a run."
+          },
+          {
+            "name": "caseKey",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Identificador do caso.",
+            "example": "APP-12"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "status"
+                ],
+                "properties": {
+                  "status": {
+                    "type": "string",
+                    "enum": [
+                      "passed",
+                      "failed",
+                      "blocked",
+                      "skipped",
+                      "not_run"
+                    ]
+                  },
+                  "comment": {
+                    "type": "string",
+                    "description": "O que aconteceu."
+                  },
+                  "steps": {
+                    "type": "array",
+                    "description": "Resultado de cada passo, na ordem do caso.",
+                    "items": {
+                      "type": "string",
+                      "enum": [
+                        "passed",
+                        "failed",
+                        "blocked",
+                        "skipped",
+                        "not_run"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Resultado registrado"
+          },
+          "401": {
+            "description": "Token ausente, inválido ou revogado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "O token não pode escrever neste projeto",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Não encontrado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Corpo inválido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A execução está encerrada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{projectKey}/executions/{executionID}/cases/{caseKey}/attachments": {
+      "post": {
+        "summary": "Anexa uma evidência ao resultado",
+        "description": "Envie no campo \"file\", como faz o curl -F \"file=@gravacao.mp4\". Um arquivo por chamada, até 100 MB.",
+        "parameters": [
+          {
+            "name": "projectKey",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Prefixo do projeto, como APP.",
+            "example": "APP"
+          },
+          {
+            "name": "executionID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            },
+            "description": "Execução, devolvida ao abrir a run."
+          },
+          {
+            "name": "caseKey",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Identificador do caso.",
+            "example": "APP-12"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "file"
+                ],
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "format": "binary"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Arquivo anexado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Attachment"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token ausente, inválido ou revogado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Não encontrado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A execução está encerrada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Arquivo acima do limite",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{projectKey}/bugs": {
+      "get": {
+        "summary": "Procura bugs",
+        "description": "Para retestar, use status=resolved.",
+        "parameters": [
+          {
+            "name": "projectKey",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Prefixo do projeto, como APP.",
+            "example": "APP"
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Título, descrição ou identificador."
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "open",
+                "in_progress",
+                "resolved",
+                "closed",
+                "not_a_bug"
+              ]
+            },
+            "description": "Situação."
+          },
+          {
+            "name": "severity",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "low",
+                "medium",
+                "high",
+                "critical"
+              ]
+            },
+            "description": "Gravidade."
+          },
+          {
+            "name": "tag",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Tag."
+          },
+          {
+            "name": "version",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Versão em que apareceu ou foi corrigido."
+          },
+          {
+            "name": "case",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Caso relacionado, como APP-12."
+          },
+          {
+            "name": "execution_id",
+            "in": "query",
+            "schema": {
+              "type": "integer"
+            },
+            "description": "Execução em que apareceu."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Bugs",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "bugs": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/BugSummary"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token ausente, inválido ou revogado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Não encontrado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Filtro inválido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Registra um ou vários bugs",
+        "description": "Um bug no corpo ou uma lista em \"bugs\". Se um tiver problema, nenhum entra. Informe \"case\" e \"execution_id\" para ligar o bug ao teste que falhou.",
+        "parameters": [
+          {
+            "name": "projectKey",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Prefixo do projeto, como APP.",
+            "example": "APP"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/Bug"
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "bugs": {
+                        "type": "array",
+                        "items": {
+                          "$ref": "#/components/schemas/Bug"
+                        }
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Bugs criados",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "bugs": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/BugSummary"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token ausente, inválido ou revogado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "O token não pode escrever neste projeto",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Não encontrado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Corpo inválido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{projectKey}/bugs/{bugKey}": {
+      "get": {
+        "summary": "Lê um bug com evidências e histórico",
+        "parameters": [
+          {
+            "name": "projectKey",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Prefixo do projeto, como APP.",
+            "example": "APP"
+          },
+          {
+            "name": "bugKey",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Identificador do bug.",
+            "example": "APP-B7"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Bug",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BugDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token ausente, inválido ou revogado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Não encontrado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "summary": "Altera um bug",
+        "description": "Só os campos enviados mudam. Para o reteste, mande \"status\" e \"note\". Um Leitor só pode marcar como \"resolved\" o bug em que é o responsável.",
+        "parameters": [
+          {
+            "name": "projectKey",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Prefixo do projeto, como APP.",
+            "example": "APP"
+          },
+          {
+            "name": "bugKey",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Identificador do bug.",
+            "example": "APP-B7"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BugPatch"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Bug alterado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BugDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token ausente, inválido ou revogado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "O token não pode escrever neste projeto",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Não encontrado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Corpo inválido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{projectKey}/bugs/{bugKey}/attachments": {
+      "post": {
+        "summary": "Anexa uma evidência a um bug",
+        "description": "Envie no campo \"file\", como faz o curl -F \"file=@gravacao.mp4\". Um arquivo por chamada, até 100 MB.",
+        "parameters": [
+          {
+            "name": "projectKey",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Prefixo do projeto, como APP.",
+            "example": "APP"
+          },
+          {
+            "name": "bugKey",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Identificador do bug.",
+            "example": "APP-B7"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "file"
+                ],
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "format": "binary"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Arquivo anexado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Attachment"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token ausente, inválido ou revogado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Não encontrado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Arquivo acima do limite",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
         }
       }
     }

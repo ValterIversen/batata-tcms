@@ -4,6 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_call:
 
 jobs:
   test:
@@ -13,7 +14,7 @@ jobs:
 
       - uses: actions/setup-go@v5
         with:
-          go-version: "1.27"
+          go-version-file: go.mod
           cache: true
 
       - name: Gerar templates
@@ -34,6 +35,26 @@ jobs:
 
       - name: Testes
         run: go test -race ./...
+
+  e2e:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Instalar o navegador
+        run: cd e2e && npm ci && npx playwright install --with-deps chromium
+
+      - name: Jornada completa
+        run: make e2e
 
   docker:
     runs-on: ubuntu-latest

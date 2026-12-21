@@ -36,6 +36,48 @@ func (q *Queries) GetMemberRole(ctx context.Context, arg GetMemberRoleParams) (s
 	return role, err
 }
 
+const listAssignees = `-- name: ListAssignees :many
+SELECT u.id, u.name
+FROM users u
+LEFT JOIN project_members m ON m.user_id = u.id AND m.project_id = ?1
+WHERE u.active = 1
+  AND (u.is_root = 1 OR m.role IN ('admin', 'member') OR (m.role = 'viewer' AND ?2 = 1))
+ORDER BY u.name COLLATE NOCASE
+`
+
+type ListAssigneesParams struct {
+	ProjectID      int64
+	IncludeViewers interface{}
+}
+
+type ListAssigneesRow struct {
+	ID   int64
+	Name string
+}
+
+func (q *Queries) ListAssignees(ctx context.Context, arg ListAssigneesParams) ([]ListAssigneesRow, error) {
+	rows, err := q.db.QueryContext(ctx, listAssignees, arg.ProjectID, arg.IncludeViewers)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListAssigneesRow{}
+	for rows.Next() {
+		var i ListAssigneesRow
+		if err := rows.Scan(&i.ID, &i.Name); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listProjectMembers = `-- name: ListProjectMembers :many
 SELECT m.project_id, m.user_id, m.role, m.created_at,
        u.name AS user_name, u.email AS user_email, u.active AS user_active

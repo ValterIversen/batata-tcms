@@ -5,10 +5,12 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 
 	"github.com/valteriversen/batata-tcms/internal/domain"
 	"github.com/valteriversen/batata-tcms/internal/files"
+	"github.com/valteriversen/batata-tcms/internal/i18n"
 	"github.com/valteriversen/batata-tcms/internal/store"
 )
 
@@ -23,7 +25,13 @@ type BugInput struct {
 	Status       domain.BugStatus
 	Environment  string
 	ExternalLink string
+	FoundVersion string
+	FixedVersion string
+	Tags         string
 	AssigneeID   int64
+
+	// Note explica a mudança de situação, no histórico.
+	Note string
 
 	// Ligações opcionais, informadas ao abrir o bug a partir de uma execução.
 	CaseID      int64
@@ -98,12 +106,20 @@ func (s *Services) CreateBug(ctx context.Context, actor domain.User, projectID i
 	}
 	newBug.ReporterID = &actor.ID
 
-	bug, err := s.store.CreateBug(ctx, projectID, newBug, s.now())
+	bug, err := s.store.CreateBug(ctx, projectID, newBug, bugChange(actor, in.Note), s.now())
 	if err != nil {
 		return domain.Bug{}, err
 	}
 
-	s.notify(projectID, domain.EventBugCreated, map[string]any{
+	text := func(p *i18n.Printer) string {
+		key := ""
+		if project, err := s.store.GetProject(ctx, projectID); err == nil {
+			key = domain.BugKey(project.Key, bug.Seq)
+		}
+		return p.T("notify.bug_created", key, p.T("severity."+string(bug.Severity)), bug.Title, actor.Name)
+	}
+	path := fmt.Sprintf("/projects/%d/bugs/%d", projectID, bug.ID)
+	s.notify(projectID, domain.EventBugCreated, text, path, map[string]any{
 		"bug_id":   bug.ID,
 		"seq":      bug.Seq,
 		"title":    bug.Title,
@@ -122,7 +138,7 @@ func (s *Services) UpdateBug(ctx context.Context, actor domain.User, bugID int64
 	if err != nil {
 		return domain.Bug{}, err
 	}
-	if err := s.requireEdit(ctx, actor, bug.ProjectID); err != nil {
+	if err := s.requireBugUpdate(ctx, actor, bug, in); err != nil {
 		return domain.Bug{}, err
 	}
 
@@ -135,7 +151,112 @@ func (s *Services) UpdateBug(ctx context.Context, actor domain.User, bugID int64
 		return domain.Bug{}, err
 	}
 
-	return s.store.UpdateBug(ctx, bugID, fields, s.now())
+	return s.store.UpdateBug(ctx, bugID, fields, bugChange(actor, in.Note), s.now())
+}
+
+// requireBugUpdate deixa quem edita o projeto mudar qualquer campo. Os demais só
+// mudam a situação, com a versão da correção e a observação, e só para onde
+// BugMoves permite.
+func (s *Services) requireBugUpdate(ctx context.Context, actor domain.User, bug domain.Bug, in BugInput) error {
+	access, err := s.AccessFor(ctx, actor, bug.ProjectID)
+	if err != nil {
+		return err
+	}
+	if access.CanEdit() {
+		return nil
+	}
+
+	onlyStatus := InputFromBug(bug)
+	onlyStatus.Status, onlyStatus.FixedVersion, onlyStatus.Note = in.Status, in.FixedVersion, in.Note
+	if in != onlyStatus || !slices.Contains(access.BugMoves(bug, actor.ID), in.Status) {
+		return domain.ErrForbidden
+	}
+	return nil
+}
+
+// ChangeBugStatus muda só a situação do bug, que é o dia a dia da correção e do
+// reteste. A versão da correção só vale para bugs resolvidos.
+func (s *Services) ChangeBugStatus(ctx context.Context, actor domain.User, bugID int64, status domain.BugStatus, fixedVersion, note string) (domain.Bug, error) {
+	bug, err := s.store.GetBug(ctx, bugID)
+	if err != nil {
+		return domain.Bug{}, err
+	}
+
+	in := InputFromBug(bug)
+	in.Status = status
+	in.Note = note
+	if strings.TrimSpace(fixedVersion) != "" {
+		in.FixedVersion = fixedVersion
+	}
+	return s.UpdateBug(ctx, actor, bugID, in)
+}
+
+// InputFromBug copia o bug para os campos do formulário, para alterar só parte
+// deles.
+func InputFromBug(bug domain.Bug) BugInput {
+	in := BugInput{
+		Title:        bug.Title,
+		Description:  bug.Description,
+		Steps:        bug.Steps,
+		Actual:       bug.Actual,
+		Expected:     bug.Expected,
+		Severity:     bug.Severity,
+		Status:       bug.Status,
+		Environment:  bug.Environment,
+		ExternalLink: bug.ExternalLink,
+		FoundVersion: bug.FoundVersion,
+		FixedVersion: bug.FixedVersion,
+		Tags:         strings.Join(bug.Tags, ", "),
+	}
+	if bug.AssigneeID != nil {
+		in.AssigneeID = *bug.AssigneeID
+	}
+	return in
+}
+
+// BugHistory devolve as mudanças de situação do bug.
+func (s *Services) BugHistory(ctx context.Context, actor domain.User, bugID int64) ([]domain.BugEvent, error) {
+	if _, _, err := s.GetBug(ctx, actor, bugID); err != nil {
+		return nil, err
+	}
+	return s.store.ListBugEvents(ctx, bugID)
+}
+
+// BugFilterOptions são as tags e versões já usadas no projeto, e quantos bugs
+// esperam reteste.
+type BugFilterOptions struct {
+	Tags     []string
+	Versions []string
+	Retest   int
+}
+
+func (s *Services) BugFilterOptions(ctx context.Context, actor domain.User, projectID int64) (BugFilterOptions, error) {
+	if err := s.requireView(ctx, actor, projectID); err != nil {
+		return BugFilterOptions{}, err
+	}
+	var options BugFilterOptions
+	var err error
+	if options.Tags, err = s.store.ListProjectBugTags(ctx, projectID); err != nil {
+		return BugFilterOptions{}, err
+	}
+	if options.Versions, err = s.store.ListVersions(ctx, projectID); err != nil {
+		return BugFilterOptions{}, err
+	}
+	options.Retest, err = s.store.CountBugsByStatus(ctx, projectID, domain.BugResolved)
+	return options, err
+}
+
+// ListVersions lista as versões já usadas no projeto, para sugerir nos
+// formulários: "3.2" e "v3.2" viram duas versões nos relatórios.
+func (s *Services) ListVersions(ctx context.Context, actor domain.User, projectID int64) ([]string, error) {
+	if err := s.requireView(ctx, actor, projectID); err != nil {
+		return nil, err
+	}
+	return s.store.ListVersions(ctx, projectID)
+}
+
+func bugChange(actor domain.User, note string) store.BugChange {
+	return store.BugChange{UserID: &actor.ID, Note: strings.TrimSpace(note), Via: actor.Via}
 }
 
 func (s *Services) DeleteBug(ctx context.Context, actor domain.User, bugID int64) error {
@@ -174,6 +295,12 @@ func (s *Services) bugFields(ctx context.Context, projectID int64, in BugInput) 
 		Status:       in.Status,
 		Environment:  strings.TrimSpace(in.Environment),
 		ExternalLink: strings.TrimSpace(in.ExternalLink),
+		FoundVersion: strings.TrimSpace(in.FoundVersion),
+		Tags:         domain.NormalizeTags(in.Tags),
+	}
+	// Um bug ainda aberto não tem versão de correção, mesmo que já tenha tido.
+	if in.Status.Fixed() {
+		fields.FixedVersion = strings.TrimSpace(in.FixedVersion)
 	}
 
 	if in.CaseID != 0 {
@@ -222,6 +349,15 @@ func (s *Services) bugFields(ctx context.Context, projectID int64, in BugInput) 
 	return fields, nil
 }
 
+// BugAssignees lista quem pode ser responsável por um bug. Leitores entram: é
+// comum o desenvolvedor só acompanhar o projeto.
+func (s *Services) BugAssignees(ctx context.Context, actor domain.User, projectID int64) ([]domain.Assignee, error) {
+	if err := s.requireView(ctx, actor, projectID); err != nil {
+		return nil, err
+	}
+	return s.store.ListAssignees(ctx, projectID, true)
+}
+
 // BugDraftFromResult monta um bug pré-preenchido a partir de um caso que
 // falhou, que é como o QA abre bugs na tela de execução.
 func (s *Services) BugDraftFromResult(ctx context.Context, actor domain.User, executionID, caseID int64) (BugInput, domain.Project, error) {
@@ -244,15 +380,17 @@ func (s *Services) BugDraftFromResult(ctx context.Context, actor domain.User, ex
 	}
 
 	in := BugInput{
-		Title:       version.Title,
-		Severity:    domain.SeverityMedium,
-		Status:      domain.BugOpen,
-		Environment: run.Environment,
-		Expected:    expectedFromSteps(version.Steps),
-		Steps:       stepsToText(version.Steps),
-		Actual:      result.Comment,
-		CaseID:      caseID,
-		ExecutionID: execution.ID,
+		Title:        version.Title,
+		Severity:     domain.SeverityMedium,
+		Status:       domain.BugOpen,
+		Environment:  run.Environment,
+		FoundVersion: execution.Build,
+		Tags:         strings.Join(version.Tags, ", "),
+		Expected:     expectedFromSteps(version.Steps),
+		Steps:        stepsToText(version.Steps),
+		Actual:       result.Comment,
+		CaseID:       caseID,
+		ExecutionID:  execution.ID,
 	}
 
 	return in, project, nil
@@ -277,6 +415,16 @@ func expectedFromSteps(steps []domain.Step) string {
 		}
 	}
 	return ""
+}
+
+// AttachToBugByKey guarda um anexo a partir do identificador visível do bug
+// (APP-B7), que é o que a API devolve ao criá-lo.
+func (s *Services) AttachToBugByKey(ctx context.Context, actor domain.User, projectKey, bugKey string, r io.Reader, filename, mime string) (domain.Attachment, error) {
+	_, bug, err := s.BugByKey(ctx, actor, projectKey, bugKey)
+	if err != nil {
+		return domain.Attachment{}, err
+	}
+	return s.AttachToBug(ctx, actor, bug.ID, r, filename, mime)
 }
 
 // AttachToBug guarda um anexo do bug (print, vídeo, log).
@@ -307,7 +455,7 @@ func (s *Services) AttachToBug(ctx context.Context, actor domain.User, bugID int
 		OwnerType:  "bug",
 		OwnerID:    bugID,
 		Filename:   sanitizeFilename(filename),
-		Mime:       mime,
+		Mime:       domain.AttachmentMime(filename, mime),
 		Size:       size,
 		StorageKey: key,
 		UploadedBy: &actor.ID,

@@ -35,6 +35,43 @@ func (q *Queries) CountRecentLoginAttempts(ctx context.Context, arg CountRecentL
 	return count, err
 }
 
+const countRecentPasswordResets = `-- name: CountRecentPasswordResets :one
+SELECT COUNT(*) FROM password_resets WHERE user_id = ? AND created_at > ?
+`
+
+type CountRecentPasswordResetsParams struct {
+	UserID    int64
+	CreatedAt int64
+}
+
+func (q *Queries) CountRecentPasswordResets(ctx context.Context, arg CountRecentPasswordResetsParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, countRecentPasswordResets, arg.UserID, arg.CreatedAt)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
+const createPasswordReset = `-- name: CreatePasswordReset :exec
+INSERT INTO password_resets (token_hash, user_id, expires_at, created_at) VALUES (?, ?, ?, ?)
+`
+
+type CreatePasswordResetParams struct {
+	TokenHash string
+	UserID    int64
+	ExpiresAt int64
+	CreatedAt int64
+}
+
+func (q *Queries) CreatePasswordReset(ctx context.Context, arg CreatePasswordResetParams) error {
+	_, err := q.db.ExecContext(ctx, createPasswordReset,
+		arg.TokenHash,
+		arg.UserID,
+		arg.ExpiresAt,
+		arg.CreatedAt,
+	)
+	return err
+}
+
 const createSession = `-- name: CreateSession :exec
 INSERT INTO sessions (id, user_id, created_at, expires_at, ip, user_agent)
 VALUES (?, ?, ?, ?, ?, ?)
@@ -58,6 +95,15 @@ func (q *Queries) CreateSession(ctx context.Context, arg CreateSessionParams) er
 		arg.Ip,
 		arg.UserAgent,
 	)
+	return err
+}
+
+const deleteExpiredPasswordResets = `-- name: DeleteExpiredPasswordResets :exec
+DELETE FROM password_resets WHERE expires_at <= ?
+`
+
+func (q *Queries) DeleteExpiredPasswordResets(ctx context.Context, expiresAt int64) error {
+	_, err := q.db.ExecContext(ctx, deleteExpiredPasswordResets, expiresAt)
 	return err
 }
 
@@ -88,6 +134,15 @@ func (q *Queries) DeleteSession(ctx context.Context, id string) error {
 	return err
 }
 
+const deleteUserPasswordResets = `-- name: DeleteUserPasswordResets :exec
+DELETE FROM password_resets WHERE user_id = ?
+`
+
+func (q *Queries) DeleteUserPasswordResets(ctx context.Context, userID int64) error {
+	_, err := q.db.ExecContext(ctx, deleteUserPasswordResets, userID)
+	return err
+}
+
 const deleteUserSessions = `-- name: DeleteUserSessions :exec
 DELETE FROM sessions WHERE user_id = ?
 `
@@ -95,6 +150,22 @@ DELETE FROM sessions WHERE user_id = ?
 func (q *Queries) DeleteUserSessions(ctx context.Context, userID int64) error {
 	_, err := q.db.ExecContext(ctx, deleteUserSessions, userID)
 	return err
+}
+
+const getPasswordResetUser = `-- name: GetPasswordResetUser :one
+SELECT user_id FROM password_resets WHERE token_hash = ? AND expires_at > ?
+`
+
+type GetPasswordResetUserParams struct {
+	TokenHash string
+	ExpiresAt int64
+}
+
+func (q *Queries) GetPasswordResetUser(ctx context.Context, arg GetPasswordResetUserParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, getPasswordResetUser, arg.TokenHash, arg.ExpiresAt)
+	var user_id int64
+	err := row.Scan(&user_id)
+	return user_id, err
 }
 
 const getSessionUser = `-- name: GetSessionUser :one

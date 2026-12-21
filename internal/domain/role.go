@@ -45,3 +45,17 @@ func (a Access) CanEdit() bool {
 func (a Access) CanAdmin() bool {
 	return a.IsRoot || (a.Member && a.Role == RoleAdmin)
 }
+
+// BugMoves lista as situações para as quais a pessoa pode levar o bug. Quem
+// edita o projeto tem todas. O Leitor responsável pelo bug, que costuma ser o
+// desenvolvedor, só avisa que corrigiu: retestar e fechar é do QA.
+func (a Access) BugMoves(bug Bug, userID int64) []BugStatus {
+	switch {
+	case a.CanEdit():
+		return bug.Status.Next()
+	case a.CanView() && bug.Status.Pending() && bug.AssigneeID != nil && *bug.AssigneeID == userID:
+		return []BugStatus{BugResolved}
+	default:
+		return nil
+	}
+}

@@ -3,11 +3,13 @@ package service
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"strings"
 
 	"github.com/valteriversen/batata-tcms/internal/domain"
 	"github.com/valteriversen/batata-tcms/internal/files"
+	"github.com/valteriversen/batata-tcms/internal/i18n"
 	"github.com/valteriversen/batata-tcms/internal/store"
 )
 
@@ -26,6 +28,8 @@ type RunInput struct {
 	Description string
 	Environment string
 	Build       string
+	// AssigneeIDs são os responsáveis, entre quem pode executar no projeto.
+	AssigneeIDs []int64
 }
 
 func (s *Services) ListRuns(ctx context.Context, actor domain.User, projectID int64, includeArchived bool) ([]domain.Run, error) {
@@ -71,14 +75,21 @@ func (s *Services) CreateRun(ctx context.Context, actor domain.User, projectID i
 	if err := validateRun(in); err != nil {
 		return domain.Run{}, err
 	}
+	if err := s.canAssign(ctx, projectID, in.AssigneeIDs...); err != nil {
+		return domain.Run{}, err
+	}
 
-	return s.store.CreateRun(ctx, projectID, store.NewRun{
+	run, err := s.store.CreateRun(ctx, projectID, store.NewRun{
 		Name:        strings.TrimSpace(in.Name),
 		Description: strings.TrimSpace(in.Description),
 		Environment: strings.TrimSpace(in.Environment),
 		Build:       strings.TrimSpace(in.Build),
 		CreatedBy:   &actor.ID,
 	}, s.now())
+	if err != nil {
+		return domain.Run{}, err
+	}
+	return run, s.store.SetRunAssignees(ctx, run.ID, in.AssigneeIDs)
 }
 
 func (s *Services) UpdateRun(ctx context.Context, actor domain.User, runID int64, in RunInput) (domain.Run, error) {
@@ -93,13 +104,48 @@ func (s *Services) UpdateRun(ctx context.Context, actor domain.User, runID int64
 	if err := validateRun(in); err != nil {
 		return domain.Run{}, err
 	}
+	if err := s.canAssign(ctx, run.ProjectID, in.AssigneeIDs...); err != nil {
+		return domain.Run{}, err
+	}
 
-	return s.store.UpdateRun(ctx, runID, store.NewRun{
+	updated, err := s.store.UpdateRun(ctx, runID, store.NewRun{
 		Name:        strings.TrimSpace(in.Name),
 		Description: strings.TrimSpace(in.Description),
 		Environment: strings.TrimSpace(in.Environment),
 		Build:       strings.TrimSpace(in.Build),
 	}, s.now())
+	if err != nil {
+		return domain.Run{}, err
+	}
+	return updated, s.store.SetRunAssignees(ctx, runID, in.AssigneeIDs)
+}
+
+// CaseAssignees lista quem pode executar casos no projeto.
+func (s *Services) CaseAssignees(ctx context.Context, actor domain.User, projectID int64) ([]domain.Assignee, error) {
+	if err := s.requireView(ctx, actor, projectID); err != nil {
+		return nil, err
+	}
+	return s.store.ListAssignees(ctx, projectID, false)
+}
+
+// canAssign confere se todos podem executar casos no projeto.
+func (s *Services) canAssign(ctx context.Context, projectID int64, userIDs ...int64) error {
+	for _, userID := range userIDs {
+		candidate, err := s.store.GetUser(ctx, userID)
+		if err != nil {
+			return err
+		}
+		access, err := s.AccessFor(ctx, candidate, projectID)
+		if err != nil {
+			return err
+		}
+		if !access.CanEdit() {
+			v := &domain.ValidationError{}
+			v.Add("assignee_id", "err.not_project_member")
+			return v
+		}
+	}
+	return nil
 }
 
 func (s *Services) SetRunArchived(ctx context.Context, actor domain.User, runID int64, archived bool) error {
@@ -140,7 +186,28 @@ func (s *Services) DeleteRun(ctx context.Context, actor domain.User, runID int64
 		return v
 	}
 
-	return s.store.DeleteRun(ctx, runID)
+	return s.deleteWithFiles(ctx, store.RunAttachments, runID, s.store.DeleteRun)
+}
+
+// deleteWithFiles apaga um registro e, depois dele, os anexos que ficariam sem
+// dono. A lista é lida antes, porque a exclusão leva os resultados junto.
+func (s *Services) deleteWithFiles(ctx context.Context, scope store.AttachmentScope, id int64, remove func(context.Context, int64) error) error {
+	attachments, err := s.store.AttachmentsIn(ctx, scope, id)
+	if err != nil {
+		return err
+	}
+	if err := remove(ctx, id); err != nil {
+		return err
+	}
+	for _, attachment := range attachments {
+		if err := s.store.DeleteAttachment(ctx, attachment.ID); err != nil {
+			return err
+		}
+		if s.files != nil {
+			_ = s.files.Delete(attachment.StorageKey)
+		}
+	}
+	return nil
 }
 
 // AddCaseToRun inclui um caso fixando a versão pronta.
@@ -196,23 +263,20 @@ func (s *Services) AddPlanToRun(ctx context.Context, actor domain.User, runID, p
 		return 0, err
 	}
 
-	added := 0
+	pinned := make([]store.PinnedCase, 0, len(items))
 	for _, item := range items {
 		// Casos arquivados ficam de fora do ciclo novo.
-		if item.Archived {
-			continue
+		if !item.Archived {
+			pinned = append(pinned, store.PinnedCase{CaseID: item.CaseID, VersionID: item.VersionID})
 		}
-		if err := s.store.AddRunCase(ctx, runID, item.CaseID, item.VersionID); err != nil {
-			return added, err
-		}
-		added++
 	}
-
-	return added, nil
+	return s.store.AddRunCases(ctx, runID, pinned)
 }
 
-// AddSuiteToRun inclui todos os casos prontos de uma suíte.
-func (s *Services) AddSuiteToRun(ctx context.Context, actor domain.User, runID, suiteID int64) (int, error) {
+// AddCasesToRun inclui todos os casos prontos que combinam com o filtro (suíte e
+// subsuítes, tag, prioridade, tipo ou texto) e devolve quantos entraram. Quem já
+// está na run mantém a versão que tinha.
+func (s *Services) AddCasesToRun(ctx context.Context, actor domain.User, runID int64, filter domain.CaseFilter) (int, error) {
 	run, err := s.store.GetRun(ctx, runID)
 	if err != nil {
 		return 0, err
@@ -221,31 +285,12 @@ func (s *Services) AddSuiteToRun(ctx context.Context, actor domain.User, runID, 
 		return 0, err
 	}
 
-	suite, err := s.store.GetSuite(ctx, suiteID)
+	filter.ExcludeRunID = runID
+	pinned, err := s.pinnedCases(ctx, run.ProjectID, filter)
 	if err != nil {
 		return 0, err
 	}
-	if suite.ProjectID != run.ProjectID {
-		return 0, domain.ErrForbidden
-	}
-
-	cases, err := s.store.ListCases(ctx, run.ProjectID, domain.CaseFilter{
-		SuiteID: suiteID,
-		Status:  domain.StatusReady,
-	})
-	if err != nil {
-		return 0, err
-	}
-
-	added := 0
-	for _, summary := range cases {
-		if err := s.store.AddRunCase(ctx, runID, summary.Case.ID, summary.Version.ID); err != nil {
-			return added, err
-		}
-		added++
-	}
-
-	return added, nil
+	return s.store.AddRunCases(ctx, runID, pinned)
 }
 
 func (s *Services) RemoveCaseFromRun(ctx context.Context, actor domain.User, runID, caseID int64) error {
@@ -260,34 +305,20 @@ func (s *Services) RemoveCaseFromRun(ctx context.Context, actor domain.User, run
 }
 
 // ReadyCasesForRun lista os casos prontos que ainda não estão na run.
-func (s *Services) ReadyCasesForRun(ctx context.Context, actor domain.User, runID int64) ([]domain.CaseSummary, error) {
-	run, runCases, _, _, err := s.GetRun(ctx, actor, runID)
+func (s *Services) ReadyCasesForRun(ctx context.Context, actor domain.User, runID int64) (CaseOptions, error) {
+	run, err := s.store.GetRun(ctx, runID)
 	if err != nil {
-		return nil, err
+		return CaseOptions{}, err
 	}
-
-	inRun := make(map[int64]bool, len(runCases))
-	for _, runCase := range runCases {
-		inRun[runCase.CaseID] = true
+	if err := s.requireView(ctx, actor, run.ProjectID); err != nil {
+		return CaseOptions{}, err
 	}
-
-	cases, err := s.store.ListCases(ctx, run.ProjectID, domain.CaseFilter{Status: domain.StatusReady})
-	if err != nil {
-		return nil, err
-	}
-
-	available := make([]domain.CaseSummary, 0, len(cases))
-	for _, summary := range cases {
-		if !inRun[summary.Case.ID] {
-			available = append(available, summary)
-		}
-	}
-
-	return available, nil
+	return s.caseOptions(ctx, run.ProjectID, domain.CaseFilter{ExcludeRunID: runID})
 }
 
-// StartExecution abre uma execução numerada com todos os casos da run.
-func (s *Services) StartExecution(ctx context.Context, actor domain.User, runID int64) (domain.Execution, error) {
+// StartExecution abre uma execução numerada com todos os casos da run. Sem
+// versão informada, vale a da run.
+func (s *Services) StartExecution(ctx context.Context, actor domain.User, runID int64, build string) (domain.Execution, error) {
 	run, err := s.store.GetRun(ctx, runID)
 	if err != nil {
 		return domain.Execution{}, err
@@ -300,7 +331,11 @@ func (s *Services) StartExecution(ctx context.Context, actor domain.User, runID 
 		return domain.Execution{}, ErrRunEmpty
 	}
 
-	return s.store.CreateExecution(ctx, runID, &actor.ID, s.now())
+	if build = strings.TrimSpace(build); build == "" {
+		build = run.Build
+	}
+
+	return s.store.CreateExecution(ctx, runID, build, &actor.ID, s.now())
 }
 
 // GetExecution devolve a execução com seus resultados, já validando o acesso.
@@ -373,8 +408,15 @@ func (s *Services) RecordResult(ctx context.Context, actor domain.User, executio
 		v.Add("status", "err.required")
 		return v
 	}
+	for _, step := range in.Steps {
+		if !domain.ValidResultStatus(string(step.Status)) {
+			v := &domain.ValidationError{}
+			v.Add("steps", "err.required")
+			return v
+		}
+	}
 
-	return s.store.RecordResult(ctx, result.ID, in.Status, strings.TrimSpace(in.Comment), in.Steps, &actor.ID, s.now())
+	return s.store.RecordResult(ctx, result.ID, in.Status, strings.TrimSpace(in.Comment), in.Steps, &actor.ID, actor.Via, s.now())
 }
 
 // AssignResult define quem deve executar o caso. Passar 0 remove a atribuição.
@@ -392,18 +434,8 @@ func (s *Services) AssignResult(ctx context.Context, actor domain.User, executio
 		}
 
 		// Só quem pode executar no projeto recebe casos atribuídos.
-		candidate, err := s.store.GetUser(ctx, assigneeID)
-		if err != nil {
+		if err := s.canAssign(ctx, run.ProjectID, assigneeID); err != nil {
 			return err
-		}
-		access, err := s.AccessFor(ctx, candidate, run.ProjectID)
-		if err != nil {
-			return err
-		}
-		if !access.CanEdit() {
-			v := &domain.ValidationError{}
-			v.Add("assignee_id", "err.not_project_member")
-			return v
 		}
 
 		assignee = &assigneeID
@@ -434,12 +466,17 @@ func (s *Services) CloseExecution(ctx context.Context, actor domain.User, execut
 	if err != nil {
 		return err
 	}
-	s.notify(run.ProjectID, domain.EventExecutionClosed, map[string]any{
+	text := func(p *i18n.Printer) string {
+		return p.T("notify.execution_closed", run.Name, execution.Number, progress.PassRate(),
+			progress.Passed, progress.Failed, progress.Blocked, progress.Skipped)
+	}
+	path := fmt.Sprintf("/projects/%d/runs/%d/executions/%d/summary", run.ProjectID, run.ID, executionID)
+	s.notify(run.ProjectID, domain.EventExecutionClosed, text, path, map[string]any{
 		"execution_id": executionID,
 		"run":          run.Name,
 		"number":       execution.Number,
 		"environment":  run.Environment,
-		"build":        run.Build,
+		"build":        execution.Build,
 		"total":        progress.Total,
 		"passed":       progress.Passed,
 		"failed":       progress.Failed,
@@ -476,7 +513,7 @@ func (s *Services) AttachToResult(ctx context.Context, actor domain.User, execut
 		OwnerType:  "result",
 		OwnerID:    result.ID,
 		Filename:   sanitizeFilename(filename),
-		Mime:       mime,
+		Mime:       domain.AttachmentMime(filename, mime),
 		Size:       size,
 		StorageKey: key,
 		UploadedBy: &actor.ID,
@@ -491,13 +528,17 @@ func (s *Services) AttachToResult(ctx context.Context, actor domain.User, execut
 }
 
 // OpenAttachment devolve o conteúdo do anexo, validando o acesso ao projeto.
-func (s *Services) OpenAttachment(ctx context.Context, actor domain.User, attachmentID int64) (domain.Attachment, io.ReadCloser, error) {
+func (s *Services) OpenAttachment(ctx context.Context, actor domain.User, attachmentID int64) (domain.Attachment, io.ReadSeekCloser, error) {
 	attachment, err := s.store.GetAttachment(ctx, attachmentID)
 	if err != nil {
 		return domain.Attachment{}, nil, err
 	}
 
-	if err := s.canReachAttachment(ctx, actor, attachment); err != nil {
+	projectID, err := s.attachmentProject(ctx, attachment)
+	if err != nil {
+		return domain.Attachment{}, nil, err
+	}
+	if err := s.requireView(ctx, actor, projectID); err != nil {
 		return domain.Attachment{}, nil, err
 	}
 
@@ -509,14 +550,18 @@ func (s *Services) OpenAttachment(ctx context.Context, actor domain.User, attach
 	return attachment, file, nil
 }
 
-// DeleteAttachment remove o anexo e o arquivo.
+// DeleteAttachment remove o anexo e o arquivo. Leitores não apagam evidência.
 func (s *Services) DeleteAttachment(ctx context.Context, actor domain.User, attachmentID int64) error {
 	attachment, err := s.store.GetAttachment(ctx, attachmentID)
 	if err != nil {
 		return err
 	}
 
-	if err := s.canReachAttachment(ctx, actor, attachment); err != nil {
+	projectID, err := s.attachmentProject(ctx, attachment)
+	if err != nil {
+		return err
+	}
+	if err := s.requireEdit(ctx, actor, projectID); err != nil {
 		return err
 	}
 
@@ -540,16 +585,7 @@ func (s *Services) DeleteAttachment(ctx context.Context, actor domain.User, atta
 	return s.files.Delete(attachment.StorageKey)
 }
 
-// canReachAttachment confirma que o usuário tem acesso ao projeto dono do
-// anexo.
-func (s *Services) canReachAttachment(ctx context.Context, actor domain.User, attachment domain.Attachment) error {
-	projectID, err := s.attachmentProject(ctx, attachment)
-	if err != nil {
-		return err
-	}
-	return s.requireView(ctx, actor, projectID)
-}
-
+// attachmentProject diz de que projeto é o anexo, que é quem define o acesso.
 func (s *Services) attachmentProject(ctx context.Context, attachment domain.Attachment) (int64, error) {
 	switch attachment.OwnerType {
 	case "result":

@@ -350,11 +350,11 @@ func barStyle(part, total int) templ.SafeCSS {
 func resultBadgeClass(status domain.ResultStatus) string {
 	switch status {
 	case domain.ResultPassed:
-		return "bg-accent/15 text-accent"
+		return "bg-accent/15 text-accent-text"
 	case domain.ResultFailed:
 		return "bg-danger/10 text-danger"
 	case domain.ResultBlocked:
-		return "bg-brand/15 text-brand"
+		return "bg-brand/15 text-brand-text"
 	case domain.ResultSkipped:
 		return "bg-surface-3 text-muted"
 	default:
@@ -490,4 +490,13 @@ func newBugFromResultURL(projectID, executionID, caseID int64) string {
 	return bugsURL(projectID, "new") +
 		"?execution=" + strconv.FormatInt(executionID, 10) +
 		"&case=" + strconv.FormatInt(caseID, 10)
+}
+
+// assigneeNames lista os responsáveis da run em uma linha.
+func assigneeNames(assignees []domain.Assignee) string {
+	names := make([]string, 0, len(assignees))
+	for _, assignee := range assignees {
+		names = append(names, assignee.Name)
+	}
+	return strings.Join(names, ", ")
 }

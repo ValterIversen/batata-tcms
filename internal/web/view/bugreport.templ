@@ -60,8 +60,8 @@ templ reportHeader(p Page, data BugReportData) {
 					if data.Run.Environment != "" {
 						<span>{ p.T.T("runs.environment") }: { data.Run.Environment }</span>
 					}
-					if data.Run.Build != "" {
-						<span>{ p.T.T("runs.build") }: { data.Run.Build }</span>
+					if data.Execution.Build != "" {
+						<span>{ p.T.T("runs.build") }: { data.Execution.Build }</span>
 					}
 					<span>{ p.T.T("report.generated_at", data.GeneratedAt) }</span>
 				</div>
@@ -104,6 +104,7 @@ templ reportBug(p Page, data BugReportData, bug domain.Bug) {
 					{ p.T.T("bugs.linked_case") }: { domain.CaseKey(data.Project.Key, bug.CaseSeq) }
 				</span>
 			}
+			@tagBadges(bug.Tags)
 		</div>
 		<h3 class="mt-2 font-semibold">{ bug.Title }</h3>
 		if bug.Description != "" {
@@ -141,7 +142,7 @@ templ reportBug(p Page, data BugReportData, bug domain.Bug) {
 								class="border-line h-28 rounded-lg border object-cover"
 							/>
 						} else {
-							<a href={ templ.SafeURL(attachmentURL(attachment.ID)) } class="text-xs text-brand hover:underline">
+							<a href={ templ.SafeURL(attachmentURL(attachment.ID)) } class="text-xs text-brand-text hover:underline">
 								{ attachment.Filename }
 							</a>
 						}
@@ -153,6 +154,12 @@ templ reportBug(p Page, data BugReportData, bug domain.Bug) {
 			if bug.Environment != "" {
 				<span>{ p.T.T("bugs.environment") }: { bug.Environment }</span>
 			}
+			if bug.FoundVersion != "" {
+				<span>{ p.T.T("bugs.found_version") }: { bug.FoundVersion }</span>
+			}
+			if bug.FixedVersion != "" {
+				<span>{ p.T.T("bugs.fixed_version") }: { bug.FixedVersion }</span>
+			}
 			if bug.ReporterName != "" {
 				<span>{ p.T.T("bugs.reporter") }: { bug.ReporterName }</span>
 			}
@@ -160,7 +167,7 @@ templ reportBug(p Page, data BugReportData, bug domain.Bug) {
 				<span>{ p.T.T("bugs.assignee") }: { bug.AssigneeName }</span>
 			}
 			if bug.ExternalLink != "" {
-				<a href={ templ.SafeURL(bug.ExternalLink) } target="_blank" rel="noopener noreferrer" class="break-all text-brand hover:underline">
+				<a href={ templ.SafeURL(bug.ExternalLink) } target="_blank" rel="noopener noreferrer" class="break-all text-brand-text hover:underline">
 					{ bug.ExternalLink }
 				</a>
 			}

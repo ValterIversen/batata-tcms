@@ -48,7 +48,7 @@ func (s *Server) handleRunNew(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	s.render(w, r, view.RunFormPage(p, project, view.NewForm(), nil))
+	s.renderRunForm(w, r, p, project, view.NewForm(), nil, nil)
 }
 
 func (s *Server) handleRunCreate(w http.ResponseWriter, r *http.Request) {
@@ -62,11 +62,13 @@ func (s *Server) handleRunCreate(w http.ResponseWriter, r *http.Request) {
 
 	form := view.FormFrom(formValues(r, "name", "description", "environment", "build"))
 
-	run, err := s.svc.CreateRun(r.Context(), *p.User, project.ID, runInputFrom(form))
+	in := runInputFrom(r, form)
+
+	run, err := s.svc.CreateRun(r.Context(), *p.User, project.ID, in)
 	if err != nil {
 		var verr *domain.ValidationError
 		if errors.As(err, &verr) {
-			s.render(w, r, view.RunFormPage(p, project, form.WithValidation(err), nil))
+			s.renderRunForm(w, r, p, project, form.WithValidation(err), nil, in.AssigneeIDs)
 			return
 		}
 		s.fail(w, r, err)
@@ -112,7 +114,12 @@ func (s *Server) handleRunDetail(w http.ResponseWriter, r *http.Request) {
 
 	// As formas de montar o conjunto de casos só aparecem para quem edita.
 	if access.CanEdit() {
-		if data.Available, err = s.svc.ReadyCasesForRun(r.Context(), *p.User, runID); err != nil {
+		options, err := s.svc.ReadyCasesForRun(r.Context(), *p.User, runID)
+		if err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		if data.Picker, err = s.casePicker(r, *p.User, project, runPath(project.ID, runID)+"/cases", options); err != nil {
 			s.fail(w, r, err)
 			return
 		}
@@ -120,7 +127,7 @@ func (s *Server) handleRunDetail(w http.ResponseWriter, r *http.Request) {
 			s.fail(w, r, err)
 			return
 		}
-		if data.Suites, err = s.svc.ListSuitesFlat(r.Context(), *p.User, project.ID); err != nil {
+		if data.Versions, err = s.svc.ListVersions(r.Context(), *p.User, project.ID); err != nil {
 			s.fail(w, r, err)
 			return
 		}
@@ -161,7 +168,11 @@ func (s *Server) handleRunEdit(w http.ResponseWriter, r *http.Request) {
 		"build":       run.Build,
 	})
 
-	s.render(w, r, view.RunFormPage(p, project, form, &run))
+	assigned := make([]int64, 0, len(run.Assignees))
+	for _, assignee := range run.Assignees {
+		assigned = append(assigned, assignee.ID)
+	}
+	s.renderRunForm(w, r, p, project, form, &run, assigned)
 }
 
 func (s *Server) handleRunUpdate(w http.ResponseWriter, r *http.Request) {
@@ -181,7 +192,9 @@ func (s *Server) handleRunUpdate(w http.ResponseWriter, r *http.Request) {
 
 	form := view.FormFrom(formValues(r, "name", "description", "environment", "build"))
 
-	if _, err := s.svc.UpdateRun(r.Context(), *p.User, runID, runInputFrom(form)); err != nil {
+	in := runInputFrom(r, form)
+
+	if _, err := s.svc.UpdateRun(r.Context(), *p.User, runID, in); err != nil {
 		var verr *domain.ValidationError
 		if errors.As(err, &verr) {
 			current, _, _, _, getErr := s.svc.GetRun(r.Context(), *p.User, runID)
@@ -189,7 +202,7 @@ func (s *Server) handleRunUpdate(w http.ResponseWriter, r *http.Request) {
 				s.fail(w, r, getErr)
 				return
 			}
-			s.render(w, r, view.RunFormPage(p, project, form.WithValidation(err), &current))
+			s.renderRunForm(w, r, p, project, form.WithValidation(err), &current, in.AssigneeIDs)
 			return
 		}
 		s.fail(w, r, err)
@@ -342,7 +355,8 @@ func (s *Server) handleRunAddPlan(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, runPath(project.ID, runID), http.StatusSeeOther)
 }
 
-func (s *Server) handleRunAddSuite(w http.ResponseWriter, r *http.Request) {
+// handleRunAddFilter traz todos os casos que combinam com o filtro.
+func (s *Server) handleRunAddFilter(w http.ResponseWriter, r *http.Request) {
 	p := s.page(w, r)
 
 	project, runID, ok := s.runFromRoute(w, r, *p.User)
@@ -350,21 +364,42 @@ func (s *Server) handleRunAddSuite(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	suiteID, err := formID(r, "suite_id")
-	if err != nil {
-		s.setFlash(w, "error", "err.generic")
-		http.Redirect(w, r, runPath(project.ID, runID), http.StatusSeeOther)
-		return
-	}
-
-	added, err := s.svc.AddSuiteToRun(r.Context(), *p.User, runID, suiteID)
+	added, err := s.svc.AddCasesToRun(r.Context(), *p.User, runID, caseFilterFromForm(r))
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
 
-	s.setFlashArgs(w, "success", "runs.cases_added", added)
+	s.flashAdded(w, added)
 	http.Redirect(w, r, runPath(project.ID, runID), http.StatusSeeOther)
+}
+
+// renderRunForm mostra o formulário com quem pode executar.
+func (s *Server) renderRunForm(w http.ResponseWriter, r *http.Request, p view.Page, project domain.Project, form view.Form, run *domain.Run, assigned []int64) {
+	people, err := s.svc.CaseAssignees(r.Context(), *p.User, project.ID)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+
+	versions, err := s.svc.ListVersions(r.Context(), *p.User, project.ID)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+
+	data := view.RunFormData{
+		Versions:   versions,
+		Project:    project,
+		Form:       form,
+		Run:        run,
+		Candidates: people,
+		Assigned:   make(map[int64]bool, len(assigned)),
+	}
+	for _, id := range assigned {
+		data.Assigned[id] = true
+	}
+	s.render(w, r, view.RunFormPage(p, data))
 }
 
 // runFromRoute lê o projeto e a run da URL, já validando o acesso.
@@ -384,12 +419,13 @@ func (s *Server) runFromRoute(w http.ResponseWriter, r *http.Request, user domai
 	return project, runID, true
 }
 
-func runInputFrom(form view.Form) service.RunInput {
+func runInputFrom(r *http.Request, form view.Form) service.RunInput {
 	return service.RunInput{
 		Name:        form.Value("name"),
 		Description: form.Value("description"),
 		Environment: form.Value("environment"),
 		Build:       form.Value("build"),
+		AssigneeIDs: formIDs(r, "assignee_ids"),
 	}
 }
 

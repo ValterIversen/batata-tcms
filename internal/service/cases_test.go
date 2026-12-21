@@ -41,6 +41,7 @@ func caseInput(title string) service.CaseInput {
 }
 
 func TestCreateCaseStartsAsDraft(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	svc, root := setupWithRoot(t)
 	project, suite := projectWithSuite(t, svc, root)
@@ -77,6 +78,7 @@ func TestCreateCaseStartsAsDraft(t *testing.T) {
 }
 
 func TestCreateCaseValidatesContent(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	svc, root := setupWithRoot(t)
 	project, suite := projectWithSuite(t, svc, root)
@@ -98,6 +100,7 @@ func TestCreateCaseValidatesContent(t *testing.T) {
 }
 
 func TestReadyVersionIsImmutable(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	svc, root := setupWithRoot(t)
 	project, suite := projectWithSuite(t, svc, root)
@@ -128,6 +131,7 @@ func TestReadyVersionIsImmutable(t *testing.T) {
 // TestVersionActionsRejectMismatchedCase cobre a troca de ids na URL: a versão
 // informada precisa pertencer ao caso informado.
 func TestVersionActionsRejectMismatchedCase(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	svc, root := setupWithRoot(t)
 	project, suite := projectWithSuite(t, svc, root)
@@ -157,6 +161,7 @@ func TestVersionActionsRejectMismatchedCase(t *testing.T) {
 }
 
 func TestNewDraftFromReadyVersion(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	svc, root := setupWithRoot(t)
 	project, suite := projectWithSuite(t, svc, root)
@@ -199,6 +204,7 @@ func TestNewDraftFromReadyVersion(t *testing.T) {
 }
 
 func TestMarkingReadyRetiresPreviousReady(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	svc, root := setupWithRoot(t)
 	project, suite := projectWithSuite(t, svc, root)
@@ -229,6 +235,7 @@ func TestMarkingReadyRetiresPreviousReady(t *testing.T) {
 }
 
 func TestViewerCannotEditCases(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	svc, root := setupWithRoot(t)
 	project, suite := projectWithSuite(t, svc, root)
@@ -252,6 +259,7 @@ func TestViewerCannotEditCases(t *testing.T) {
 }
 
 func TestListCasesFilters(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	svc, root := setupWithRoot(t)
 	project, suite := projectWithSuite(t, svc, root)
@@ -323,6 +331,7 @@ func TestListCasesFilters(t *testing.T) {
 }
 
 func TestArchiveAndDeleteCase(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	svc, root := setupWithRoot(t)
 	project, suite := projectWithSuite(t, svc, root)
@@ -355,6 +364,7 @@ func TestArchiveAndDeleteCase(t *testing.T) {
 }
 
 func TestMoveCaseBetweenSuites(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	svc, root := setupWithRoot(t)
 	project, suite := projectWithSuite(t, svc, root)
@@ -380,6 +390,7 @@ func TestMoveCaseBetweenSuites(t *testing.T) {
 }
 
 func TestSuiteRules(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	svc, root := setupWithRoot(t)
 	project, suite := projectWithSuite(t, svc, root)
@@ -405,7 +416,7 @@ func TestSuiteRules(t *testing.T) {
 		t.Fatalf("DeleteSuite: %v", err)
 	}
 
-	tree, err := svc.SuiteTree(ctx, root, project.ID)
+	tree, err := svc.SuiteTree(ctx, root, project.ID, false)
 	if err != nil {
 		t.Fatalf("SuiteTree: %v", err)
 	}
@@ -415,6 +426,7 @@ func TestSuiteRules(t *testing.T) {
 }
 
 func TestCaseTypesAreRootOnly(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	svc, root := setupWithRoot(t)
 	membro := newMember(t, svc, root, "Maria", "maria@batata.test")

@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/valteriversen/batata-tcms/internal/domain"
+	"github.com/valteriversen/batata-tcms/internal/store"
 )
 
 // ErrCaseNotReady impede que rascunhos entrem em um plano de teste.
@@ -176,30 +177,78 @@ func (s *Services) SyncPlanItem(ctx context.Context, actor domain.User, planID, 
 	return s.AddCaseToPlan(ctx, actor, planID, caseID, 0)
 }
 
+// maxCaseOptions limita o campo de escolha de um caso. Acima disso a lista deixa
+// de ajudar, e a tela orienta a usar o filtro.
+const maxCaseOptions = 200
+
+// CaseOptions são os casos oferecidos para entrar em um plano ou em uma run.
+type CaseOptions struct {
+	Cases []domain.CaseSummary
+	// Total conta todos os disponíveis, inclusive os que passaram do limite.
+	Total int
+}
+
+func (s *Services) caseOptions(ctx context.Context, projectID int64, filter domain.CaseFilter) (CaseOptions, error) {
+	filter.OnlyReady = true
+
+	total, err := s.store.CountCases(ctx, projectID, filter)
+	if err != nil {
+		return CaseOptions{}, err
+	}
+	filter.Limit = maxCaseOptions
+	cases, err := s.store.ListCases(ctx, projectID, filter)
+	if err != nil {
+		return CaseOptions{}, err
+	}
+	return CaseOptions{Cases: cases, Total: total}, nil
+}
+
+// pinnedCases resolve um filtro nos casos prontos que ele alcança, entrando nas
+// subsuítes.
+func (s *Services) pinnedCases(ctx context.Context, projectID int64, filter domain.CaseFilter) ([]store.PinnedCase, error) {
+	filter.OnlyReady = true
+	filter.IncludeSubSuites = true
+	filter.IncludeArchived = false
+
+	cases, err := s.store.ListCases(ctx, projectID, filter)
+	if err != nil {
+		return nil, err
+	}
+	pinned := make([]store.PinnedCase, 0, len(cases))
+	for _, summary := range cases {
+		pinned = append(pinned, store.PinnedCase{CaseID: summary.Case.ID, VersionID: summary.Version.ID})
+	}
+	return pinned, nil
+}
+
+// AddCasesToPlan inclui todos os casos prontos que combinam com o filtro e
+// devolve quantos entraram.
+func (s *Services) AddCasesToPlan(ctx context.Context, actor domain.User, planID int64, filter domain.CaseFilter) (int, error) {
+	plan, err := s.store.GetTestPlan(ctx, planID)
+	if err != nil {
+		return 0, err
+	}
+	if err := s.requireEdit(ctx, actor, plan.ProjectID); err != nil {
+		return 0, err
+	}
+
+	filter.ExcludePlanID = planID
+	pinned, err := s.pinnedCases(ctx, plan.ProjectID, filter)
+	if err != nil {
+		return 0, err
+	}
+	return len(pinned), s.store.AddPlanItems(ctx, planID, pinned)
+}
+
 // ReadyCasesForPlan lista os casos do projeto que já têm versão pronta e ainda
 // não estão no plano.
-func (s *Services) ReadyCasesForPlan(ctx context.Context, actor domain.User, planID int64) ([]domain.CaseSummary, error) {
-	plan, items, _, err := s.GetTestPlan(ctx, actor, planID)
+func (s *Services) ReadyCasesForPlan(ctx context.Context, actor domain.User, planID int64) (CaseOptions, error) {
+	plan, err := s.store.GetTestPlan(ctx, planID)
 	if err != nil {
-		return nil, err
+		return CaseOptions{}, err
 	}
-
-	inPlan := make(map[int64]bool, len(items))
-	for _, item := range items {
-		inPlan[item.CaseID] = true
+	if err := s.requireView(ctx, actor, plan.ProjectID); err != nil {
+		return CaseOptions{}, err
 	}
-
-	cases, err := s.store.ListCases(ctx, plan.ProjectID, domain.CaseFilter{Status: domain.StatusReady})
-	if err != nil {
-		return nil, err
-	}
-
-	available := make([]domain.CaseSummary, 0, len(cases))
-	for _, summary := range cases {
-		if !inPlan[summary.Case.ID] {
-			available = append(available, summary)
-		}
-	}
-
-	return available, nil
+	return s.caseOptions(ctx, plan.ProjectID, domain.CaseFilter{ExcludePlanID: planID})
 }

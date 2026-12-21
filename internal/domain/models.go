@@ -26,6 +26,11 @@ type User struct {
 	Active             bool
 	CreatedAt          time.Time
 	UpdatedAt          time.Time
+
+	// Via é o nome do token quando o usuário age pela API. Fica registrado no
+	// que ele criar, para separar o trabalho do pipeline ou da IA do trabalho
+	// feito à mão.
+	Via string
 }
 
 type Project struct {

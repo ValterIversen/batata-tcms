@@ -23,30 +23,23 @@ O Batata TCMS é a alternativa open-source: leve, bonita e fácil de hospedar.
 
 ## Instalação
 
-### Docker Compose (recomendado)
-
 ```bash
-git clone https://github.com/valteriversen/batata-tcms.git
+git clone https://github.com/ValterIversen/batata-tcms.git
 cd batata-tcms
-
-# Opcional: HTTPS automático com seu domínio
-echo "BATATA_DOMAIN=tcms.suaempresa.com" > .env
-echo "BATATA_URL=https://tcms.suaempresa.com" >> .env
-
 docker compose up -d
 ```
 
-Acesse a URL e a tela de configuração inicial aparece.
+Abra `http://localhost:8080`: a tela de configuração inicial aparece. Enquanto a
+imagem não estiver publicada, o Compose constrói a partir do código, o que leva
+alguns minutos na primeira vez.
 
-### Binário único
+Prefere sem Docker? Baixe o binário da sua plataforma em
+[Releases](https://github.com/ValterIversen/batata-tcms/releases) e execute. Ele
+sobe na mesma porta e cria o banco em `./data`.
 
-```bash
-curl -L https://github.com/valteriversen/batata-tcms/releases/latest/download/batata-linux-amd64 -o batata
-chmod +x batata
-./batata
-```
-
-Sobe em `http://localhost:8080` e cria o banco em `./data`.
+Domínio com HTTPS automático, systemd, e-mail, atualização e backup estão no
+[guia de instalação](docs/DEPLOY.md), que também recomenda como montar o
+[ambiente de teste](docs/DEPLOY.md#ambiente-de-teste-isolado) do seu produto.
 
 ## Configuração
 
@@ -59,6 +52,8 @@ Tudo por variáveis de ambiente, todas opcionais:
 | `BATATA_URL` | vazio | URL pública; com `https://`, ativa cookies seguros |
 | `BATATA_SESSION_TTL` | `168h` | Duração da sessão |
 | `BATATA_SECURE_COOKIE` | conforme a URL | Força (ou desliga) o atributo Secure nos cookies |
+| `BATATA_SMTP_HOST` | vazio | Servidor de e-mail; liga o "Esqueci minha senha" ([detalhes](docs/DEPLOY.md#e-mail)) |
+| `TZ` | do sistema | Fuso das datas exibidas, como `America/Sao_Paulo` |
 
 ## Funcionalidades
 
@@ -70,20 +65,50 @@ Tudo por variáveis de ambiente, todas opcionais:
 - [x] Projetos com prefixo para IDs, arquivamento e exclusão
 - [x] Temas claro e escuro, em português e inglês
 - [x] Suítes em árvore, sem limite de profundidade, com arrastar e soltar
-- [x] Casos de teste com passos, prioridade, tipo, tags e IDs como `APP-123`
+- [x] Ações em lote: mover, marcar como prontos e arquivar vários casos
+- [x] Casos de teste com passos, prioridade, tipo, tags, dados e IDs como `APP-123`
+- [x] Importação de casos por planilha CSV, com prévia antes de gravar
+- [x] Contas de teste por projeto: login e senha à mão para quem lê ou executa o caso
 - [x] Versionamento: versão pronta fica imutável e editar cria um novo rascunho
 - [x] Busca e filtros por texto, número, status, prioridade, tipo e tag
 - [x] Planos de teste com a versão de cada caso fixada e aviso de versão antiga
-- [x] Runs montadas por caso, por suíte ou por plano inteiro
-- [x] Execuções numeradas e repetíveis, com resultados permanentes
+- [x] Runs montadas por caso, por filtro (suíte, tag, prioridade) ou por plano inteiro
+- [x] Responsáveis na run, com os casos divididos entre eles
+- [x] Execuções numeradas e repetíveis, com a versão testada e resultados permanentes
 - [x] Tela de execução focada, com atalhos `P` `F` `B` `S` e anexos
-- [x] Bugs com severidade, situação, anexos e link externo (Jira, GitHub)
+- [x] Bugs com gravidade, tags, versão em que apareceu e em que foi corrigido, e link externo (Jira, GitHub)
+- [x] Evidências em vídeo, imagem, PDF, CSV ou log, até 100 MB, vistas na própria tela
+- [x] Reteste com um clique e histórico de cada mudança do bug
 - [x] Bug pré-preenchido a partir do caso que falhou
 - [x] Bug report da execução, pronto para imprimir ou salvar em PDF
-- [x] Relatórios de cobertura, evolução da aprovação e bugs, com CSV e PDF
-- [x] API REST `/api/v1` com token pessoal, OpenAPI e webhooks assinados
+- [x] Relatórios por período, versão e módulo: cobertura, aprovação, bugs por mês e tempo de correção, com CSV e PDF
+- [x] Início com as execuções em andamento e os bugs em aberto
+- [x] API REST `/api/v1` com token pessoal e OpenAPI, para pipelines e agentes de IA
+- [x] Skill pronta para o seu agente de IA mapear casos, testar cartões, executar planos e abrir bugs
+- [x] Avisos no Slack, Discord e Google Chat, ou webhooks assinados
 
 O escopo completo está em [docs/ESPECIFICACAO.md](docs/ESPECIFICACAO.md).
+
+## Agentes de IA
+
+O Batata não embute uma IA nem envia dados a terceiros. Ele entrega uma skill
+para o agente que você já usa, como o Claude Code:
+
+1. Crie um token em **Minha conta → Tokens de API** e guarde-o na variável de
+   ambiente `BATATA_TOKEN`.
+2. No projeto, abra **Agente de IA** e baixe a skill, que já vem com o endereço e
+   o projeto preenchidos. Descompacte-a na pasta de skills do agente.
+3. Peça com as suas palavras: "mapeie o módulo de cupom", "teste este cartão",
+   "execute o plano Regressivo na versão 3.2.0", "reteste os bugs resolvidos".
+
+O agente trabalha com as permissões de quem criou o token, e o que ele registra
+aparece com o nome do token. Os casos que ele cria entram como rascunho: uma
+pessoa revisa e aprova. Use só em um
+[ambiente de teste isolado](docs/DEPLOY.md#ambiente-de-teste-isolado), porque
+testar inclui criar, alterar e apagar dados.
+
+Sem um agente, a tela **Importar** dos casos de teste traz um pedido para colar em
+um chat de IA comum, que devolve a planilha pronta para importar.
 
 ## Integração com o CI
 
@@ -96,7 +121,6 @@ curl -X POST https://tcms.suaempresa.com/api/v1/projects/APP/results \
   -H "Content-Type: application/json" \
   -d '{
     "run": "CI main",
-    "plan": "Regressivo",
     "build": "1.2.3",
     "close": true,
     "results": [
@@ -107,12 +131,17 @@ curl -X POST https://tcms.suaempresa.com/api/v1/projects/APP/results \
 ```
 
 A run é reaproveitada pelo nome e a execução aberta continua de onde parou, então
-o pipeline manda sempre o mesmo corpo. Casos desconhecidos voltam em `ignored`
-em vez de derrubar a rodada.
+o pipeline manda sempre o mesmo corpo. Os casos enviados entram na run sozinhos;
+para seguir um plano de teste, acrescente `"plan": "Regressivo"`. Casos
+desconhecidos voltam em `ignored` em vez de derrubar a rodada.
 
 A documentação fica em `/api/docs` e a especificação em `/api/v1/openapi.json`.
-Webhooks por projeto avisam quando uma execução termina ou um bug é registrado,
-assinados com HMAC-SHA256.
+
+### Avisos no chat
+
+Em **Configurações → Webhooks** do projeto, cole a URL de webhook do Slack, do
+Discord ou do Google Chat: a mensagem chega pronta quando uma execução termina ou
+um bug é registrado. Qualquer outra URL recebe um JSON assinado com HMAC-SHA256.
 
 ## Como funciona por dentro
 
@@ -133,9 +162,10 @@ Tudo — HTML, CSS, JS, traduções e migrations — vai embutido no binário.
 Requisitos: Go 1.27 ou mais novo. O resto o Makefile baixa.
 
 ```bash
-make run    # sobe em http://localhost:8080
+make run    # sobe em http://localhost:8080 (BATATA_PORT=9000 troca a porta)
 make dev    # com recarga automática de templates e CSS
 make test   # testes
+make e2e    # jornada completa no navegador (precisa de Node)
 make lint   # gofmt + go vet
 make build  # binário em bin/batata
 ```
@@ -148,21 +178,26 @@ internal/domain     # regras e tipos puros
 internal/store      # SQLite, queries e migrations
 internal/service    # casos de uso (telas e API usam os mesmos)
 internal/web        # handlers, templates e assets
+internal/api        # API REST /api/v1
+internal/agentkit   # skill e pedidos para agentes de IA
 internal/i18n       # traduções pt-BR e en
+e2e                 # testes de ponta a ponta, com Playwright
 ```
 
-## Backup
+## Comandos
 
-Todo o estado vive em um diretório:
+Sem argumentos, o binário sobe o servidor. Ele também traz:
 
 ```bash
-docker compose stop batata
-docker run --rm -v batata-tcms_batata-data:/data -v $(pwd):/backup alpine \
-  tar czf /backup/batata-backup.tar.gz -C /data .
-docker compose start batata
+batata backup backup.tar.gz          # banco e anexos, com o sistema no ar
+batata reset-password                # lista as contas
+batata reset-password voce@time.com  # gera uma senha temporária
+batata version
 ```
 
-Para backup contínuo, o [Litestream](https://litestream.io) replica o SQLite para S3 ou R2 por centavos.
+No Docker, use `docker compose exec batata /batata <comando>`. O
+[guia de instalação](docs/DEPLOY.md#backup-e-restauração) mostra como agendar e
+restaurar.
 
 ## Contribuindo
 

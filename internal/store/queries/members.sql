@@ -19,3 +19,11 @@ DELETE FROM project_members WHERE project_id = ? AND user_id = ?;
 
 -- name: CountProjectAdmins :one
 SELECT COUNT(*) FROM project_members WHERE project_id = ? AND role = 'admin';
+
+-- name: ListAssignees :many
+SELECT u.id, u.name
+FROM users u
+LEFT JOIN project_members m ON m.user_id = u.id AND m.project_id = sqlc.arg(project_id)
+WHERE u.active = 1
+  AND (u.is_root = 1 OR m.role IN ('admin', 'member') OR (m.role = 'viewer' AND sqlc.arg(include_viewers) = 1))
+ORDER BY u.name COLLATE NOCASE;

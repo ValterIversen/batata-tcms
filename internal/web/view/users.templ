@@ -29,14 +29,14 @@ templ UsersPage(p Page, users []domain.User, tempPassword, tempUser string) {
 								<div class="flex items-center gap-2">
 									<p class="font-medium">{ u.Name }</p>
 									if u.IsRoot {
-										<span class="badge bg-brand/15 text-brand">{ p.T.T("role.root") }</span>
+										<span class="badge bg-brand/15 text-brand-text">{ p.T.T("role.root") }</span>
 									}
 								</div>
 								<p class="text-xs text-muted">{ u.Email }</p>
 							</td>
 							<td class="table-cell hidden sm:table-cell">
 								if u.Active {
-									<span class="badge bg-accent/15 text-accent">{ p.T.T("common.active") }</span>
+									<span class="badge bg-accent/15 text-accent-text">{ p.T.T("common.active") }</span>
 								} else {
 									<span class="badge bg-surface-3 text-muted">{ p.T.T("common.inactive") }</span>
 								}

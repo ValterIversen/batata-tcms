@@ -23,6 +23,7 @@ func newMember(t *testing.T, svc *service.Services, root domain.User, name, emai
 }
 
 func TestCreateProjectIsRootOnly(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	svc, root := setupWithRoot(t)
 	member := newMember(t, svc, root, "Maria", "maria@batata.test")
@@ -41,6 +42,7 @@ func TestCreateProjectIsRootOnly(t *testing.T) {
 }
 
 func TestCreateProjectValidatesKey(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	svc, root := setupWithRoot(t)
 
@@ -65,6 +67,7 @@ func TestCreateProjectValidatesKey(t *testing.T) {
 }
 
 func TestAccessIsPerProject(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	svc, root := setupWithRoot(t)
 	maria := newMember(t, svc, root, "Maria", "maria@batata.test")
@@ -107,6 +110,7 @@ func TestAccessIsPerProject(t *testing.T) {
 }
 
 func TestNonMemberHasNoAccess(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	svc, root := setupWithRoot(t)
 	joao := newMember(t, svc, root, "João", "joao@batata.test")
@@ -135,6 +139,7 @@ func TestNonMemberHasNoAccess(t *testing.T) {
 }
 
 func TestRootSeesEveryProject(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	svc, root := setupWithRoot(t)
 
@@ -155,6 +160,7 @@ func TestRootSeesEveryProject(t *testing.T) {
 }
 
 func TestProjectAdminCannotAdministerAnotherProject(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	svc, root := setupWithRoot(t)
 	maria := newMember(t, svc, root, "Maria", "maria@batata.test")
@@ -179,6 +185,7 @@ func TestProjectAdminCannotAdministerAnotherProject(t *testing.T) {
 }
 
 func TestProjectAdminCanCreateUserInOwnProject(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	svc, root := setupWithRoot(t)
 	maria := newMember(t, svc, root, "Maria", "maria@batata.test")
@@ -210,6 +217,7 @@ func TestProjectAdminCanCreateUserInOwnProject(t *testing.T) {
 }
 
 func TestListAssignableUsersRequiresProjectAdmin(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	svc, root := setupWithRoot(t)
 	maria := newMember(t, svc, root, "Maria", "maria@batata.test")
@@ -251,6 +259,7 @@ func TestListAssignableUsersRequiresProjectAdmin(t *testing.T) {
 }
 
 func TestCannotRemoveLastProjectAdmin(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	svc, root := setupWithRoot(t)
 	maria := newMember(t, svc, root, "Maria", "maria@batata.test")
@@ -285,6 +294,7 @@ func TestCannotRemoveLastProjectAdmin(t *testing.T) {
 }
 
 func TestDeleteProjectRequiresArchiveFirst(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	svc, root := setupWithRoot(t)
 
@@ -316,6 +326,7 @@ func TestDeleteProjectRequiresArchiveFirst(t *testing.T) {
 }
 
 func TestDeactivatedUserLosesAccess(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	svc, root := setupWithRoot(t)
 	maria := newMember(t, svc, root, "Maria", "maria@batata.test")

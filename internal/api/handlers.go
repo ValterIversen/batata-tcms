@@ -2,7 +2,6 @@ package api
 
 import (
 	"net/http"
-	"strconv"
 
 	"github.com/go-chi/chi/v5"
 
@@ -55,9 +54,10 @@ type resultsRequest struct {
 	NewExecution bool   `json:"new_execution,omitempty"`
 	Close        bool   `json:"close,omitempty"`
 	Results      []struct {
-		Case    string `json:"case"`
-		Status  string `json:"status"`
-		Comment string `json:"comment,omitempty"`
+		Case    string                `json:"case"`
+		Status  string                `json:"status"`
+		Comment string                `json:"comment,omitempty"`
+		Steps   []domain.ResultStatus `json:"steps,omitempty"`
 	} `json:"results"`
 }
 
@@ -66,8 +66,7 @@ func (s *Server) handleResults(w http.ResponseWriter, r *http.Request) {
 	user := userFrom(r.Context())
 
 	var body resultsRequest
-	if err := decode(r, &body); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid_body", "JSON inválido: "+err.Error())
+	if !readBody(w, r, &body) {
 		return
 	}
 
@@ -84,6 +83,7 @@ func (s *Server) handleResults(w http.ResponseWriter, r *http.Request) {
 			Case:    result.Case,
 			Status:  domain.ResultStatus(result.Status),
 			Comment: result.Comment,
+			Steps:   result.Steps,
 		})
 	}
 
@@ -102,98 +102,93 @@ func (s *Server) handleResults(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// bugsRequest aceita um bug só ou uma lista, para o pipeline não precisar
-// montar um vetor quando tem apenas um.
-type bugsRequest struct {
-	Bugs []bugPayload `json:"bugs,omitempty"`
-	bugPayload
-}
+// handleProject devolve de uma vez o que quem chega de fora precisa para se
+// situar: suítes, tags, tipos, versões, pessoas e planos.
+func (s *Server) handleProject(w http.ResponseWriter, r *http.Request) {
+	ctx, user := r.Context(), userFrom(r.Context())
 
-type bugPayload struct {
-	Title        string `json:"title,omitempty"`
-	Description  string `json:"description,omitempty"`
-	Steps        string `json:"steps,omitempty"`
-	Actual       string `json:"actual,omitempty"`
-	Expected     string `json:"expected,omitempty"`
-	Severity     string `json:"severity,omitempty"`
-	Status       string `json:"status,omitempty"`
-	Environment  string `json:"environment,omitempty"`
-	ExternalLink string `json:"external_link,omitempty"`
-	Case         string `json:"case,omitempty"`
-	ExecutionID  int64  `json:"execution_id,omitempty"`
-}
-
-func (s *Server) handleBugs(w http.ResponseWriter, r *http.Request) {
-	user := userFrom(r.Context())
-	projectKey := chi.URLParam(r, "projectKey")
-
-	var body bugsRequest
-	if err := decode(r, &body); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid_body", "JSON inválido: "+err.Error())
+	project, err := s.svc.ProjectByKey(ctx, user, chi.URLParam(r, "projectKey"))
+	if err != nil {
+		s.fail(w, r, err)
 		return
 	}
-
-	payloads := body.Bugs
-	if len(payloads) == 0 {
-		payloads = []bugPayload{body.bugPayload}
-	}
-
-	project, err := s.svc.ProjectByKey(r.Context(), user, projectKey)
+	access, err := s.svc.AccessFor(ctx, user, project.ID)
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
 
-	inputs := make([]service.BugInput, 0, len(payloads))
-	for _, payload := range payloads {
-		in := service.BugInput{
-			Title:        payload.Title,
-			Description:  payload.Description,
-			Steps:        payload.Steps,
-			Actual:       payload.Actual,
-			Expected:     payload.Expected,
-			Severity:     domain.Severity(payload.Severity),
-			Status:       domain.BugStatus(payload.Status),
-			Environment:  payload.Environment,
-			ExternalLink: payload.ExternalLink,
-			ExecutionID:  payload.ExecutionID,
-		}
-
-		// O caso vem como identificador visível (APP-12); aqui vira o id real.
-		if payload.Case != "" {
-			if seq, ok := domain.ParseCaseKey(project.Key, payload.Case); ok {
-				if testCase, err := s.svc.Store().CaseBySeq(r.Context(), project.ID, seq); err == nil {
-					in.CaseID = testCase.ID
-				}
-			}
-		}
-
-		inputs = append(inputs, in)
-	}
-
-	bugs, err := s.svc.CreateBugs(r.Context(), user, projectKey, inputs)
+	tree, err := s.svc.ListSuitesFlat(ctx, user, project.ID)
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
-
-	created := make([]map[string]any, 0, len(bugs))
-	for _, bug := range bugs {
-		created = append(created, map[string]any{
-			"id":       bug.ID,
-			"key":      domain.BugKey(project.Key, bug.Seq),
-			"title":    bug.Title,
-			"severity": string(bug.Severity),
-			"status":   string(bug.Status),
-		})
+	flat := make([]domain.Suite, 0, len(tree))
+	for _, node := range tree {
+		flat = append(flat, node.Suite)
+	}
+	paths := domain.SuitePaths(flat)
+	suites := make([]map[string]any, 0, len(tree))
+	for _, node := range tree {
+		suites = append(suites, map[string]any{"path": paths[node.Suite.ID], "cases": node.CaseCount})
 	}
 
-	writeJSON(w, http.StatusCreated, map[string]any{"bugs": created})
+	tags, err := s.svc.ListProjectTags(ctx, user, project.ID)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	versions, err := s.svc.ListVersions(ctx, user, project.ID)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	types, err := s.svc.ListCaseTypes(ctx, true)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	typeNames := make([]string, 0, len(types))
+	for _, caseType := range types {
+		typeNames = append(typeNames, caseType.Name)
+	}
+	assignees, err := s.svc.BugAssignees(ctx, user, project.ID)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	people := make([]string, 0, len(assignees))
+	for _, person := range assignees {
+		people = append(people, person.Name)
+	}
+	testPlans, err := s.svc.ListTestPlans(ctx, user, project.ID, true)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	plans := make([]map[string]any, 0, len(testPlans))
+	for _, plan := range testPlans {
+		plans = append(plans, map[string]any{"name": plan.Name, "description": plan.Description, "cases": plan.ItemCount})
+	}
+
+	writeJSON(w, http.StatusOK, map[string]any{
+		"key":         project.Key,
+		"name":        project.Name,
+		"description": project.Description,
+		"url":         s.link(r, "/projects/%d", project.ID),
+		"can_write":   access.CanEdit(),
+		"suites":      suites,
+		"tags":        tags,
+		"case_types":  typeNames,
+		"versions":    versions,
+		"people":      people,
+		"plans":       plans,
+	})
 }
 
-// handleExecution devolve o andamento de uma execução, para o pipeline poder
-// consultar o resultado depois.
-func (s *Server) handleExecution(w http.ResponseWriter, r *http.Request) {
+// handleAccounts devolve as contas de teste com as senhas, para o agente entrar
+// no sistema testado.
+func (s *Server) handleAccounts(w http.ResponseWriter, r *http.Request) {
 	user := userFrom(r.Context())
 
 	project, err := s.svc.ProjectByKey(r.Context(), user, chi.URLParam(r, "projectKey"))
@@ -201,54 +196,24 @@ func (s *Server) handleExecution(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-
-	executionID, err := strconv.ParseInt(chi.URLParam(r, "executionID"), 10, 64)
-	if err != nil {
-		writeError(w, http.StatusNotFound, "not_found", "execução não encontrada")
-		return
-	}
-
-	report, err := s.svc.ExecutionReport(r.Context(), user, executionID)
+	accounts, err := s.svc.ListTestAccounts(r.Context(), user, project.ID)
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
-	if report.Project.ID != project.ID {
-		writeError(w, http.StatusNotFound, "not_found", "execução não encontrada")
-		return
-	}
-
-	results := make([]map[string]any, 0, len(report.Results))
-	for _, result := range report.Results {
-		results = append(results, map[string]any{
-			"case":    domain.CaseKey(project.Key, result.Seq),
-			"title":   result.Title,
-			"status":  string(result.Status),
-			"comment": result.Comment,
-		})
-	}
-
-	writeJSON(w, http.StatusOK, map[string]any{
-		"project":   project.Key,
-		"run":       map[string]any{"id": report.Run.ID, "name": report.Run.Name},
-		"execution": executionPayload(report.Execution),
-		"results":   results,
-	})
+	writeJSON(w, http.StatusOK, map[string]any{"accounts": accountsPayload(accounts)})
 }
 
-func executionPayload(execution domain.Execution) map[string]any {
-	return map[string]any{
-		"id":     execution.ID,
-		"number": execution.Number,
-		"status": string(execution.Status),
-		"progress": map[string]any{
-			"total":     execution.Progress.Total,
-			"passed":    execution.Progress.Passed,
-			"failed":    execution.Progress.Failed,
-			"blocked":   execution.Progress.Blocked,
-			"skipped":   execution.Progress.Skipped,
-			"not_run":   execution.Progress.NotRun,
-			"pass_rate": execution.Progress.PassRate(),
-		},
+func accountsPayload(accounts []domain.TestAccount) []map[string]any {
+	items := make([]map[string]any, 0, len(accounts))
+	for _, account := range accounts {
+		items = append(items, map[string]any{
+			"name":        account.Name,
+			"login":       account.Login,
+			"password":    account.Password,
+			"environment": account.Environment,
+			"notes":       account.Notes,
+		})
 	}
+	return items
 }

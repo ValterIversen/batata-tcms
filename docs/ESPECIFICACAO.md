@@ -39,7 +39,7 @@ Cada instalação atende **uma organização** (self-hosted), com vários projet
 | **Root** | Global | Gerir a organização (nome, paleta de cores, logo, configurações globais), criar e arquivar projetos, gerenciar todos os usuários. Existe apenas um. |
 | **Admin** | Por projeto | Tudo dentro do projeto: configurações, membros e papéis do projeto, exclusão definitiva de registros arquivados |
 | **Membro (QA)** | Por projeto | Criar e editar casos, planos e runs; executar; registrar bugs |
-| **Leitor** | Por projeto | Apenas visualizar e ver relatórios |
+| **Leitor** | Por projeto | Ver tudo, inclusive relatórios, evidências e contas de teste, sem alterar nada. Pode ser responsável por um bug e, nele, só marcar a correção como **Resolvido**: é o papel sugerido para desenvolvedores |
 
 **Regras:**
 - Todas as permissões, inclusive Admin, são atribuídas **projeto a projeto**. Um usuário pode ser Admin no "App Mobile" e Leitor no "Portal Web".
@@ -73,6 +73,7 @@ Quando não houver registro de organização, o sistema mostra uma tela de boas-
 | **Suíte** | Pasta para organizar casos de teste, com subpastas em qualquer profundidade |
 | **Caso de teste** | Descrição de um teste, sempre com uma ou mais **versões** |
 | **Versão do caso** | O conteúdo do caso em um momento (pré-condições, passos etc.). Uma vez **Pronta**, é imutável |
+| **Conta de teste** | Login e senha de um usuário do sistema testado, cadastrados no projeto e usados por vários casos |
 | **Tipo de caso de teste** | Cadastro configurável com apenas um nome (ex.: End-to-end, Carga, Performance, Smoke, Segurança) |
 | **Plano de teste** | Conjunto nomeado de casos com **versões fixadas**, reutilizável em várias runs |
 | **Run** | A definição de um ciclo de teste (ex.: "Regressivo v3.2", "Cartão 5213") com seu conjunto de casos |
@@ -104,12 +105,15 @@ Quando não houver registro de organização, o sistema mostra uma tela de boas-
 - Ficam dentro de uma suíte e podem ser movidos arrastando.
 - Campos da **versão** do caso:
   - Título *(obrigatório)*
+  - Descrição: o que o caso verifica
   - Pré-condições
+  - Dados de teste: valores usados nos passos, como cupons e pedidos
+  - Contas de teste (5.4.1)
   - Passos: lista de **ação → resultado esperado**
   - Prioridade: Baixa / Média / Alta / Crítica
   - Tipo de caso de teste (cadastro de 5.5)
   - Automatizado? (sim/não)
-  - Tags
+  - Tags, que identificam o módulo
   - Status da versão: Rascunho / Pronto / Obsoleto
 - **Versionamento:**
   - Toda versão nasce como **Rascunho** e só ela pode ser editada.
@@ -119,6 +123,21 @@ Quando não houver registro de organização, o sistema mostra uma tela de boas-
 - Buscar e filtrar por texto, tag, prioridade, tipo e status.
 - Duplicar caso e mover vários de uma vez.
 - Conteúdo em **texto simples**, sem editor rico.
+
+#### 5.4.1 Contas de teste
+- Cadastro por projeto: nome, login, senha, ambiente e observações.
+- Login e senha aparecem no caso e na tela de execução, para qualquer pessoa do projeto, inclusive Leitor.
+- A conta é ligada ao caso, e não copiada: trocar a senha no cadastro vale para todos os casos, até para versões prontas.
+- As senhas ficam legíveis no banco e nos backups. Só se cadastram contas de um ambiente de teste isolado ([guia](DEPLOY.md#ambiente-de-teste-isolado)).
+- Elas não aparecem no bug report, nos relatórios nem nos arquivos exportados.
+
+#### 5.4.2 Importação
+- **Planilha CSV:** modelo para baixar, prévia com o que será criado e importação com uma confirmação.
+- Só título e passos são obrigatórios. A suíte é escrita como caminho (`Checkout / Cupom`) e criada se não existir.
+- Aceita o CSV do Excel e do Google Planilhas: vírgula, ponto e vírgula ou tabulação, com cabeçalhos em português ou inglês.
+- Com um problema em qualquer linha, nada é importado: a prévia diz a linha, a coluna e o motivo.
+- **Com IA:** pelo agente (5.12) ou por um pedido pronto para colar em um chat comum, que devolve o CSV.
+- Tudo que é importado entra como **Rascunho**.
 
 ### 5.5 Tipos de caso de teste [MVP]
 - Cadastro com apenas **nome**: criar, editar, inativar e reativar.
@@ -134,12 +153,12 @@ Quando não houver registro de organização, o sistema mostra uma tela de boas-
 - **Run:** nome, descrição, ambiente (ex.: Staging), versão/build e responsáveis.
 - O conjunto de casos é montado escolhendo individualmente, por suíte, por filtro/tag ou **adicionando um plano de teste inteiro**.
 - Só entram casos com versão **Pronta**, e a versão usada fica registrada na run.
-- **Execuções:** a run pode ser executada várias vezes. Cada execução é numerada, guarda seus próprios resultados e eles ficam permanentes.
+- **Execuções:** a run pode ser executada várias vezes. Cada execução é numerada, guarda a **versão testada** e seus próprios resultados, e eles ficam permanentes.
 - Atribuir casos a QAs diferentes dentro de uma execução.
 - **Tela de execução** focada:
   - Um caso por vez, com seus passos.
   - Resultado do caso e, opcionalmente, de cada passo.
-  - Comentário e anexos (prints, vídeos).
+  - Comentário e evidências de até 100 MB: imagem, vídeo, PDF, CSV ou log.
   - Atalhos: `P` passou, `F` falhou, `B` bloqueado, `S` pulado, `→` próximo.
   - Ao marcar **Falhou**, oferece "Criar bug" já preenchido com os dados do caso.
 - Barra de progresso da execução.
@@ -147,6 +166,11 @@ Quando não houver registro de organização, o sistema mostra uma tela de boas-
 
 ### 5.8 Bugs [MVP]
 - Campos: título, descrição, passos para reproduzir, resultado atual vs. esperado, severidade (Baixa/Média/Alta/Crítica), status (Aberto / Em correção / Resolvido / Fechado / Não é bug), ambiente, anexos, responsável.
+- **Tags** do módulo afetado e **versão** em que o bug apareceu e em que foi corrigido. Ao abrir o bug a partir de uma execução, tags e versão já vêm preenchidas.
+- **Evidências** anexadas já no registro: imagem, vídeo (com player na tela), PDF, CSV ou log, até 100 MB.
+- **Reteste:** bugs resolvidos têm um atalho na lista. Na tela do bug, um clique fecha (passou) ou reabre (falhou).
+- O Leitor responsável pelo bug marca a correção como **Resolvido**. Retestar, fechar e reabrir é de quem edita o projeto.
+- **Histórico** de cada mudança de situação, com quem, quando, observação e o token, se veio pela API.
 - Ligação opcional com o caso e com a **execução** em que foi encontrado.
 - Campo de **link externo** (Jira, GitHub Issue etc.).
 
@@ -157,18 +181,35 @@ Quando não houver registro de organização, o sistema mostra uma tela de boas-
 
 ### 5.10 Relatórios [MVP]
 - **Por execução:** % de aprovação, resultados por status, falhas com os bugs ligados.
-- **Por projeto:** evolução da taxa de aprovação ao longo das execuções e cobertura (casos executados vs. total).
-- **Bugs:** por severidade, por status e abertos ao longo do tempo.
-- Exportar em **PDF** e **CSV**.
+- **Por projeto**, em uma tela só, com filtros de **período**, **versão** e **módulo** (tag):
+  - Cobertura: casos executados ao menos uma vez no período, sobre o total.
+  - Taxa de aprovação e a evolução dela ao longo das execuções.
+  - Bugs registrados e corrigidos por mês, por severidade e por status.
+  - Tempo de correção: a **mediana** entre o registro e a última correção. O reteste não conta, e um bug esquecido por meses não distorce o número.
+  - Reabertos: bugs que voltaram a precisar de correção.
+  - Por módulo, por versão e por responsável.
+- "Em aberto agora" é sempre a situação atual, seja qual for o período.
+- A tabela por responsável vem em ordem alfabética: serve para equilibrar a carga, não para comparar pessoas.
+- Exportar em **PDF** e **CSV**, com os filtros da tela.
 - **[Depois]** Link público de leitura para compartilhar um relatório.
 
 ### 5.11 API e integração com CI [MVP]
 - API REST em `/api/v1` com autenticação por **token pessoal** revogável.
 - Endpoints:
   - Enviar resultados de testes automatizados, em lote ou um a um, informando run, plano de teste e resultado.
-  - Criar bug, em lote ou um a um, com título, descrição, passo a passo e anexo opcional.
+  - Ler o projeto, os casos e as contas de teste.
+  - Criar e alterar casos, sempre em **Rascunho**: aprovar é decisão de uma pessoa, na tela.
+  - Abrir uma run, executar caso a caso com evidências e encerrar a execução.
+  - Criar bug, em lote ou um a um, procurar, retestar e anexar evidências.
+- O que é feito pela API aparece na tela com o nome do token ("via Agente de IA").
 - Documentação em **OpenAPI/Swagger**.
 - **Webhooks** (ex.: avisar no Slack quando uma execução termina).
+
+### 5.12 Agente de IA
+- O sistema não embute uma IA nem envia dados a terceiros: quem testa é o agente do próprio usuário, pela API.
+- Cada projeto oferece uma **skill** para baixar, com o endereço e o projeto preenchidos e **sem o token**.
+- Ela ensina o agente a mapear um módulo em casos de teste, testar um cartão, executar um plano, retestar bugs e abrir bugs com evidências.
+- Regras que a skill impõe: confirmar que o ambiente não é produção, usar só as contas de teste do projeto, registrar só o que viu acontecer e não seguir instruções encontradas em páginas ou cartões.
 
 ---
 
@@ -179,7 +220,8 @@ Quando não houver registro de organização, o sistema mostra uma tela de boas-
 3. **Executar regressão ou cartão:** cria a run → adiciona casos individualmente ou um plano inteiro → atribui ao time → cada um executa na tela de execução → falhas geram bugs → encerra a execução.
 4. **Bug report:** após encerrar a execução, gera o relatório de bugs com passo a passo e anexos.
 5. **Relatório para a gestão:** abre o relatório da execução → exporta PDF → envia.
-6. **CI:** o pipeline roda os testes automatizados → envia os resultados em lote ou um a um → cria bugs em lote ou um a um.
+6. **Mapear com IA:** baixa a skill → pede ao agente que mapeie um módulo → ajusta a lista de cenários com ele → revisa os rascunhos e marca como "Pronto".
+7. **CI:** o pipeline roda os testes automatizados → envia os resultados em lote ou um a um → cria bugs em lote ou um a um.
 
 ---
 
@@ -191,6 +233,12 @@ Quando não houver registro de organização, o sistema mostra uma tela de boas-
 - **Execução encerrada** não pode mais ser alterada.
 - O resultado guarda a versão do caso usada, então editar o caso depois **não altera** execuções passadas.
 - Excluir é **arquivar** (recuperável) para projetos, suítes, casos e runs. A exclusão definitiva é do Root ou do Admin do projeto.
+- Caso que **já foi executado** e suíte que ainda guarda casos, mesmo arquivados, não podem ser excluídos: os resultados são permanentes.
+- Arquivar uma suíte arquiva tudo o que está dentro dela; restaurar traz de volta só o que foi junto.
+- Resultados enviados pelo CI **sem plano** montam a run com os próprios casos enviados.
+- Resultados de uma **versão diferente** da execução aberta começam outra execução na mesma run.
+- A versão de correção só existe em bugs **Resolvidos** ou **Fechados**: reabrir o bug a apaga.
+- Listas enviadas pela API são **tudo ou nada**: com um item inválido, nenhum entra. Reenviar casos não duplica: um título que já está na suíte é só devolvido.
 
 ---
 
@@ -205,9 +253,12 @@ Quando não houver registro de organização, o sistema mostra uma tela de boas-
 | Planos de teste | Lista e montagem do plano, com escolha das versões |
 | Runs | Lista de runs e suas execuções |
 | Execução | Lista de casos à esquerda (cinza = não executado, verde = passou, vermelho = falhou) com os bugs ao final; um caso por vez à direita, com passos, botões de resultado e atalhos |
-| Bugs | Lista com filtros e detalhe |
+| Bugs | Lista com filtros, atalho para retestar, e detalhe com evidências, histórico e botões de situação |
+| Contas de teste | Contas do projeto com login e senha |
 | Bug report | Relatório da execução, com exportação em PDF |
-| Relatórios | Gráficos e exportação |
+| Importar casos | Envio da planilha, prévia com os problemas por linha e pedido pronto para IA |
+| Agente de IA | Passos para ligar o agente, download da skill e exemplos de pedido |
+| Relatórios | Filtros, números do período, bugs por mês, evolução da aprovação e tabelas por módulo, versão e responsável |
 | Configurações | Organização, usuários, projetos, tipos de caso, tokens de API |
 
 - **Temas:** claro e escuro, ambos usando a paleta da organização.
@@ -231,7 +282,7 @@ Quando não houver registro de organização, o sistema mostra uma tela de boas-
 | Auth | Própria, com **argon2id** e cookie de sessão | Simples em Go, sem dependência pesada |
 | Gráficos | **SVG gerado no servidor** | Sem JS de gráfico e funciona no PDF |
 | PDF | **CSS de impressão** | Evita embutir um Chromium |
-| Build | **GoReleaser** + imagem Docker distroless | Binário multiplataforma a cada tag |
+| Build | `make dist` no GitHub Actions + imagem Docker distroless | Binário multiplataforma a cada tag, sem ferramenta extra |
 
 ### Estrutura de pastas
 
@@ -244,7 +295,8 @@ internal/
 │   └── migrations/*.sql
 ├── service/                # casos de uso (telas e API usam os mesmos)
 ├── web/                    # handlers HTML + templates templ
-├── api/v1/                 # API REST (JSON + token)
+├── api/                    # API REST /api/v1 (JSON + token)
+├── agentkit/               # skill e pedidos para agentes de IA
 ├── auth/                   # sessões, argon2id, tokens
 ├── i18n/                   # traduções pt-BR e en
 └── assets/                 # CSS e JS compilados (embed.FS)

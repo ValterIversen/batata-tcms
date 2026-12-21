@@ -29,3 +29,18 @@ DELETE FROM login_attempts WHERE lower(email) = lower(?);
 
 -- name: DeleteOldLoginAttempts :exec
 DELETE FROM login_attempts WHERE at <= ?;
+
+-- name: CreatePasswordReset :exec
+INSERT INTO password_resets (token_hash, user_id, expires_at, created_at) VALUES (?, ?, ?, ?);
+
+-- name: GetPasswordResetUser :one
+SELECT user_id FROM password_resets WHERE token_hash = ? AND expires_at > ?;
+
+-- name: CountRecentPasswordResets :one
+SELECT COUNT(*) FROM password_resets WHERE user_id = ? AND created_at > ?;
+
+-- name: DeleteUserPasswordResets :exec
+DELETE FROM password_resets WHERE user_id = ?;
+
+-- name: DeleteExpiredPasswordResets :exec
+DELETE FROM password_resets WHERE expires_at <= ?;

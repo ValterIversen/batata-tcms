@@ -11,8 +11,8 @@ import (
 	"strings"
 )
 
-// MaxSize limita cada anexo. Prints e vídeos curtos cabem com folga.
-const MaxSize = 25 << 20 // 25 MiB
+// MaxSize limita cada anexo. Cabe a gravação de alguns minutos de tela.
+const MaxSize = 100 << 20 // 100 MiB
 
 // Storage grava os arquivos dentro de um diretório base.
 type Storage struct {

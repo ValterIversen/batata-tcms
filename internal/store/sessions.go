@@ -82,3 +82,42 @@ func (s *Store) ClearLoginAttempts(ctx context.Context, email string) error {
 func (s *Store) DeleteOldLoginAttempts(ctx context.Context, before time.Time) error {
 	return translate(s.q.DeleteOldLoginAttempts(ctx, before.Unix()))
 }
+
+// --- Recuperação de senha ---
+
+func (s *Store) CreatePasswordReset(ctx context.Context, tokenHash string, userID int64, expiresAt, now time.Time) error {
+	return translate(s.q.CreatePasswordReset(ctx, sqlcgen.CreatePasswordResetParams{
+		TokenHash: tokenHash,
+		UserID:    userID,
+		ExpiresAt: expiresAt.Unix(),
+		CreatedAt: now.Unix(),
+	}))
+}
+
+// PasswordResetUser devolve a conta dona de um pedido ainda válido.
+func (s *Store) PasswordResetUser(ctx context.Context, tokenHash string, now time.Time) (domain.User, error) {
+	userID, err := s.q.GetPasswordResetUser(ctx, sqlcgen.GetPasswordResetUserParams{
+		TokenHash: tokenHash,
+		ExpiresAt: now.Unix(),
+	})
+	if err != nil {
+		return domain.User{}, translate(err)
+	}
+	return s.GetUser(ctx, userID)
+}
+
+func (s *Store) CountRecentPasswordResets(ctx context.Context, userID int64, since time.Time) (int64, error) {
+	count, err := s.q.CountRecentPasswordResets(ctx, sqlcgen.CountRecentPasswordResetsParams{
+		UserID:    userID,
+		CreatedAt: since.Unix(),
+	})
+	return count, translate(err)
+}
+
+func (s *Store) DeleteUserPasswordResets(ctx context.Context, userID int64) error {
+	return translate(s.q.DeleteUserPasswordResets(ctx, userID))
+}
+
+func (s *Store) DeleteExpiredPasswordResets(ctx context.Context, now time.Time) error {
+	return translate(s.q.DeleteExpiredPasswordResets(ctx, now.Unix()))
+}

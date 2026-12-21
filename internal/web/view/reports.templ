@@ -11,64 +11,238 @@ type ProjectReportData struct {
 
 templ ProjectReportPage(p Page, data ProjectReportData) {
 	@AppLayout(p, p.T.T("reports.project")) {
-		<div class="mb-4 flex flex-wrap items-center justify-end gap-2">
+		<header class="mb-4 flex flex-wrap items-start justify-between gap-3">
+			<div>
+				<h2 class="text-lg font-semibold">{ p.T.T("reports.project") } · { data.Report.Project.Name }</h2>
+				<p class="mt-0.5 text-xs text-muted">{ p.T.T("report.generated_at", data.GeneratedAt) }</p>
+				// No papel não há barra de filtros, então o recorte vai escrito.
+				<p class="mt-0.5 hidden text-xs text-muted print:block">{ filterSummary(p, data.Report.Filter) }</p>
+			</div>
 			<div class="flex gap-2 print:hidden">
-				<a href={ templ.SafeURL(reportsURL(data.Report.Project.ID, "export.csv")) } class="btn-secondary btn-sm">
+				<a href={ templ.SafeURL(reportCSVURL(data.Report)) } class="btn-secondary btn-sm">
 					{ p.T.T("reports.export_csv") }
 				</a>
 				<button type="button" class="btn-primary btn-sm" onclick="window.print()">
 					{ p.T.T("report.print") }
 				</button>
 			</div>
-		</div>
-		<header class="mb-5">
-			<h2 class="text-lg font-semibold">{ p.T.T("reports.project") } · { data.Report.Project.Name }</h2>
-			<p class="mt-0.5 text-xs text-muted">{ p.T.T("report.generated_at", data.GeneratedAt) }</p>
 		</header>
-		<div class="mb-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-			@StatTile(p.T.T("reports.coverage"), percentLabel(data.Report.Coverage()), p.T.T("reports.coverage_hint"))
-			@StatTile(p.T.T("reports.cases"), countLabel(data.Report.TotalCases), casesHint(p, data.Report))
-			@StatTile(p.T.T("reports.executions"), countLabel(data.Report.TotalExecutions), executionsHint(p, data.Report))
-			@StatTile(p.T.T("reports.pending_bugs"), countLabel(data.Report.Bugs.PendingCount), bugsHint(p, data.Report))
+		@reportFilters(p, data.Report)
+		<div class="mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+			@StatTile(p.T.T("reports.coverage"), percentLabel(data.Report.Coverage()), coverageHint(p, data.Report))
+			@StatTile(p.T.T("exec.pass_rate"), passRateLabel(data.Report.Results), executionsHint(p, data.Report))
+			@StatTile(p.T.T("reports.bugs_created"), countLabel(data.Report.Bugs.Total), p.T.T("reports.open_now_hint", data.Report.OpenBugs))
+			@StatTile(p.T.T("reports.fix_time"), durationLabel(p, data.Report.FixTime), fixTimeHint(p, data.Report))
 		</div>
-		<section class="card mb-4 p-5">
+		<section class="card mb-4 break-inside-avoid p-5">
+			<div class="mb-3 flex flex-wrap items-start justify-between gap-3">
+				<div>
+					<h3 class="text-sm font-semibold">{ p.T.T("reports.bugs_per_month") }</h3>
+					<p class="mt-0.5 text-xs text-muted">{ p.T.T("reports.bugs_per_month_hint") }</p>
+				</div>
+				@monthlyLegend(p)
+			</div>
+			@MonthlyChart(p, data.Report.BugsPerMonth)
+		</section>
+		<section class="card mb-4 break-inside-avoid p-5">
 			<div class="mb-3">
 				<h3 class="text-sm font-semibold">{ p.T.T("reports.pass_rate_evolution") }</h3>
 				<p class="mt-0.5 text-xs text-muted">{ p.T.T("reports.pass_rate_hint") }</p>
 			</div>
-			@PassRateChart(p, data.Report.History)
+			@PassRateChart(p, data.Report.History())
 		</section>
 		<div class="mb-4 grid gap-4 lg:grid-cols-2">
-			<section class="card p-5">
-				<h3 class="mb-3 text-sm font-semibold">{ p.T.T("reports.bugs_by_severity") }</h3>
+			<section class="card break-inside-avoid p-5">
+				<h3 class="text-sm font-semibold">{ p.T.T("reports.bugs_by_severity") }</h3>
+				<p class="mb-3 mt-0.5 text-xs text-muted">{ p.T.T("reports.created_in_period") }</p>
 				@BarChart(severityBars(p, data.Report.Bugs))
 			</section>
-			<section class="card p-5">
-				<h3 class="mb-3 text-sm font-semibold">{ p.T.T("reports.bugs_by_status") }</h3>
+			<section class="card break-inside-avoid p-5">
+				<h3 class="text-sm font-semibold">{ p.T.T("reports.bugs_by_status") }</h3>
+				<p class="mb-3 mt-0.5 text-xs text-muted">{ p.T.T("reports.created_in_period") }</p>
 				@BarChart(bugStatusBars(p, data.Report.Bugs))
 			</section>
 		</div>
-		<section class="card mb-4 p-5">
-			<h3 class="mb-3 text-sm font-semibold">{ p.T.T("reports.bugs_per_week") }</h3>
-			@WeeklyChart(p, data.Report.BugsPerWeek)
-		</section>
-		if len(data.Report.History) > 0 {
+		@moduleTable(p, data.Report)
+		@versionTable(p, data.Report)
+		@assigneeTable(p, data.Report)
+		if len(data.Report.Executions) > 0 {
 			@executionTable(p, data.Report)
 		}
+	}
+}
+
+// reportFilters vale para a tela inteira e para o CSV.
+templ reportFilters(p Page, report domain.ProjectReport) {
+	<form method="get" class="card mb-4 flex flex-wrap items-end gap-2 p-3 print:hidden">
+		<select name="period" class="input w-auto" aria-label={ p.T.T("reports.period") }>
+			for _, period := range domain.ReportPeriods {
+				<option value={ string(period) } selected?={ report.Filter.Period == period }>
+					{ p.T.T("reports.period." + string(period)) }
+				</option>
+			}
+		</select>
+		if len(report.Versions) > 0 {
+			<select name="version" class="input w-auto" aria-label={ p.T.T("runs.build") }>
+				<option value="">{ p.T.T("bugs.all_versions") }</option>
+				for _, version := range report.Versions {
+					<option value={ version } selected?={ report.Filter.Version == version }>{ version }</option>
+				}
+			</select>
+		}
+		if len(report.Tags) > 0 {
+			<select name="tag" class="input w-auto" aria-label={ p.T.T("cases.tags") }>
+				<option value="">{ p.T.T("cases.all_tags") }</option>
+				for _, tag := range report.Tags {
+					<option value={ tag } selected?={ report.Filter.Tag == tag }>{ tag }</option>
+				}
+			</select>
+		}
+		<button type="submit" class="btn-secondary">{ p.T.T("reports.apply") }</button>
+		<a href={ templ.SafeURL(reportsURL(report.Project.ID)) } class="btn-secondary">{ p.T.T("cases.clear_filters") }</a>
+	</form>
+}
+
+// reportSection é um cartão com título, explicação e tabela. Sem nada a
+// mostrar, a explicação dá lugar a como começar a usar.
+templ reportSection(title, hint, empty string, hasRows bool) {
+	<section class="card mb-4 overflow-hidden">
+		<div class="border-line border-b px-5 py-3">
+			<h3 class="text-sm font-semibold">{ title }</h3>
+			<p class="mt-0.5 text-xs text-muted">
+				if hasRows {
+					{ hint }
+				} else {
+					{ empty }
+				}
+			</p>
+		</div>
+		if hasRows {
+			<div class="overflow-x-auto">
+				{ children... }
+			</div>
+		}
+	</section>
+}
+
+templ moduleTable(p Page, report domain.ProjectReport) {
+	@reportSection(p.T.T("reports.by_module"), p.T.T("reports.by_module_hint"), p.T.T("reports.by_module_empty"), hasModules(report)) {
+		<table class="w-full">
+			<thead class="border-line border-b bg-surface-2">
+				<tr>
+					<th class="table-header">{ p.T.T("reports.module") }</th>
+					<th class="table-header text-right">{ p.T.T("reports.cases") }</th>
+					<th class="table-header text-right">{ p.T.T("reports.covered") }</th>
+					<th class="table-header text-right">{ p.T.T("exec.pass_rate") }</th>
+					<th class="table-header text-right">{ p.T.T("reports.bugs_created") }</th>
+					<th class="table-header text-right">{ p.T.T("reports.severe") }</th>
+					<th class="table-header text-right">{ p.T.T("reports.open_now") }</th>
+				</tr>
+			</thead>
+			<tbody class="divide-line divide-y">
+				for _, row := range report.ByModule {
+					<tr class="hover:bg-surface-2">
+						<td class="table-cell">
+							if row.Tag == "" {
+								<span class="text-muted">{ p.T.T("reports.no_tag") }</span>
+							} else {
+								<a href={ templ.SafeURL(bugsFilterURL(report.Project.ID, "tag", row.Tag)) } class="hover:underline">
+									{ row.Tag }
+								</a>
+							}
+						</td>
+						<td class="table-cell text-right tabular-nums">{ countLabel(row.Cases) }</td>
+						<td class="table-cell text-right tabular-nums">{ countLabel(row.Covered) }</td>
+						<td class="table-cell text-right tabular-nums">{ passRateLabel(row.Results) }</td>
+						<td class="table-cell text-right tabular-nums">{ countLabel(row.Bugs) }</td>
+						<td class="table-cell text-right tabular-nums">{ countLabel(row.Severe) }</td>
+						<td class="table-cell text-right font-medium tabular-nums">{ countLabel(row.Open) }</td>
+					</tr>
+				}
+			</tbody>
+		</table>
+	}
+}
+
+templ versionTable(p Page, report domain.ProjectReport) {
+	@reportSection(p.T.T("reports.by_version"), p.T.T("reports.by_version_hint"), p.T.T("reports.by_version_empty"), hasVersions(report)) {
+		<table class="w-full">
+			<thead class="border-line border-b bg-surface-2">
+				<tr>
+					<th class="table-header">{ p.T.T("runs.build") }</th>
+					<th class="table-header text-right">{ p.T.T("reports.executions") }</th>
+					<th class="table-header text-right">{ p.T.T("exec.pass_rate") }</th>
+					<th class="table-header text-right">{ p.T.T("reports.found") }</th>
+					<th class="table-header text-right">{ p.T.T("reports.fixed") }</th>
+				</tr>
+			</thead>
+			<tbody class="divide-line divide-y">
+				for _, row := range report.ByVersion {
+					<tr class="hover:bg-surface-2">
+						<td class="table-cell">
+							if row.Version == "" {
+								<span class="text-muted">{ p.T.T("reports.no_version") }</span>
+							} else {
+								<a href={ templ.SafeURL(bugsFilterURL(report.Project.ID, "version", row.Version)) } class="hover:underline">
+									{ row.Version }
+								</a>
+							}
+						</td>
+						<td class="table-cell text-right tabular-nums">{ countLabel(row.Executions) }</td>
+						<td class="table-cell text-right tabular-nums">{ passRateLabel(row.Results) }</td>
+						<td class="table-cell text-right tabular-nums">{ countLabel(row.Found) }</td>
+						<td class="table-cell text-right tabular-nums">{ countLabel(row.Fixed) }</td>
+					</tr>
+				}
+			</tbody>
+		</table>
+	}
+}
+
+templ assigneeTable(p Page, report domain.ProjectReport) {
+	@reportSection(p.T.T("reports.by_assignee"), p.T.T("reports.by_assignee_hint"), p.T.T("reports.by_assignee_empty"), hasAssignees(report)) {
+		<table class="w-full">
+			<thead class="border-line border-b bg-surface-2">
+				<tr>
+					<th class="table-header">{ p.T.T("bugs.assignee") }</th>
+					<th class="table-header text-right">{ p.T.T("reports.open_now") }</th>
+					<th class="table-header text-right">{ p.T.T("reports.fixed") }</th>
+					<th class="table-header text-right">{ p.T.T("reports.reopened") }</th>
+					<th class="table-header text-right">{ p.T.T("reports.fix_time") }</th>
+				</tr>
+			</thead>
+			<tbody class="divide-line divide-y">
+				for _, row := range report.ByAssignee {
+					<tr class="hover:bg-surface-2">
+						<td class="table-cell">
+							if row.UserID == 0 {
+								<span class="text-muted">{ p.T.T("reports.no_assignee") }</span>
+							} else {
+								<a href={ templ.SafeURL(bugsFilterURL(report.Project.ID, "assignee", idString(row.UserID))) } class="hover:underline">
+									{ row.Name }
+								</a>
+							}
+						</td>
+						<td class="table-cell text-right font-medium tabular-nums">{ countLabel(row.Open) }</td>
+						<td class="table-cell text-right tabular-nums">{ countLabel(row.Fixed) }</td>
+						<td class="table-cell text-right tabular-nums">{ countLabel(row.Reopened) }</td>
+						<td class="table-cell text-right tabular-nums">{ durationLabel(p, row.FixTime) }</td>
+					</tr>
+				}
+			</tbody>
+		</table>
 	}
 }
 
 // executionTable é a tabela que acompanha o gráfico: quem não distingue as
 // cores, ou está lendo no papel, encontra os mesmos números aqui.
 templ executionTable(p Page, report domain.ProjectReport) {
-	<section class="card overflow-hidden">
-		<h3 class="border-line border-b px-5 py-3 text-sm font-semibold">
-			{ p.T.T("reports.execution_list") }
-		</h3>
+	@reportSection(p.T.T("reports.execution_list"), p.T.T("reports.execution_list_hint", len(report.History()), len(report.Executions)), "", true) {
 		<table class="w-full">
 			<thead class="border-line border-b bg-surface-2">
 				<tr>
 					<th class="table-header">{ p.T.T("runs.title") }</th>
+					<th class="table-header">{ p.T.T("runs.build") }</th>
 					<th class="table-header">{ p.T.T("reports.date") }</th>
 					<th class="table-header text-right">{ p.T.T("result.passed") }</th>
 					<th class="table-header text-right">{ p.T.T("result.failed") }</th>
@@ -78,9 +252,9 @@ templ executionTable(p Page, report domain.ProjectReport) {
 				</tr>
 			</thead>
 			<tbody class="divide-line divide-y">
-				for _, point := range reverseHistory(report.History) {
+				for _, point := range reverseHistory(report.History()) {
 					<tr class="hover:bg-surface-2">
-						<td class="table-cell">
+						<td class="table-cell min-w-48 print:min-w-0">
 							<a
 								href={ templ.SafeURL(executionURL(report.Project.ID, point.RunID, point.ExecutionID)) }
 								class="hover:underline"
@@ -88,6 +262,7 @@ templ executionTable(p Page, report domain.ProjectReport) {
 								{ point.RunName } · { p.T.T("runs.execution_number", point.Number) }
 							</a>
 						</td>
+						<td class="table-cell text-muted">{ point.Build }</td>
 						<td class="table-cell text-muted">{ longDate(point.Date) }</td>
 						<td class="table-cell text-right tabular-nums">{ countLabel(point.Progress.Passed) }</td>
 						<td class="table-cell text-right tabular-nums">{ countLabel(point.Progress.Failed) }</td>
@@ -100,7 +275,7 @@ templ executionTable(p Page, report domain.ProjectReport) {
 				}
 			</tbody>
 		</table>
-	</section>
+	}
 }
 
 // ExecutionReportData é o relatório de uma execução.
@@ -153,8 +328,8 @@ templ ExecutionReportPage(p Page, data ExecutionReportData) {
 				if data.Report.Run.Environment != "" {
 					· { data.Report.Run.Environment }
 				}
-				if data.Report.Run.Build != "" {
-					· { data.Report.Run.Build }
+				if data.Report.Execution.Build != "" {
+					· { data.Report.Execution.Build }
 				}
 				· { p.T.T("report.generated_at", data.GeneratedAt) }
 			</p>

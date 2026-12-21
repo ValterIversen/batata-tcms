@@ -2,6 +2,8 @@ package view
 
 import (
 	"fmt"
+	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -120,22 +122,33 @@ func barChartStyle(bar Bar) templ.SafeCSS {
 	return templ.SafeCSS(fmt.Sprintf("width:%d%%;background-color:%s;", width, bar.Color))
 }
 
-func columnStyle(count, max int) templ.SafeCSS {
-	height := domain.Percent(count, max)
-	if count > 0 && height < 4 {
-		height = 4
+// columnStyle dá a altura da coluna, descontada a linha do valor escrito acima
+// dela, para que todas fiquem na mesma escala.
+func columnStyle(count, highest int, color string) templ.SafeCSS {
+	ratio := 0.0
+	if highest > 0 {
+		ratio = float64(count) / float64(highest)
 	}
-	color := "var(--chart-notrun)"
-	if count > 0 {
-		color = "var(--chart-failed)"
-	}
-	return templ.SafeCSS(fmt.Sprintf("height:%d%%;background-color:%s;", height, color))
+	return templ.SafeCSS(fmt.Sprintf("height:calc((100%% - 1.25rem) * %.3f);background-color:%s;", ratio, color))
 }
 
-// Geometria do gráfico de linha: 640x200 com margem para o marcador não ser
+func maxPerMonth(points []domain.MonthPoint) int {
+	highest := 0
+	for _, point := range points {
+		highest = max(highest, point.Created, point.Fixed)
+	}
+	return highest
+}
+
+// monthLabel escreve o mês como "dez/26".
+func monthLabel(p Page, month time.Time) string {
+	return p.T.T("month."+strconv.Itoa(int(month.Month()))) + month.Format("/06")
+}
+
+// Geometria do gráfico de linha: 800x200 com margem para o marcador não ser
 // cortado nas pontas.
 const (
-	chartWidth  = 640.0
+	chartWidth  = 800.0
 	chartHeight = 200.0
 	chartPad    = 10.0
 	// chartAxis é a faixa reservada aos rótulos 0%, 50% e 100%.
@@ -174,26 +187,83 @@ func pointTooltip(p Page, point domain.ExecutionPoint) string {
 	)
 }
 
-func weekTooltip(p Page, point domain.WeekPoint) string {
-	return shortDate(point.Start) + ": " + strconv.Itoa(point.Count)
-}
-
 func shortExecutionLabel(point domain.ExecutionPoint) string {
 	return point.RunName + " #" + strconv.FormatInt(point.Number, 10)
 }
 
-func shortDate(t time.Time) string { return t.Format("02/01") }
+// As datas são guardadas em UTC e exibidas no fuso do servidor (variável TZ).
+func longDate(t time.Time) string { return t.Local().Format("02/01/2006") }
 
-func longDate(t time.Time) string { return t.Format("02/01/2006") }
+// passRateLabel deixa um traço quando nada foi executado: 0% diria que tudo
+// falhou.
+func passRateLabel(progress domain.Progress) string {
+	if progress.Executed() == 0 {
+		return "—"
+	}
+	return percentLabel(progress.PassRate())
+}
+
+// durationLabel arredonda o tempo de correção para horas ou dias.
+func durationLabel(p Page, d time.Duration) string {
+	hours := int(d.Round(time.Hour).Hours())
+	switch {
+	case d == 0:
+		return "—"
+	case hours < 1:
+		return p.T.T("reports.under_an_hour")
+	case hours < 48:
+		return p.T.T("reports.hours", hours)
+	default:
+		return p.T.T("reports.days", (hours+12)/24)
+	}
+}
 
 func percentLabel(percent int) string { return strconv.Itoa(percent) + "%" }
 
 func reportsURL(projectID int64, suffix ...string) string {
-	url := projectURL(projectID, "reports")
-	for _, s := range suffix {
-		url += "/" + s
+	return projectURL(projectID, append([]string{"reports"}, suffix...)...)
+}
+
+// reportCSVURL leva os filtros da tela para a planilha.
+func reportCSVURL(report domain.ProjectReport) string {
+	query := url.Values{"period": {string(report.Filter.Period)}}
+	if report.Filter.Version != "" {
+		query.Set("version", report.Filter.Version)
 	}
-	return url
+	if report.Filter.Tag != "" {
+		query.Set("tag", report.Filter.Tag)
+	}
+	return reportsURL(report.Project.ID, "export.csv") + "?" + query.Encode()
+}
+
+func bugsFilterURL(projectID int64, filter, value string) string {
+	return bugsURL(projectID) + "?" + url.Values{filter: {value}}.Encode()
+}
+
+// filterSummary escreve o recorte do relatório por extenso.
+func filterSummary(p Page, filter domain.ReportFilter) string {
+	parts := []string{p.T.T("reports.period." + string(filter.Period))}
+	if filter.Version != "" {
+		parts = append(parts, p.T.T("runs.build")+" "+filter.Version)
+	}
+	if filter.Tag != "" {
+		parts = append(parts, p.T.T("reports.module")+" "+filter.Tag)
+	}
+	return strings.Join(parts, " · ")
+}
+
+// Uma tabela só com a linha "sem tag", "sem versão" ou "sem responsável" não
+// diz nada: no lugar dela vai a dica de como preencher.
+func hasModules(report domain.ProjectReport) bool {
+	return slices.ContainsFunc(report.ByModule, func(row domain.ModuleRow) bool { return row.Tag != "" })
+}
+
+func hasVersions(report domain.ProjectReport) bool {
+	return slices.ContainsFunc(report.ByVersion, func(row domain.VersionRow) bool { return row.Version != "" })
+}
+
+func hasAssignees(report domain.ProjectReport) bool {
+	return slices.ContainsFunc(report.ByAssignee, func(row domain.AssigneeRow) bool { return row.UserID != 0 })
 }
 
 // reverseHistory mostra as execuções mais recentes primeiro na tabela, ao
@@ -207,36 +277,31 @@ func reverseHistory(points []domain.ExecutionPoint) []domain.ExecutionPoint {
 }
 
 // Dicas dos cartões de número: explicam o valor sem precisar de outro gráfico.
-func casesHint(p Page, report domain.ProjectReport) string {
-	return fmt.Sprintf("%d %s · %d %s",
-		report.ReadyCases, p.T.T("reports.ready"),
-		report.DraftCases, p.T.T("reports.drafts"),
-	)
+func coverageHint(p Page, report domain.ProjectReport) string {
+	hint := p.T.T("reports.coverage_hint", report.CoveredCases, countCases(p, report.TotalCases))
+	if report.DraftCases > 0 {
+		hint += " · " + p.T.T("reports.drafts", report.DraftCases)
+	}
+	return hint
 }
 
 func executionsHint(p Page, report domain.ProjectReport) string {
-	return fmt.Sprintf("%s · %d %s",
-		countRuns(p, report.TotalRuns),
-		report.OpenExecutions, p.T.T("reports.open_executions"),
-	)
-}
-
-func countRuns(p Page, n int) string {
-	if n == 1 {
-		return p.T.T("count.runs_one", n)
+	hint := countExecutions(p, len(report.Executions))
+	if report.OpenExecutions > 0 {
+		hint += " · " + p.T.T("reports.open_executions", report.OpenExecutions)
 	}
-	return p.T.T("count.runs_many", n)
+	return hint
 }
 
-func countBugs(p Page, n int) string {
+func fixTimeHint(p Page, report domain.ProjectReport) string {
+	return p.T.T("reports.fix_time_hint", report.FixedBugs, report.ReopenedBugs)
+}
+
+func countExecutions(p Page, n int) string {
 	if n == 1 {
-		return p.T.T("count.bugs_one", n)
+		return p.T.T("count.executions_one", n)
 	}
-	return p.T.T("count.bugs_many", n)
-}
-
-func bugsHint(p Page, report domain.ProjectReport) string {
-	return countBugs(p, report.Bugs.Total)
+	return p.T.T("count.executions_many", n)
 }
 
 func passRateHint(p Page, progress domain.Progress) string {
@@ -264,9 +329,9 @@ func pendingBugsHint(p Page, bugs []domain.Bug) string {
 func methodBadgeClass(method string) string {
 	switch method {
 	case "GET":
-		return "bg-brand/15 text-brand"
+		return "bg-brand/15 text-brand-text"
 	case "POST":
-		return "bg-accent/15 text-accent"
+		return "bg-accent/15 text-accent-text"
 	default:
 		return "bg-surface-3 text-muted"
 	}

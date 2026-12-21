@@ -12,12 +12,10 @@ templ head(p Page, title string) {
 	<title>{ title } · { p.T.T("app.name") }</title>
 	<link rel="icon" href="/static/favicon.svg" type="image/svg+xml"/>
 	<link rel="stylesheet" href={ assetURL("app.css") }/>
-	<style type="text/css">
-		@templ.Raw(cssVars(p.Org))
-	</style>
-	<script>
-		@templ.Raw(themeScript)
-	</script>
+	// O templ não avalia expressões dentro de <style> e <script>, então as tags
+	// vão junto com o conteúdo.
+	@templ.Raw("<style>" + cssVars(p.Org) + "</style>")
+	@templ.Raw("<script>" + themeScript + "</script>")
 	<script src="/static/htmx.min.js" defer></script>
 	<script src="/static/alpine.min.js" defer></script>
 }
@@ -79,7 +77,7 @@ templ AppLayout(p Page, title string) {
 
 templ sidebar(p Page) {
 	<aside
-		class="border-line bg-surface hidden border-b lg:block lg:min-h-screen lg:w-60 lg:border-r"
+		class="border-line bg-surface hidden border-b lg:sticky lg:top-0 lg:block lg:h-screen lg:w-60 lg:shrink-0 lg:overflow-y-auto lg:border-r"
 		x-bind:class="{ '!block': menu }"
 	>
 		<div class="flex items-center gap-2.5 px-4 py-4 lg:px-5">
@@ -92,6 +90,8 @@ templ sidebar(p Page) {
 				@navLink(p, p.ProjectSection("plans"), p.T.T("plans.title"), iconClipboard())
 				@navLink(p, p.ProjectSection("runs"), p.T.T("runs.title"), iconPlay())
 				@navLink(p, p.ProjectSection("bugs"), p.T.T("bugs.title"), iconBug())
+				@navLink(p, p.ProjectSection("accounts"), p.T.T("accounts.title"), iconKey())
+				@navLink(p, p.ProjectSection("agent"), p.T.T("agent.title"), iconSparkles())
 				@navLink(p, p.ProjectSection("reports"), p.T.T("reports.title"), iconChart())
 				if p.Access.CanAdmin() {
 					@navLink(p, p.ProjectSection(""), p.T.T("nav.project_settings"), iconSliders())
@@ -128,7 +128,7 @@ templ navLink(p Page, href, label string, icon templ.Component) {
 }
 
 templ topbar(p Page, title string) {
-	<header class="border-line bg-surface sticky top-0 z-10 border-b">
+	<header class="border-line bg-surface sticky top-0 z-10 border-b print:hidden">
 		<div class="mx-auto flex w-full max-w-6xl items-center gap-3 px-4 py-3 sm:px-6 lg:px-8">
 			<button
 				type="button"
@@ -144,7 +144,7 @@ templ topbar(p Page, title string) {
 				<div class="flex items-center gap-3">
 					<span class="hidden text-sm text-muted sm:inline">{ p.User.Name }</span>
 					<div
-						class="flex size-8 items-center justify-center rounded-full text-xs font-semibold text-white"
+						class="flex size-8 items-center justify-center rounded-full text-xs font-semibold text-(--on-primary)"
 						style="background-color: var(--org-primary)"
 						title={ p.User.Email }
 					>
@@ -175,7 +175,7 @@ templ Logo(p Page, size int) {
 		/>
 	} else {
 		<div
-			class="flex items-center justify-center rounded-lg font-semibold text-white"
+			class="flex items-center justify-center rounded-lg font-semibold text-(--on-primary)"
 			style={ logoFallbackStyle(size) }
 		>
 			{ initials(orgOrAppName(p)) }
