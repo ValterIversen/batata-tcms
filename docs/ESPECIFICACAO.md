@@ -76,7 +76,7 @@ Quando não houver registro de organização, o sistema mostra uma tela de boas-
 | **Conta de teste** | Login e senha de um usuário do sistema testado, cadastrados no projeto e usados por vários casos |
 | **Tipo de caso de teste** | Cadastro configurável com apenas um nome (ex.: End-to-end, Carga, Performance, Smoke, Segurança) |
 | **Plano de teste** | Conjunto nomeado de casos com **versões fixadas**, reutilizável em várias runs |
-| **Run** | A definição de um ciclo de teste (ex.: "Regressivo v3.2", "Cartão 5213") com seu conjunto de casos |
+| **Run** | A definição de um ciclo de teste (ex.: "Regressivo v3.2", "Cartão 123") com seu conjunto de casos |
 | **Execução** | Uma tentativa de rodar a run. A mesma run pode ser executada várias vezes ("Regressivo v3.2 — Execução 1", "Execução 2") |
 | **Resultado** | O status de um caso dentro de uma execução: Passou, Falhou, Bloqueado, Pulado ou Não executado |
 | **Bug** | Um defeito encontrado, com título, descrição, passo a passo, resultado esperado e anexos |
