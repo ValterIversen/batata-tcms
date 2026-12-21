@@ -9,3 +9,4 @@
 internal/assets/static/app.css
 .env
 .DS_Store
+.claude/settings.json
