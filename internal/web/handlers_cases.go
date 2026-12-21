@@ -177,6 +177,12 @@ func (s *Server) handleCaseDetail(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	related, err := s.svc.DocsForTags(r.Context(), *p.User, project.ID, version.Tags)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+
 	s.render(w, r, view.CaseDetailPage(p, view.CaseDetailData{
 		Project:   project,
 		Access:    access,
@@ -185,6 +191,7 @@ func (s *Server) handleCaseDetail(w http.ResponseWriter, r *http.Request) {
 		History:   history,
 		SuiteName: suiteName(suites, testCase.SuiteID),
 		Suites:    suites,
+		Docs:      related,
 	}))
 }
 

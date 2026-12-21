@@ -94,6 +94,10 @@ func (s *Server) handleExecutionDetail(w http.ResponseWriter, r *http.Request) {
 		}
 		data.Current = &result
 		data.Version = &version
+		if data.Docs, err = s.svc.DocsForTags(r.Context(), *p.User, project.ID, version.Tags); err != nil {
+			s.fail(w, r, err)
+			return
+		}
 
 		if next, ok := domain.NextPendingCase(results, caseID, p.User.ID); ok && next != caseID {
 			data.NextCase = next

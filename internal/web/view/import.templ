@@ -177,7 +177,7 @@ templ AgentPage(p Page, data AgentData) {
 			@agentStep("3", p.T.T("agent.step_ask")) {
 				<p class="text-sm text-muted">{ p.T.T("agent.step_ask_hint") }</p>
 				<dl class="mt-3 space-y-4">
-					for _, example := range []string{"map", "ticket", "plan", "retest"} {
+					for _, example := range []string{"docs", "map", "ticket", "plan", "retest"} {
 						<div>
 							<dt class="text-sm font-medium">{ p.T.T("agent.use_" + example) }</dt>
 							<dd>

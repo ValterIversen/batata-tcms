@@ -402,13 +402,9 @@ func DecodeSheet(content []byte) string {
 	return strings.ReplaceAll(text.String(), "\r\n", "\n")
 }
 
-var unaccent = strings.NewReplacer(
-	"á", "a", "à", "a", "â", "a", "ã", "a", "é", "e", "ê", "e", "í", "i", "ó", "o", "ô", "o", "õ", "o", "ú", "u", "ü", "u", "ç", "c",
-)
-
-func fold(value string) string {
-	return unaccent.Replace(strings.ToLower(strings.TrimSpace(value)))
-}
+// fold compara nomes escritos à mão: sem acento, sem maiúsculas e sem espaço
+// sobrando.
+func fold(value string) string { return domain.Fold(strings.TrimSpace(value)) }
 
 // foldHeader ignora também o que costuma enfeitar um cabeçalho, como "Título *"
 // e "test_data".

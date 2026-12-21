@@ -151,8 +151,8 @@ func TestSkillExamplesWork(t *testing.T) {
 				return strings.NewReplacer("APP-12", "APP-1", "APP-B7", "APP-B1", "executions/ID", "executions/"+execution, `"execution_id": 34`, `"execution_id": `+execution).Replace(value)
 			}
 			calls := curlCall.FindAllStringSubmatch(text, -1)
-			if len(calls) != 8 {
-				t.Fatalf("esperadas 8 chamadas na skill, encontradas %d", len(calls))
+			if len(calls) != 11 {
+				t.Fatalf("esperadas 11 chamadas na skill, encontradas %d", len(calls))
 			}
 			for _, call := range calls {
 				method, path, rest := call[1], real(call[2]), call[3]

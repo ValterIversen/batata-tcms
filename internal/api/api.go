@@ -48,6 +48,12 @@ func (s *Server) Routes() http.Handler {
 			r.Get("/", s.handleProject)
 			r.Get("/accounts", s.handleAccounts)
 
+			r.Get("/docs", s.handleDocList)
+			r.Post("/docs", s.handleDocPropose)
+			r.Get("/docs/export.zip", s.handleDocExport)
+			r.Post("/docs/attachments", s.handleDocAttachment)
+			r.Get("/docs/{docID}", s.handleDoc)
+
 			r.Get("/cases", s.handleCaseList)
 			r.Post("/cases", s.handleCaseCreate)
 			r.Get("/cases/{caseKey}", s.handleCase)

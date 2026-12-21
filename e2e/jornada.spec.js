@@ -152,6 +152,52 @@ test('abre o bug a partir da falha e encerra a execução', async () => {
   await expect(page.getByText('Pedido pago não cancela').first()).toBeVisible();
 });
 
+test('documenta o módulo, e a página aparece no caso da mesma tag', async () => {
+  await page.goto('/projects/1/docs');
+  await page.getByRole('link', { name: 'Modelo de módulo' }).click();
+  await expect(page.locator('[name=body]')).toHaveValue(/RN-01/);
+  await page.locator('[name=title]').fill('Checkout');
+  await page.getByRole('button', { name: 'Publicar' }).click();
+  await expect(page.locator('#rn-01')).toBeVisible();
+
+  // Uma página dentro da outra, escrita com os botões e com uma imagem colada.
+  await page.getByRole('button', { name: 'Ações' }).click();
+  await page.getByRole('link', { name: 'Nova página dentro desta' }).click();
+  await page.locator('[name=title]').fill('Cupom');
+  const body = page.locator('[name=body]');
+  await body.fill('Um por pedido');
+  await body.selectText();
+  await page.getByRole('button', { name: 'Negrito' }).click();
+  await expect(body).toHaveValue('**Um por pedido**');
+  await body.press('End');
+  await body.press('Enter');
+  await body.evaluate((input) => {
+    const clipboardData = new DataTransfer();
+    clipboardData.items.add(new File(['imagem'], 'tela.png', { type: 'image/png' }));
+    input.dispatchEvent(new ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true }));
+  });
+  await expect(body).toHaveValue(/!\[tela\.png\]\(\/attachments\/\d+\)$/);
+  await body.pressSequentially(' e segue');
+  await expect(body).toHaveValue(/!\[tela\.png\]\(\/attachments\/\d+\) e segue$/);
+  // Desfazer e refazer passam pela imagem sem embaralhar o texto.
+  const written = await body.inputValue();
+  for (let i = 0; i < 3; i++) await body.press('ControlOrMeta+z');
+  await expect(body).toHaveValue('Um por pedido');
+  for (let i = 0; i < 3; i++) await body.press('ControlOrMeta+Shift+z');
+  await expect(body).toHaveValue(written);
+  await page.getByRole('button', { name: 'Ver como fica' }).click();
+  await expect(page.locator('[data-doc-preview] strong')).toHaveText('Um por pedido');
+  await page.getByRole('button', { name: '+ cupom' }).click();
+  await page.getByRole('button', { name: 'Publicar' }).click();
+  await expect(page.getByRole('navigation', { name: 'Páginas' }).getByRole('link', { name: 'Cupom' })).toBeVisible();
+  await expect(page.getByRole('navigation', { name: 'Breadcrumb' })).toContainText('Checkout');
+
+  await page.getByRole('link', { name: 'Casos de teste: 1' }).click();
+  await page.getByRole('link', { name: 'Recusar cupom vencido' }).click();
+  await page.locator('main').getByRole('link', { name: 'Cupom', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Cupom', level: 2 })).toBeVisible();
+});
+
 test('recebe os resultados do CI pela API', async ({ request }) => {
   await page.goto('/account/tokens');
   await page.locator('[name=name]').fill('CI');

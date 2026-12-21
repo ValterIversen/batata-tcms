@@ -1,6 +1,6 @@
 ---
 name: {{.Slug}}
-description: {{quote (printf "Tests the %s project and records everything in Batata TCMS. Use it to map the test cases of a module, test a ticket or task, run a plan or suite, retest fixed bugs and report bugs with evidence." .Name)}}
+description: {{quote (printf "Tests the %s project, reads its documentation and records everything in Batata TCMS. Use it to understand a module before testing or developing, document modules, flows and business rules, map test cases, test a ticket or task, run a plan or suite, retest fixed bugs and report bugs with evidence." .Name)}}
 ---
 
 # Testing {{.Name}} with Batata TCMS
@@ -37,15 +37,78 @@ names that already exist instead of creating similar ones.
 
 - `401`: the `BATATA_TOKEN` variable is empty or the token was revoked. Ask for a
   new one at {{.BaseURL}}/account/tokens.
-- `"can_write": false`: the person is a Viewer in the project. You can read, and mark
-  a bug assigned to them as resolved. Nothing else.
+- `"can_write": false`: the person is a Viewer in the project. You can read, propose
+  documentation and mark a bug assigned to them as resolved. Nothing else.
+
+## Understand a module
+
+Before mapping, testing, fixing or developing, read what the team already wrote:
+
+```bash
+curl -sS "{{.BaseURL}}/api/v1/projects/{{.Key}}/docs?q=coupon&body=true" -H "Authorization: Bearer $BATATA_TOKEN"
+```
+
+Without `q`, you get the whole tree. `path=Checkout` returns a page with the ones
+inside it, and `tag=coupon`, the ones of the module.
+
+- Rules are numbered, like BR-03. Name the rule and the page in the case and in the
+  bug: "Breaks BR-03 of Checkout / Coupon".
+- `"version": 0` is a text nobody approved: do not treat it as the truth.
+- `"needs_review": true` is a page nobody has checked for months: confirm it in the
+  system before trusting it.
+- If the documentation and the system disagree, do not choose on your own. Show what
+  each one says and ask which is right: either it is a bug, or the text is outdated.
+
+## Document a module
+
+When asked to document a module, a flow or a business rule, or to update a page.
+
+1. Check what already exists, as in "Understand a module". Complete the existing
+   page instead of creating a similar one.
+2. Read the code of the module, if you have access, and use the module in the test
+   environment.
+3. Write for someone who has never seen the system: what it is, who uses it, how it
+   works, business rules, errors and what it depends on. One page per module or flow,
+   with pages inside for the big parts.
+4. Write one rule per line, starting at BR-01, with the exact value. Do not renumber
+   the existing ones: cases and bugs refer to the number.
+5. Do not make things up. What you did not confirm goes under "Open questions".
+6. Do not write passwords, tokens or data from real people.
+7. Send the complete text of the page, because it replaces the current one:
+
+```bash
+curl -sS -X POST "{{.BaseURL}}/api/v1/projects/{{.Key}}/docs" \
+  -H "Authorization: Bearer $BATATA_TOKEN" -H "Content-Type: application/json" \
+  -d @- <<'JSON'
+{"docs": [{
+  "path": "Checkout / Discount coupon",
+  "tags": ["coupon"],
+  "note": "First version, from the cart screen and the code.",
+  "body": "The customer applies a code in the cart and pays less.\n\n## Business rules\n\n- **BR-01** Each order takes one coupon.\n- **BR-02** An expired coupon is rejected with the message \"Coupon expired\".\n\n## Open questions\n\n- [ ] Does the coupon apply to shipping?"
+}]}
+JSON
+```
+
+   To add a screenshot, send the file and paste the `markdown` field of the response
+   into the text. To link one page to another, use its `link` field:
+
+```bash
+curl -sS -X POST "{{.BaseURL}}/api/v1/projects/{{.Key}}/docs/attachments" \
+  -H "Authorization: Bearer $BATATA_TOKEN" -F "file=@cart.png"
+```
+
+8. Hand over the review link: {{.BaseURL}}/projects/{{.ID}}/docs
+
+What you send is a **proposal**: it only counts after a person approves it on the
+screen. Sending again replaces your previous proposal. If the page already has a
+proposal from someone else (`err.doc_pending`), say so instead of insisting.
 
 ## Map a module
 
 When asked to create, map or import test cases.
 
-1. Read the code of the module, if you have access: screens, routes, validations,
-   error messages and permission rules.
+1. Read the documentation of the module and, if you have access, the code: screens,
+   routes, validations, error messages and permission rules.
 2. Use the module in the test environment. Start with the main path and then
    explore: empty field, boundary value, duplicate data, invalid format, double
    click, going back and reloading, and profiles with different permissions.
@@ -92,14 +155,16 @@ How to write a good case:
 - **tags**: the module name, used to filter, build runs and create reports.
 - **priority**: `critical` for what stops the business or involves money, data or
   access; `high` for the main path; `medium` for variations; `low` for details.
-- Do not make up rules. If the right behavior is not clear in the code or on the
-  screen, write "To confirm:" in the description and tell the person.
+- Do not make up rules. If the right behavior is not clear in the documentation, in
+  the code or on the screen, write "To confirm:" in the description and tell the
+  person.
 
 ## Test a ticket
 
 When given a ticket, a task or a fix to test.
 
-1. List the acceptance criteria. If the ticket does not say what is expected, ask.
+1. List the acceptance criteria. If neither the ticket nor the documentation of the
+   module says what is expected, ask.
 2. If you have access to the code, check what changed and what else uses it.
 3. Look for cases that already cover the ticket, by tag, suite or text.
 4. Create the missing ones, as in "Map a module", and ask for approval.
@@ -175,10 +240,11 @@ curl -sS -X POST "{{.BaseURL}}/api/v1/projects/{{.Key}}/bugs/{{.Key}}-B7/attachm
   -H "Authorization: Bearer $BATATA_TOKEN" -F "file=@expired-coupon.png"
 ```
 
-The version, environment and tags come from the execution and the case. Severity
-measures impact: `critical` for loss of data or money, or the system being down;
-`high` for a broken main feature; `medium` for an error with a workaround; `low`
-for a visual or text detail.
+If the failure breaks a documented rule, name it in `expected`. The version,
+environment and tags come from the execution and the case. Severity measures
+impact: `critical` for loss of data or money, or the system being down; `high` for a
+broken main feature; `medium` for an error with a workaround; `low` for a visual or
+text detail.
 
 Before attaching, check that the evidence does not show a token, a password or
 data from a real person.
@@ -203,4 +269,5 @@ Summarize for the person, with the links from the `url` field:
 - how many cases passed, failed and were blocked;
 - the bugs reported, from most to least severe;
 - what was not tested and why;
+- what is missing or looks wrong in the documentation;
 - the data you created that was left in the environment.

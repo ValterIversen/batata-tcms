@@ -40,6 +40,11 @@ func (a Access) CanEdit() bool {
 	return a.IsRoot || (a.Member && (a.Role == RoleAdmin || a.Role == RoleMember))
 }
 
+// CanDocument permite escrever na documentação. Vale também para o Leitor, que
+// costuma ser o desenvolvedor: é ele quem conhece o módulo por dentro, e toda
+// alteração fica no histórico. Arquivar e excluir continuam com quem edita.
+func (a Access) CanDocument() bool { return a.CanView() }
+
 // CanAdmin permite configurar o projeto, gerenciar membros e excluir
 // definitivamente registros arquivados.
 func (a Access) CanAdmin() bool {

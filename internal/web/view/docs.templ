@@ -1,0 +1,876 @@
+package view
+
+import (
+	"github.com/valteriversen/batata-tcms/internal/docs"
+	"github.com/valteriversen/batata-tcms/internal/domain"
+)
+
+// docsLayout é a moldura da documentação: a árvore à esquerda e o conteúdo ao
+// lado. No celular a árvore fica recolhida, para o texto aparecer primeiro.
+templ docsLayout(p Page, title string, frame DocsFrame, headings []docs.Heading) {
+	@AppLayout(p, title) {
+		<script src={ string(assetURL("dnd.js")) } defer></script>
+		<div class="grid items-start gap-4 lg:grid-cols-[17rem_1fr]" x-data="{ tree: false }">
+			<div class="lg:sticky lg:top-20 lg:max-h-[calc(100vh-6rem)] lg:overflow-y-auto print:hidden">
+				<button
+					type="button"
+					class="btn-secondary w-full lg:hidden"
+					x-on:click="tree = !tree"
+					x-bind:aria-expanded="tree"
+				>
+					@iconBook()
+					{ p.T.T("docs.pages") }
+				</button>
+				<div class="mt-2 hidden space-y-3 lg:mt-0 lg:block" x-bind:class="{ '!block': tree }">
+					@docTree(p, frame)
+					if len(headings) > 1 {
+						<nav class="card p-3" aria-label={ p.T.T("docs.on_page") }>
+							<h3 class="mb-1 px-2 text-xs font-semibold uppercase tracking-wide text-muted">{ p.T.T("docs.on_page") }</h3>
+							for _, heading := range headings {
+								<a
+									href={ templ.SafeURL("#" + heading.ID) }
+									class={ "block truncate rounded-lg px-2 py-1 text-sm text-muted hover:bg-surface-3 hover:text-body", templ.KV("pl-5", heading.Level == 3) }
+									x-on:click="tree = false"
+								>
+									{ heading.Text }
+								</a>
+							}
+						</nav>
+					}
+				</div>
+			</div>
+			<div class="min-w-0">
+				{ children... }
+			</div>
+		</div>
+	}
+}
+
+templ docTree(p Page, frame DocsFrame) {
+	<nav class="card p-3" aria-label={ p.T.T("docs.pages") }>
+		<div class="mb-2 flex items-center justify-between px-1">
+			<a
+				href={ templ.SafeURL(docsURL(frame.Project.ID)) }
+				class="text-xs font-semibold uppercase tracking-wide text-muted hover:text-body"
+				if frame.Access.CanDocument() {
+					data-drop-target="0"
+					data-drop-doc-url={ docsURL(frame.Project.ID, "__id__", "move") }
+				}
+			>
+				{ p.T.T("docs.pages") }
+			</a>
+			if frame.Access.CanDocument() {
+				<a
+					href={ templ.SafeURL(newDocURL(frame.Project.ID, 0, "")) }
+					class="btn-secondary btn-sm"
+					title={ p.T.T("docs.new") }
+					aria-label={ p.T.T("docs.new") }
+				>
+					@iconPlus()
+				</a>
+			}
+		</div>
+		if len(frame.Tree) == 0 {
+			<p class="px-1 py-2 text-xs text-muted">{ p.T.T("docs.empty_tree") }</p>
+		} else {
+			<ul class="flex flex-col gap-0.5">
+				for _, node := range frame.Tree {
+					@docNode(p, frame, node)
+				}
+			</ul>
+		}
+	</nav>
+}
+
+templ docNode(p Page, frame DocsFrame, node *domain.DocNode) {
+	<li x-data={ docNodeState(frame, node) }>
+		<div
+			class={ "group flex items-center rounded-lg hover:bg-surface-3", templ.KV("bg-surface-3", node.Page.ID == frame.Current) }
+			if frame.Access.CanDocument() {
+				draggable="true"
+				data-drag-kind="doc"
+				data-drag-id={ idString(node.Page.ID) }
+				data-drop-target={ idString(node.Page.ID) }
+				data-drop-doc-url={ docsURL(frame.Project.ID, "__id__", "move") }
+			}
+		>
+			if len(node.Children) > 0 {
+				<button
+					type="button"
+					class="flex h-8 w-5 shrink-0 items-center justify-center text-muted hover:text-body"
+					x-on:click="open = !open"
+					x-bind:aria-expanded="open"
+					aria-label={ p.T.T("docs.toggle", node.Page.Title) }
+				>
+					<span class={ "transition-transform", templ.KV("rotate-90", frame.open(node)) } x-bind:class="{ 'rotate-90': open }">
+						@iconChevron()
+					</span>
+				</button>
+			} else {
+				<span class="w-5 shrink-0"></span>
+			}
+			<a
+				href={ templ.SafeURL(docURL(frame.Project.ID, node.Page.ID)) }
+				class={ "min-w-0 flex-1 truncate py-1.5 pr-2 text-sm", templ.KV("font-medium", node.Page.ID == frame.Current), templ.KV("text-muted italic", !node.Page.Published()) }
+				title={ node.Page.Title }
+				if node.Page.ID == frame.Current {
+					aria-current="page"
+				}
+			>
+				{ node.Page.Title }
+			</a>
+			if node.Page.Pending {
+				<a
+					href={ templ.SafeURL(docURL(frame.Project.ID, node.Page.ID, "proposal")) }
+					class="mr-1.5 size-2 shrink-0 rounded-full bg-brand"
+					title={ p.T.T("docs.has_proposal") }
+				>
+					<span class="sr-only">{ p.T.T("docs.has_proposal") }</span>
+				</a>
+			}
+		</div>
+		if len(node.Children) > 0 {
+			<ul class="border-line ml-2.5 flex flex-col gap-0.5 border-l pl-1" x-show="open" x-cloak?={ !frame.open(node) }>
+				for _, child := range node.Children {
+					@docNode(p, frame, child)
+				}
+			</ul>
+		}
+	</li>
+}
+
+// DocHomePage é a entrada da documentação.
+templ DocHomePage(p Page, data DocHomeData) {
+	@docsLayout(p, p.T.T("docs.title"), data.DocsFrame, nil) {
+		if data.ShowArchived {
+			@docArchivedList(p, data)
+		} else if len(data.Pages) == 0 {
+			@docStart(p, data)
+		} else {
+			@docSearch(p, data)
+			if data.searching() {
+				@docMatches(p, data)
+			} else {
+				<div class="space-y-4">
+					@docWaiting(p, data)
+					@docShortList(p, data.DocsFrame, p.T.T("docs.to_review"), p.T.T("docs.to_review_hint"), data.stale(), true)
+					@docShortList(p, data.DocsFrame, p.T.T("docs.recent"), "", data.recent(), false)
+				</div>
+			}
+		}
+	}
+}
+
+// docStart apresenta a documentação a quem ainda não tem nenhuma página.
+templ docStart(p Page, data DocHomeData) {
+	@EmptyState(p.T.T("docs.empty"), p.T.T("docs.empty_hint")) {
+		<div class="mt-3 flex flex-wrap justify-center gap-2">
+			for _, template := range docs.Templates {
+				<a href={ templ.SafeURL(newDocURL(data.Project.ID, 0, string(template))) } class="btn-primary">
+					{ p.T.T("docs.template." + string(template)) }
+				</a>
+			}
+			<a href={ templ.SafeURL(newDocURL(data.Project.ID, 0, "")) } class="btn-secondary">{ p.T.T("docs.template.blank") }</a>
+		</div>
+		<p class="mt-3 max-w-md text-xs text-muted">
+			{ p.T.T("docs.empty_agent") }
+			<a href={ templ.SafeURL(projectURL(data.Project.ID, "agent")) } class="text-brand-text hover:underline">{ p.T.T("agent.title") }</a>.
+		</p>
+	}
+}
+
+templ docSearch(p Page, data DocHomeData) {
+	<form method="get" class="card mb-4 flex flex-wrap items-center gap-2 p-3" role="search">
+		<div class="min-w-48 flex-1">
+			<input type="search" name="q" class="input" placeholder={ p.T.T("docs.search") } aria-label={ p.T.T("docs.search") } value={ data.Query }/>
+		</div>
+		if tags := data.tags(); len(tags) > 0 {
+			<select name="tag" class="input w-auto" aria-label={ p.T.T("cases.tags") }>
+				<option value="">{ p.T.T("cases.all_tags") }</option>
+				for _, tag := range tags {
+					<option value={ tag } selected?={ data.Tag == tag }>{ tag }</option>
+				}
+			</select>
+		}
+		<button type="submit" class="btn-secondary">{ p.T.T("common.search") }</button>
+		if data.searching() {
+			<a href={ templ.SafeURL(docsURL(data.Project.ID)) } class="btn-secondary">{ p.T.T("cases.clear_filters") }</a>
+		}
+		<div class="flex w-full flex-wrap gap-x-4 gap-y-1 px-1 text-xs">
+			<a href={ templ.SafeURL(docsURL(data.Project.ID, "export.zip")) } class="text-muted hover:text-body hover:underline">{ p.T.T("docs.export") }</a>
+			<a href={ templ.SafeURL(docsURL(data.Project.ID) + "?archived=1") } class="text-muted hover:text-body hover:underline">{ p.T.T("docs.show_archived") }</a>
+		</div>
+	</form>
+}
+
+templ docMatches(p Page, data DocHomeData) {
+	if len(data.Matches) == 0 {
+		@EmptyState(p.T.T("docs.no_results"), p.T.T("docs.no_results_hint")) {
+		}
+	} else {
+		<ul class="card divide-line divide-y">
+			for _, match := range data.Matches {
+				<li class="px-5 py-3.5">
+					<a href={ templ.SafeURL(docURL(data.Project.ID, match.Page.ID)) } class="font-medium hover:underline">{ match.Page.Title }</a>
+					if path := data.Paths[match.Page.ID]; path != match.Page.Title {
+						<p class="text-xs text-muted">{ path }</p>
+					}
+					if match.Snippet != "" {
+						<p class="mt-1 text-sm text-muted">{ match.Snippet }</p>
+					}
+				</li>
+			}
+		</ul>
+	}
+}
+
+// docWaiting é a fila de propostas: o que uma IA ou a API escreveu e ninguém
+// aprovou ainda.
+templ docWaiting(p Page, data DocHomeData) {
+	if len(data.Proposals) > 0 {
+		<section class="card border-brand/40">
+			<div class="border-line border-b px-5 py-3">
+				<h2 class="text-sm font-semibold">{ p.T.T("docs.waiting") } ({ countLabel(len(data.Proposals)) })</h2>
+				<p class="mt-0.5 text-xs text-muted">{ p.T.T("docs.waiting_hint") }</p>
+			</div>
+			<ul class="divide-line divide-y">
+				for _, proposal := range data.Proposals {
+					<li class="flex flex-wrap items-center gap-x-3 gap-y-1 px-5 py-3">
+						<div class="min-w-0 flex-1">
+							<a href={ templ.SafeURL(docURL(data.Project.ID, proposal.PageID, "proposal")) } class="font-medium hover:underline">{ data.Paths[proposal.PageID] }</a>
+							if proposal.Note != "" {
+								<p class="truncate text-sm text-muted">{ proposal.Note }</p>
+							}
+						</div>
+						@docAuthor(p, proposal.AuthorName, proposal.Via, longDate(proposal.CreatedAt))
+					</li>
+				}
+			</ul>
+		</section>
+	}
+}
+
+templ docShortList(p Page, frame DocsFrame, title, hint string, pages []domain.DocPage, review bool) {
+	if len(pages) > 0 {
+		<section class="card">
+			<div class="border-line border-b px-5 py-3">
+				<h2 class="text-sm font-semibold">{ title }</h2>
+				if hint != "" {
+					<p class="mt-0.5 text-xs text-muted">{ hint }</p>
+				}
+			</div>
+			<ul class="divide-line divide-y">
+				for _, page := range pages {
+					<li class="flex flex-wrap items-center gap-x-3 gap-y-1 px-5 py-3">
+						<a href={ templ.SafeURL(docURL(frame.Project.ID, page.ID)) } class="min-w-0 flex-1 font-medium hover:underline">{ frame.Paths[page.ID] }</a>
+						if review {
+							<span class="text-xs text-muted">{ reviewedLabel(p, page) }</span>
+						} else {
+							@docAuthor(p, page.AuthorName, page.Via, longDate(page.UpdatedAt))
+						}
+					</li>
+				}
+			</ul>
+		</section>
+	}
+}
+
+// docAuthor é quem escreveu, por onde e quando.
+templ docAuthor(p Page, name, via, date string) {
+	<span class="flex flex-wrap items-center gap-1.5 text-xs text-muted">
+		if name != "" {
+			<span>{ name }</span>
+			<span aria-hidden="true">·</span>
+		}
+		<span>{ date }</span>
+		@viaBadge(p, via)
+	</span>
+}
+
+templ docArchivedList(p Page, data DocHomeData) {
+	@BackLink(docsURL(data.Project.ID), p.T.T("docs.title"))
+	if len(data.Archived) == 0 {
+		@EmptyState(p.T.T("docs.no_archived"), p.T.T("docs.no_archived_hint")) {
+		}
+	} else {
+		<ul class="card divide-line divide-y">
+			for _, node := range domain.FlattenDocs(data.Archived) {
+				<li class="px-5 py-3" style={ indentStyle(node.Depth + 1) }>
+					<a href={ templ.SafeURL(docURL(data.Project.ID, node.Page.ID)) } class="font-medium hover:underline">{ node.Page.Title }</a>
+				</li>
+			}
+		</ul>
+	}
+}
+
+// DocDetailPage é a página pronta para ler.
+templ DocDetailPage(p Page, data DocDetailData) {
+	@docsLayout(p, data.Page.Title, data.DocsFrame, data.Content.Headings) {
+		<article class="card p-5 sm:p-8 print:border-0 print:p-0 print:shadow-none">
+			@docTrail(data.DocsFrame)
+			<header class="mb-5 flex flex-wrap items-start justify-between gap-3">
+				<h2 class="min-w-0 text-2xl font-semibold">{ data.Page.Title }</h2>
+				@docActions(p, data)
+			</header>
+			@docNotices(p, data)
+			if data.Page.HasText {
+				@DocBody(data.Content)
+			} else if data.Page.Published() && len(data.children()) == 0 {
+				<p class="text-sm text-muted">{ p.T.T("docs.no_text") }</p>
+			}
+			@docChildren(p, data)
+			@docUsage(p, data)
+			if data.Page.Published() {
+				<footer class="border-line mt-8 flex flex-wrap items-center gap-x-3 gap-y-2 border-t pt-4 text-xs text-muted">
+					<a href={ templ.SafeURL(docURL(data.Project.ID, data.Page.ID, "history")) } class="hover:text-body hover:underline">
+						{ p.T.T("docs.version", data.Page.Version) }
+					</a>
+					@docAuthor(p, data.Page.AuthorName, data.Page.Via, longDate(data.Page.UpdatedAt))
+					if data.Page.HasText {
+						<span aria-hidden="true">·</span>
+						<span>{ reviewedLabel(p, data.Page) }</span>
+						if data.Access.CanDocument() && !data.Page.Archived && !data.Page.Stale(data.Now) {
+							@docReviewButton(p, data, "text-brand-text hover:underline print:hidden")
+						}
+					}
+				</footer>
+			}
+		</article>
+	}
+}
+
+templ docReviewButton(p Page, data DocDetailData, class string) {
+	<form method="post" action={ templ.SafeURL(docURL(data.Project.ID, data.Page.ID, "review")) }>
+		<input type="hidden" name="_csrf" value={ p.CSRF }/>
+		<button type="submit" class={ class }>{ p.T.T("docs.still_right") }</button>
+	</form>
+}
+
+// docNotices avisa o que muda a confiança no texto: arquivada, sem aprovação, com
+// proposta esperando ou velha demais.
+templ docNotices(p Page, data DocDetailData) {
+	if data.Page.Archived {
+		<div class="mb-5 flex flex-wrap items-center gap-3 rounded-lg bg-surface-2 px-4 py-3 text-sm">
+			<span class="flex-1">{ p.T.T("docs.is_archived") }</span>
+			if data.Access.CanEdit() {
+				<form method="post" action={ templ.SafeURL(docURL(data.Project.ID, data.Page.ID, "restore")) }>
+					<input type="hidden" name="_csrf" value={ p.CSRF }/>
+					<button type="submit" class="btn-secondary btn-sm">{ p.T.T("common.restore") }</button>
+				</form>
+			}
+			if data.Access.CanAdmin() {
+				<form
+					method="post"
+					action={ templ.SafeURL(docURL(data.Project.ID, data.Page.ID, "delete")) }
+					onsubmit="return confirm(this.dataset.confirm)"
+					data-confirm={ p.T.T("docs.confirm_delete") }
+				>
+					<input type="hidden" name="_csrf" value={ p.CSRF }/>
+					<button type="submit" class="btn-danger btn-sm">{ p.T.T("common.delete") }</button>
+				</form>
+			}
+		</div>
+	} else {
+		if data.Page.Pending {
+			<div class="mb-5 flex flex-wrap items-center gap-3 rounded-lg bg-brand/10 px-4 py-3 text-sm print:hidden">
+				<span class="flex-1">
+					if data.Page.Published() {
+						{ p.T.T("docs.has_proposal") }
+					} else {
+						{ p.T.T("docs.not_approved") }
+					}
+				</span>
+				<a href={ templ.SafeURL(docURL(data.Project.ID, data.Page.ID, "proposal")) } class="btn-primary btn-sm">{ p.T.T("docs.see_proposal") }</a>
+			</div>
+		} else if !data.Page.Published() {
+			<p class="mb-5 rounded-lg bg-surface-2 px-4 py-3 text-sm">{ p.T.T("docs.waiting_children") }</p>
+		}
+		if data.Page.Stale(data.Now) {
+			<div class="mb-5 flex flex-wrap items-center gap-3 rounded-lg bg-danger/10 px-4 py-3 text-sm print:hidden">
+				<span class="flex-1">{ p.T.T("docs.stale", longDate(data.Page.ReviewedAt)) }</span>
+				if data.Access.CanDocument() {
+					@docReviewButton(p, data, "btn-secondary btn-sm")
+				}
+			</div>
+		}
+	}
+}
+
+templ docTrail(frame DocsFrame) {
+	if len(frame.Trail) > 0 {
+		<nav class="mb-2 flex flex-wrap items-center gap-x-1.5 text-xs text-muted" aria-label="Breadcrumb">
+			for _, page := range frame.Trail {
+				<a href={ templ.SafeURL(docURL(frame.Project.ID, page.ID)) } class="hover:text-body hover:underline">{ page.Title }</a>
+				<span aria-hidden="true">/</span>
+			}
+		</nav>
+	}
+}
+
+templ docActions(p Page, data DocDetailData) {
+	if data.Access.CanDocument() && !data.Page.Archived {
+		{{ url := docURL(data.Project.ID, data.Page.ID) }}
+		<div class="flex shrink-0 items-center gap-2 print:hidden">
+			<a href={ templ.SafeURL(url + "/edit") } class="btn-secondary btn-sm">{ p.T.T("common.edit") }</a>
+			<div class="relative" x-data="{ open: false }" x-on:keydown.escape="open = false">
+				<button
+					type="button"
+					class="btn-secondary btn-sm"
+					x-on:click="open = !open"
+					x-bind:aria-expanded="open"
+					aria-label={ p.T.T("common.actions") }
+				>
+					···
+				</button>
+				<div
+					x-show="open"
+					x-on:click.outside="open = false"
+					class="card absolute right-0 z-20 mt-1 flex w-56 flex-col p-1.5 text-sm"
+					style="display: none"
+				>
+					<a href={ templ.SafeURL(newDocURL(data.Project.ID, data.Page.ID, "")) } class="rounded-lg px-3 py-2 hover:bg-surface-3">{ p.T.T("docs.new_inside") }</a>
+					<a href={ templ.SafeURL(url + "/history") } class="rounded-lg px-3 py-2 hover:bg-surface-3">{ p.T.T("docs.history") }</a>
+					<form method="post" action={ templ.SafeURL(url + "/shift") } class="flex flex-col">
+						<input type="hidden" name="_csrf" value={ p.CSRF }/>
+						<button type="submit" name="direction" value="up" class="rounded-lg px-3 py-2 text-left hover:bg-surface-3">{ p.T.T("docs.move_up") }</button>
+						<button type="submit" name="direction" value="down" class="rounded-lg px-3 py-2 text-left hover:bg-surface-3">{ p.T.T("docs.move_down") }</button>
+					</form>
+					if data.Access.CanEdit() {
+						<form
+							method="post"
+							action={ templ.SafeURL(url + "/archive") }
+							onsubmit="return confirm(this.dataset.confirm)"
+							data-confirm={ p.T.T("docs.confirm_archive") }
+							class="border-line mt-1 border-t pt-1"
+						>
+							<input type="hidden" name="_csrf" value={ p.CSRF }/>
+							<button type="submit" class="w-full rounded-lg px-3 py-2 text-left text-danger hover:bg-danger/10">{ p.T.T("common.archive") }</button>
+						</form>
+					}
+				</div>
+			</div>
+		</div>
+	}
+}
+
+// DocBody é o texto em Markdown já transformado. O pacote docs não deixa passar
+// HTML escrito à mão, então ele pode entrar direto.
+templ DocBody(content docs.Page) {
+	<div class="doc-body">
+		@templ.Raw(content.HTML)
+	</div>
+}
+
+templ docChildren(p Page, data DocDetailData) {
+	if children := data.children(); len(children) > 0 {
+		<section class={ templ.KV("border-line mt-8 border-t pt-5", data.Page.HasText) }>
+			<h3 class="mb-2 text-xs font-semibold uppercase tracking-wide text-muted">{ p.T.T("docs.inside") }</h3>
+			<ul class="grid gap-2 sm:grid-cols-2">
+				for _, child := range children {
+					<li>
+						<a href={ templ.SafeURL(docURL(data.Project.ID, child.ID)) } class="border-line flex items-center gap-2 rounded-lg border px-3.5 py-2.5 text-sm font-medium hover:bg-surface-2">
+							<span class="text-muted">
+								@iconBook()
+							</span>
+							<span class="min-w-0 truncate">{ child.Title }</span>
+						</a>
+					</li>
+				}
+			</ul>
+		</section>
+	}
+}
+
+// docUsage liga a página ao que o projeto tem sobre o mesmo módulo.
+templ docUsage(p Page, data DocDetailData) {
+	if len(data.Usage) > 0 {
+		<section class="border-line mt-8 border-t pt-5 print:hidden">
+			<h3 class="mb-2 text-xs font-semibold uppercase tracking-wide text-muted">{ p.T.T("docs.module") }</h3>
+			<ul class="space-y-1.5 text-sm">
+				for _, usage := range data.Usage {
+					<li class="flex flex-wrap items-center gap-x-4 gap-y-1">
+						@tagBadges([]string{usage.Tag})
+						<a href={ templ.SafeURL(tagURL(projectURL(data.Project.ID, "cases"), usage.Tag)) } class="text-muted hover:text-body hover:underline">
+							{ p.T.T("cases.title") }: { countLabel(usage.Cases) }
+						</a>
+						<a href={ templ.SafeURL(tagURL(bugsURL(data.Project.ID), usage.Tag)) } class="text-muted hover:text-body hover:underline">
+							{ p.T.T("docs.open_bugs") }: { countLabel(usage.OpenBugs) }
+						</a>
+					</li>
+				}
+			</ul>
+		</section>
+	}
+}
+
+// docsFor leva do caso ou do bug às páginas do mesmo módulo.
+templ docsFor(p Page, projectID int64, pages []domain.DocPage) {
+	if len(pages) > 0 {
+		<p class="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+			<span class="inline-flex items-center gap-1.5 text-xs text-muted">
+				@iconBook()
+				{ p.T.T("docs.title") }:
+			</span>
+			for _, page := range pages {
+				<a href={ templ.SafeURL(docURL(projectID, page.ID)) } class="text-brand-text hover:underline">{ page.Title }</a>
+			}
+		</p>
+	}
+}
+
+// DocFormPage é o editor. Ele ocupa a tela toda, sem a árvore ao lado.
+templ DocFormPage(p Page, data DocFormData) {
+	@AppLayout(p, docFormTitle(p, data)) {
+		<script src={ string(assetURL("docs.js")) } defer></script>
+		if len(data.Conflict) > 0 {
+			<div class="card mb-4 border-danger/40 p-5">
+				<p class="text-sm font-medium text-danger">{ p.T.T("err.doc_changed") }</p>
+				<p class="mb-3 mt-1 text-sm text-muted">{ p.T.T("docs.conflict_hint") }</p>
+				@docDiff(p, data.Conflict)
+			</div>
+		}
+		<form
+			method="post"
+			action={ templ.SafeURL(docFormAction(data)) }
+			class="card p-5 sm:p-6"
+			x-data="{ preview: false }"
+			data-doc-form
+			data-upload-url={ docsURL(data.Project.ID, "attachments") }
+			data-preview-url={ docsURL(data.Project.ID, "preview") }
+			data-uploading={ p.T.T("docs.uploading") }
+			data-upload-failed={ p.T.T("docs.upload_failed") }
+		>
+			<input type="hidden" name="_csrf" value={ p.CSRF }/>
+			<input type="hidden" name="base" value={ data.Form.Value("base") }/>
+			<input type="hidden" name="proposal" value={ data.Form.Value("proposal") }/>
+			if data.Form.HasError("proposal") {
+				<p class="mb-4 rounded-lg bg-danger/10 px-4 py-3 text-sm text-danger">{ data.Form.Error(p.T, "proposal") }</p>
+			}
+			<div class="space-y-4">
+				<div class="grid gap-4 sm:grid-cols-[1fr_18rem]">
+					<div>
+						<label class="label" for="doc_title">{ p.T.T("docs.page_title") }</label>
+						<input
+							id="doc_title"
+							name="title"
+							type="text"
+							class={ data.Form.InputClass("title") }
+							value={ data.Form.Value("title") }
+							placeholder={ p.T.T("docs.title_placeholder") }
+							required
+							autofocus?={ data.Page == nil }
+						/>
+						@FieldError(p.T, data.Form, "title")
+					</div>
+					<div>
+						<label class="label" for="doc_parent">{ p.T.T("docs.parent") }</label>
+						<select id="doc_parent" name="parent_id" class="input">
+							<option value="">{ p.T.T("docs.root") }</option>
+							for _, node := range data.parents() {
+								<option value={ idString(node.Page.ID) } selected?={ data.Form.Value("parent_id") == idString(node.Page.ID) }>{ docOptionLabel(node) }</option>
+							}
+						</select>
+						@FieldError(p.T, data.Form, "parent_id")
+					</div>
+				</div>
+				@docEditor(p, data)
+				<div class="grid gap-4 sm:grid-cols-2">
+					<div>
+						<label class="label" for="doc_tags">{ p.T.T("cases.tags") }</label>
+						<input id="doc_tags" name="tags" type="text" class="input" value={ data.Form.Value("tags") } placeholder="cupom, checkout" autocomplete="off"/>
+						<p class="hint">{ p.T.T("docs.tags_hint") }</p>
+						if len(data.Tags) > 0 {
+							<div class="mt-2 flex max-h-20 flex-wrap gap-1.5 overflow-y-auto">
+								for _, tag := range data.Tags {
+									<button type="button" class="badge bg-surface-3 text-muted hover:text-body" data-doc-tag={ tag }>+ { tag }</button>
+								}
+							</div>
+						}
+					</div>
+					if data.Page != nil {
+						<div>
+							<label class="label" for="doc_note">
+								{ p.T.T("docs.note") }
+								<span class="font-normal text-muted">({ p.T.T("common.optional") })</span>
+							</label>
+							<input id="doc_note" name="note" type="text" class="input" value={ data.Form.Value("note") } maxlength="200"/>
+							<p class="hint">{ p.T.T("docs.note_hint") }</p>
+						</div>
+					}
+				</div>
+			</div>
+			<div class="mt-6 flex gap-2">
+				<button type="submit" class="btn-primary">{ p.T.T("docs.publish") }</button>
+				<a href={ templ.SafeURL(docFormBack(data)) } class="btn-secondary">{ p.T.T("common.cancel") }</a>
+			</div>
+		</form>
+	}
+}
+
+templ docEditor(p Page, data DocFormData) {
+	<div>
+		<div class="mb-1.5 flex flex-wrap items-center gap-1">
+			<label class="mr-auto text-sm font-medium" for="doc_body">{ p.T.T("docs.text") }</label>
+			<button type="button" class="btn-sm rounded-lg font-medium" x-bind:class="preview ? 'text-muted hover:text-body' : 'bg-surface-3'" x-on:click="preview = false" x-bind:aria-pressed="!preview">{ p.T.T("docs.write") }</button>
+			<button type="button" class="btn-sm rounded-lg font-medium" x-bind:class="preview ? 'bg-surface-3' : 'text-muted hover:text-body'" x-on:click="preview = true" x-bind:aria-pressed="preview" data-doc-preview-button>{ p.T.T("docs.preview") }</button>
+		</div>
+		<div class="border-line overflow-hidden rounded-lg border" x-show="!preview">
+			<div class="border-line flex flex-wrap items-center gap-0.5 border-b bg-surface-2 px-1.5 py-1" role="toolbar" aria-label={ p.T.T("docs.toolbar") }>
+				@docTool(p, "heading")
+				@docTool(p, "bold")
+				@docTool(p, "italic")
+				@docTool(p, "list")
+				@docTool(p, "numbered")
+				@docTool(p, "task")
+				@docTool(p, "quote")
+				@docTool(p, "code")
+				@docTool(p, "table")
+				@docTool(p, "link")
+				<label class="flex h-8 cursor-pointer items-center rounded px-2 text-sm text-muted hover:bg-surface-3 hover:text-body" title={ p.T.T("docs.tool.image") }>
+					@docToolIcon("image")
+					<input type="file" accept="image/*" class="sr-only" data-doc-image aria-label={ p.T.T("docs.tool.image") }/>
+				</label>
+				if len(data.Pages) > 0 {
+					<select class="h-8 max-w-48 rounded bg-transparent px-1 text-sm text-muted hover:text-body" data-doc-page aria-label={ p.T.T("docs.tool.page") }>
+						<option value="">{ p.T.T("docs.tool.page") }</option>
+						for _, node := range domain.FlattenDocs(data.Tree) {
+							<option value={ docLink(data.Project.ID, node.Page) }>{ docOptionLabel(node) }</option>
+						}
+					</select>
+				}
+			</div>
+			<textarea
+				id="doc_body"
+				name="body"
+				rows="22"
+				class="block w-full resize-y bg-surface px-3.5 py-3 font-mono text-sm leading-relaxed text-body outline-none"
+				spellcheck="true"
+				data-doc-body
+			>{ data.Form.Value("body") }</textarea>
+		</div>
+		<div class="border-line min-h-96 rounded-lg border p-5" x-show="preview" x-cloak data-doc-preview aria-live="polite"></div>
+		@FieldError(p.T, data.Form, "body")
+		<p class="field-error" role="alert" data-doc-error hidden></p>
+		<p class="hint">
+			{ p.T.T("docs.text_hint") }
+			if data.Page == nil && data.Form.Value("title") == "" {
+				{ " " }
+				{ p.T.T("docs.start_from") }
+				for _, template := range docs.Templates {
+					if string(template) != data.Template {
+						{ " " }
+						<a href={ templ.SafeURL(newDocURL(data.Project.ID, parseID(data.Form.Value("parent_id")), string(template))) } class="text-brand-text hover:underline">{ p.T.T("docs.template." + string(template)) }</a>
+					}
+				}
+			}
+		</p>
+	</div>
+}
+
+templ docTool(p Page, name string) {
+	<button
+		type="button"
+		class="flex h-8 min-w-8 items-center justify-center rounded px-2 text-muted hover:bg-surface-3 hover:text-body"
+		data-doc-tool={ name }
+		title={ p.T.T("docs.tool." + name) }
+		aria-label={ p.T.T("docs.tool." + name) }
+	>
+		@docToolIcon(name)
+	</button>
+}
+
+templ docToolIcon(name string) {
+	<svg class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+		switch name {
+			case "heading":
+				<path d="M6 5v14M18 5v14M6 12h12"></path>
+			case "bold":
+				<path d="M7 5h6a3.5 3.5 0 0 1 0 7H7zM7 12h7a3.5 3.5 0 0 1 0 7H7z"></path>
+			case "italic":
+				<path d="M10 5h7M7 19h7M14 5l-4 14"></path>
+			case "list":
+				<path d="M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01"></path>
+			case "numbered":
+				<path d="M10 6h10M10 12h10M10 18h10M4 5l1.5-1v5M4 15.5c0-2 3-2 3-.3C7 16.5 4 18 4 19.5h3"></path>
+			case "task":
+				<path d="m4 7 1.5 1.5L8.5 5M12 7h8M12 17h8"></path>
+				<rect x="4" y="14.5" width="5" height="5" rx="1"></rect>
+			case "quote":
+				<path d="M5 5v14M10 8h9M10 12h9M10 16h6"></path>
+			case "code":
+				<path d="m8 7-5 5 5 5M16 7l5 5-5 5"></path>
+			case "table":
+				<rect x="4" y="5" width="16" height="14" rx="1.5"></rect>
+				<path d="M4 10h16M12 5v14"></path>
+			case "link":
+				<path d="M10 14a4 4 0 0 0 6 .5l3-3a4 4 0 0 0-5.7-5.7L12 7"></path>
+				<path d="M14 10a4 4 0 0 0-6-.5l-3 3a4 4 0 0 0 5.7 5.7L12 17"></path>
+			case "image":
+				<rect x="4" y="5" width="16" height="14" rx="2"></rect>
+				<circle cx="9" cy="10" r="1.5"></circle>
+				<path d="m5 18 5-5 3 3 2-2 4 4"></path>
+		}
+	</svg>
+}
+
+// docChanges mostra o que muda entre duas versões: título, tags e o texto.
+templ docChanges(p Page, changes DocChanges) {
+	if changes.empty() {
+		<p class="text-sm text-muted">{ p.T.T("docs.no_changes") }</p>
+	} else {
+		if changes.Before.Title != changes.After.Title {
+			@docFieldChange(p.T.T("docs.page_title"), changes.Before.Title, changes.After.Title)
+		}
+		if joinTags(changes.Before.Tags) != joinTags(changes.After.Tags) {
+			@docFieldChange(p.T.T("cases.tags"), joinTags(changes.Before.Tags), joinTags(changes.After.Tags))
+		}
+		if len(changes.Lines) > 0 {
+			@docDiff(p, changes.Lines)
+		}
+	}
+}
+
+templ docFieldChange(label, before, after string) {
+	<p class="mb-3 text-sm">
+		<span class="text-muted">{ label }:</span>
+		<del class="rounded bg-danger/10 px-1">{ before }</del>
+		<span aria-hidden="true">→</span>
+		<ins class="rounded bg-accent/15 px-1 no-underline">{ after }</ins>
+	</p>
+}
+
+// docDiff é a comparação linha a linha. O sinal acompanha a cor, para não depender
+// só dela.
+templ docDiff(p Page, lines []docs.Line) {
+	<div class="border-line overflow-x-auto rounded-lg border font-mono text-xs leading-relaxed">
+		for _, line := range lines {
+			<div class={ "flex gap-3 px-3 py-0.5", docLineClass(line.Kind) }>
+				<span class="w-3 shrink-0 select-none text-muted">{ docLineSign(line.Kind) }</span>
+				if line.Kind == docs.LineSkipped {
+					<span>{ p.T.T("docs.lines_skipped", line.Skipped) }</span>
+				} else {
+					<span class="min-w-0 whitespace-pre-wrap break-words">
+						if line.Kind == docs.LineAdded {
+							<span class="sr-only">{ p.T.T("docs.line_added") }</span>
+						} else if line.Kind == docs.LineRemoved {
+							<span class="sr-only">{ p.T.T("docs.line_removed") }</span>
+						}
+						{ line.Text }
+					</span>
+				}
+			</div>
+		}
+	</div>
+}
+
+// DocHistoryPage lista as versões e mostra o que mudou na escolhida.
+templ DocHistoryPage(p Page, data DocHistoryData) {
+	@docsLayout(p, data.Page.Title, data.DocsFrame, nil) {
+		@BackLink(docURL(data.Project.ID, data.Page.ID), data.Page.Title)
+		<div class="space-y-4">
+			<section class="card">
+				<h2 class="border-line border-b px-5 py-3 text-sm font-semibold">{ p.T.T("docs.history") }</h2>
+				<ol class="divide-line max-h-80 divide-y overflow-y-auto">
+					for _, version := range data.Versions {
+						<li>
+							<a
+								href={ templ.SafeURL(docURL(data.Project.ID, data.Page.ID, "history") + "?version=" + idString(version.Number)) }
+								class={ "flex flex-wrap items-center gap-x-3 gap-y-1 px-5 py-2.5 text-sm hover:bg-surface-2", templ.KV("bg-surface-3", data.Selected != nil && data.Selected.ID == version.ID) }
+							>
+								<span class="font-medium">{ p.T.T("docs.version", version.Number) }</span>
+								<span class="min-w-0 flex-1 truncate text-muted">{ version.Note }</span>
+								@docAuthor(p, version.AuthorName, version.Via, longDate(version.CreatedAt))
+							</a>
+						</li>
+					}
+				</ol>
+			</section>
+			if data.Selected != nil {
+				<section class="card p-5">
+					<div class="mb-4 flex flex-wrap items-center justify-between gap-3">
+						<h3 class="text-sm font-semibold">{ p.T.T("docs.what_changed", data.Selected.Number) }</h3>
+						if data.Selected.ApprovedBy != "" {
+							<span class="text-xs text-muted">{ p.T.T("docs.approved_by", data.Selected.ApprovedBy) }</span>
+						}
+						if data.Access.CanDocument() && !data.Page.Archived && data.Selected.Number != data.Page.Version {
+							<form method="post" action={ templ.SafeURL(docURL(data.Project.ID, data.Page.ID, "history", idString(data.Selected.Number), "restore")) }>
+								<input type="hidden" name="_csrf" value={ p.CSRF }/>
+								<button type="submit" class="btn-secondary btn-sm">{ p.T.T("docs.restore_version") }</button>
+							</form>
+						}
+					</div>
+					@docChanges(p, data.Changes)
+					<details class="mt-4">
+						<summary class="cursor-pointer text-sm text-muted hover:text-body">{ p.T.T("docs.full_text") }</summary>
+						<div class="mt-3">
+							@DocBody(data.Content)
+						</div>
+					</details>
+				</section>
+			}
+		</div>
+	}
+}
+
+// DocProposalPage põe a proposta ao lado do que vale hoje, para uma pessoa
+// decidir.
+templ DocProposalPage(p Page, data DocProposalData) {
+	{{ url := docURL(data.Project.ID, data.Page.ID) }}
+	@docsLayout(p, data.Page.Title, data.DocsFrame, nil) {
+		<div class="card p-5 sm:p-6" x-data={ docProposalState(data) }>
+			@docTrail(data.DocsFrame)
+			<div class="flex flex-wrap items-center gap-2">
+				<h2 class="text-xl font-semibold">{ data.Proposal.Title }</h2>
+				<span class="badge bg-brand/15 text-brand-text">{ p.T.T("docs.proposal") }</span>
+			</div>
+			<div class="mt-1.5">
+				@docAuthor(p, data.Proposal.AuthorName, data.Proposal.Via, longDate(data.Proposal.CreatedAt))
+			</div>
+			if data.Proposal.Note != "" {
+				<p class="mt-3 whitespace-pre-wrap text-sm">{ data.Proposal.Note }</p>
+			}
+			if data.Page.Published() && data.Proposal.Base != data.Page.Version {
+				<p class="mt-3 rounded-lg bg-danger/10 px-4 py-3 text-sm">{ p.T.T("docs.outdated") }</p>
+			}
+			if data.Access.CanDocument() && !data.Page.Archived {
+				<div class="mt-4 flex flex-wrap gap-2">
+					<form method="post" action={ templ.SafeURL(url + "/proposal/approve") }>
+						<input type="hidden" name="_csrf" value={ p.CSRF }/>
+						<input type="hidden" name="proposal" value={ idString(data.Proposal.ID) }/>
+						<button type="submit" class="btn-primary">{ p.T.T("docs.approve") }</button>
+					</form>
+					<a href={ templ.SafeURL(url + "/edit?proposal=1") } class="btn-secondary">{ p.T.T("docs.adjust") }</a>
+					<form
+						method="post"
+						action={ templ.SafeURL(url + "/proposal/discard") }
+						onsubmit="return confirm(this.dataset.confirm)"
+						data-confirm={ p.T.T("docs.confirm_discard") }
+					>
+						<input type="hidden" name="_csrf" value={ p.CSRF }/>
+						<input type="hidden" name="proposal" value={ idString(data.Proposal.ID) }/>
+						<button type="submit" class="btn-danger">{ p.T.T("docs.discard") }</button>
+					</form>
+				</div>
+			}
+			if data.Page.Published() {
+				<div class="border-line mb-4 mt-5 flex gap-1 border-b pb-2">
+					<button type="button" class="btn-sm rounded-lg font-medium" x-bind:class="result ? 'text-muted hover:text-body' : 'bg-surface-3'" x-on:click="result = false" x-bind:aria-pressed="!result">{ p.T.T("docs.what_changes") }</button>
+					<button type="button" class="btn-sm rounded-lg font-medium" x-bind:class="result ? 'bg-surface-3' : 'text-muted hover:text-body'" x-on:click="result = true" x-bind:aria-pressed="result">{ p.T.T("docs.result") }</button>
+				</div>
+				<div x-show="!result">
+					@docChanges(p, data.Changes)
+				</div>
+			} else {
+				<div class="border-line mt-5 border-t"></div>
+				if len(data.Proposal.Tags) > 0 {
+					<div class="mt-4 flex flex-wrap gap-1.5">
+						@tagBadges(data.Proposal.Tags)
+					</div>
+				}
+			}
+			<div class="mt-4" x-show="result" x-cloak?={ data.Page.Published() }>
+				@DocBody(data.Content)
+			</div>
+		</div>
+	}
+}

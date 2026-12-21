@@ -495,6 +495,12 @@ func (s *Services) AttachToResult(ctx context.Context, actor domain.User, execut
 		return domain.Attachment{}, err
 	}
 
+	return s.saveAttachment(ctx, actor, "result", result.ID, r, filename, mime)
+}
+
+// saveAttachment grava o arquivo e o registro dele. Quem chama já conferiu a
+// permissão.
+func (s *Services) saveAttachment(ctx context.Context, actor domain.User, ownerType string, ownerID int64, r io.Reader, filename, mime string) (domain.Attachment, error) {
 	if s.files == nil {
 		return domain.Attachment{}, ErrNoFileStorage
 	}
@@ -510,8 +516,8 @@ func (s *Services) AttachToResult(ctx context.Context, actor domain.User, execut
 	}
 
 	attachment, err := s.store.CreateAttachment(ctx, domain.Attachment{
-		OwnerType:  "result",
-		OwnerID:    result.ID,
+		OwnerType:  ownerType,
+		OwnerID:    ownerID,
 		Filename:   sanitizeFilename(filename),
 		Mime:       domain.AttachmentMime(filename, mime),
 		Size:       size,
@@ -608,6 +614,8 @@ func (s *Services) attachmentProject(ctx context.Context, attachment domain.Atta
 			return 0, err
 		}
 		return bug.ProjectID, nil
+	case "doc":
+		return attachment.OwnerID, nil
 	default:
 		return 0, domain.ErrNotFound
 	}

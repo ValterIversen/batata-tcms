@@ -1,6 +1,6 @@
 ---
 name: {{.Slug}}
-description: {{quote (printf "Testa o projeto %s e registra tudo no Batata TCMS. Use para mapear os casos de teste de um módulo, testar um cartão ou tarefa, executar um plano ou suíte, retestar bugs corrigidos e abrir bugs com evidências." .Name)}}
+description: {{quote (printf "Testa o projeto %s, lê a documentação dele e registra tudo no Batata TCMS. Use para entender um módulo antes de testar ou desenvolver, documentar módulos, fluxos e regras de negócio, mapear casos de teste, testar um cartão ou tarefa, executar um plano ou suíte, retestar bugs corrigidos e abrir bugs com evidências." .Name)}}
 ---
 
 # Testar {{.Name}} com o Batata TCMS
@@ -37,15 +37,79 @@ nomes que já existem em vez de criar parecidos.
 
 - `401`: a variável `BATATA_TOKEN` está vazia ou o token foi revogado. Peça para
   criarem um em {{.BaseURL}}/account/tokens.
-- `"can_write": false`: a pessoa é Leitor no projeto. Dá para consultar, e
-  marcar como resolvido um bug em que ela é a responsável. Nada além disso.
+- `"can_write": false`: a pessoa é Leitor no projeto. Dá para consultar, propor
+  textos para a documentação e marcar como resolvido um bug em que ela é a
+  responsável. Nada além disso.
+
+## Entender um módulo
+
+Antes de mapear, testar, corrigir ou desenvolver, leia o que o time já escreveu:
+
+```bash
+curl -sS "{{.BaseURL}}/api/v1/projects/{{.Key}}/docs?q=cupom&body=true" -H "Authorization: Bearer $BATATA_TOKEN"
+```
+
+Sem `q`, vem a árvore inteira. `path=Checkout` traz uma página com as que estão
+dentro dela, e `tag=cupom`, as do módulo.
+
+- As regras são numeradas, como RN-03. Cite a regra e a página no caso e no bug:
+  "Contraria a RN-03 de Checkout / Cupom".
+- `"version": 0` é um texto que ninguém aprovou: não o trate como verdade.
+- `"needs_review": true` é uma página que ninguém confere há meses: confirme no
+  sistema antes de confiar nela.
+- Se a documentação e o sistema discordarem, não escolha sozinho. Mostre o que
+  cada um diz e pergunte qual está certo: ou é um bug, ou é o texto que mudou.
+
+## Documentar um módulo
+
+Quando pedirem para documentar um módulo, um fluxo ou uma regra de negócio, ou
+para atualizar uma página.
+
+1. Veja o que já existe, como em "Entender um módulo". Complete a página que
+   existe em vez de criar outra parecida.
+2. Leia o código do módulo, se tiver acesso, e use o módulo no ambiente de teste.
+3. Escreva para quem nunca viu o sistema: o que é, quem usa, como funciona, regras
+   de negócio, erros e do que ele depende. Uma página por módulo ou fluxo, com
+   páginas dentro para as partes grandes.
+4. Escreva uma regra por linha, começando por RN-01, com o valor exato. Não
+   renumere as que existem: casos e bugs citam o número.
+5. Não invente. O que você não confirmou vai em "Dúvidas em aberto".
+6. Não escreva senha, token nem dado de pessoa real.
+7. Envie o texto completo da página, porque ele substitui o atual:
+
+```bash
+curl -sS -X POST "{{.BaseURL}}/api/v1/projects/{{.Key}}/docs" \
+  -H "Authorization: Bearer $BATATA_TOKEN" -H "Content-Type: application/json" \
+  -d @- <<'JSON'
+{"docs": [{
+  "path": "Checkout / Cupom de desconto",
+  "tags": ["cupom"],
+  "note": "Primeira versão, a partir da tela do carrinho e do código.",
+  "body": "O cliente aplica um código no carrinho e paga menos.\n\n## Regras de negócio\n\n- **RN-01** Cada pedido aceita um cupom.\n- **RN-02** O cupom vencido é recusado com o aviso \"Cupom vencido\".\n\n## Dúvidas em aberto\n\n- [ ] O cupom vale para o frete?"
+}]}
+JSON
+```
+
+   Para pôr uma imagem da tela, envie o arquivo e cole no texto o campo `markdown`
+   da resposta. Para ligar uma página a outra, use o campo `link` dela:
+
+```bash
+curl -sS -X POST "{{.BaseURL}}/api/v1/projects/{{.Key}}/docs/attachments" \
+  -H "Authorization: Bearer $BATATA_TOKEN" -F "file=@carrinho.png"
+```
+
+8. Entregue o link para revisão: {{.BaseURL}}/projects/{{.ID}}/docs
+
+O que você envia é uma **proposta**: só vale depois que uma pessoa aprova na tela.
+Reenviar troca a sua proposta anterior. Se a página já tiver uma proposta de outra
+pessoa (`err.doc_pending`), avise em vez de insistir.
 
 ## Mapear um módulo
 
 Quando pedirem para criar, mapear ou importar casos de teste.
 
-1. Leia o código do módulo, se tiver acesso: telas, rotas, validações, mensagens
-   de erro e regras de permissão.
+1. Leia a documentação do módulo e, se tiver acesso, o código: telas, rotas,
+   validações, mensagens de erro e regras de permissão.
 2. Use o módulo no ambiente de teste. Comece pelo caminho principal e depois
    explore: campo vazio, valor no limite, dado repetido, formato inválido, clique
    duplo, voltar e recarregar, e perfis com permissões diferentes.
@@ -93,15 +157,15 @@ Como escrever um bom caso:
 - **priority**: `critical` para o que impede o negócio ou envolve dinheiro, dados
   ou acesso; `high` para o caminho principal; `medium` para as variações; `low`
   para o detalhe.
-- Não invente regra. Se o comportamento certo não estiver claro no código nem na
-  tela, escreva "A confirmar:" na descrição e avise a pessoa.
+- Não invente regra. Se o comportamento certo não estiver claro na documentação,
+  no código nem na tela, escreva "A confirmar:" na descrição e avise a pessoa.
 
 ## Testar um cartão
 
 Quando derem um cartão, uma tarefa ou uma correção para testar.
 
-1. Liste os critérios de aceite. Se o cartão não disser o que é esperado,
-   pergunte.
+1. Liste os critérios de aceite. Se nem o cartão nem a documentação do módulo
+   disserem o que é esperado, pergunte.
 2. Se tiver acesso ao código, veja o que mudou e o que mais usa aquela parte.
 3. Procure os casos que já cobrem o cartão, por tag, suíte ou texto.
 4. Crie os que faltarem, como em "Mapear um módulo", e peça a aprovação.
@@ -176,7 +240,8 @@ curl -sS -X POST "{{.BaseURL}}/api/v1/projects/{{.Key}}/bugs/{{.Key}}-B7/attachm
   -H "Authorization: Bearer $BATATA_TOKEN" -F "file=@cupom-vencido.png"
 ```
 
-A versão, o ambiente e as tags vêm da execução e do caso. A gravidade mede o
+Se a falha contrariar uma regra da documentação, diga qual em `expected`. A
+versão, o ambiente e as tags vêm da execução e do caso. A gravidade mede o
 impacto: `critical` para perda de dados, de dinheiro ou sistema parado; `high`
 para função principal quebrada; `medium` para erro que se contorna; `low` para
 detalhe visual ou de texto.
@@ -204,4 +269,5 @@ Resuma para a pessoa, com os links do campo `url`:
 - quantos casos passaram, falharam e ficaram bloqueados;
 - os bugs abertos, do mais grave ao menos grave;
 - o que não foi testado e por quê;
+- o que falta ou parece errado na documentação;
 - os dados criados no ambiente que ficaram por lá.

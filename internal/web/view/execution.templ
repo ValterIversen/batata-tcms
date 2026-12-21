@@ -17,6 +17,8 @@ type ExecutionData struct {
 	Version  *domain.CaseVersion
 	NextCase int64
 	People   []domain.Assignee
+	// Docs são as páginas de documentação do módulo do caso.
+	Docs []domain.DocPage
 }
 
 templ ExecutionPage(p Page, data ExecutionData) {
@@ -230,6 +232,7 @@ templ executionCaseHeader(p Page, data ExecutionData) {
 		if data.Version != nil && data.Version.Description != "" {
 			<p class="mt-1 whitespace-pre-wrap text-sm text-muted">{ data.Version.Description }</p>
 		}
+		@docsFor(p, data.Project.ID, data.Docs)
 		if data.Current.ExecutedByName != "" {
 			<p class="mt-1 text-xs text-muted">
 				{ p.T.T("exec.executed_by") }: { data.Current.ExecutedByName }

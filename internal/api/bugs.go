@@ -13,6 +13,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/valteriversen/batata-tcms/internal/docs"
 	"github.com/valteriversen/batata-tcms/internal/domain"
 	"github.com/valteriversen/batata-tcms/internal/files"
 	"github.com/valteriversen/batata-tcms/internal/service"
@@ -365,11 +366,16 @@ func attachmentsPayload(attachments []domain.Attachment) []map[string]any {
 }
 
 func attachmentPayload(attachment domain.Attachment) map[string]any {
-	return map[string]any{
+	payload := map[string]any{
 		"id":       attachment.ID,
 		"filename": attachment.Filename,
 		"mime":     attachment.Mime,
 		"size":     attachment.Size,
 		"download": fmt.Sprintf("/api/v1/attachments/%d", attachment.ID),
 	}
+	// Na documentação, quem envia a imagem precisa do trecho para pôr no texto.
+	if attachment.OwnerType == "doc" {
+		payload["markdown"] = docs.AttachmentMarkdown(attachment)
+	}
+	return payload
 }

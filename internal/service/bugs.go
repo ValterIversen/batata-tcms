@@ -2,14 +2,12 @@ package service
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"io"
 	"slices"
 	"strings"
 
 	"github.com/valteriversen/batata-tcms/internal/domain"
-	"github.com/valteriversen/batata-tcms/internal/files"
 	"github.com/valteriversen/batata-tcms/internal/i18n"
 	"github.com/valteriversen/batata-tcms/internal/store"
 )
@@ -437,35 +435,7 @@ func (s *Services) AttachToBug(ctx context.Context, actor domain.User, bugID int
 		return domain.Attachment{}, err
 	}
 
-	if s.files == nil {
-		return domain.Attachment{}, ErrNoFileStorage
-	}
-
-	key, size, err := s.files.Save(r, filename)
-	if err != nil {
-		if errors.Is(err, files.ErrTooLarge) {
-			v := &domain.ValidationError{}
-			v.Add("attachment", "err.attachment_too_large")
-			return domain.Attachment{}, v
-		}
-		return domain.Attachment{}, err
-	}
-
-	attachment, err := s.store.CreateAttachment(ctx, domain.Attachment{
-		OwnerType:  "bug",
-		OwnerID:    bugID,
-		Filename:   sanitizeFilename(filename),
-		Mime:       domain.AttachmentMime(filename, mime),
-		Size:       size,
-		StorageKey: key,
-		UploadedBy: &actor.ID,
-	}, s.now())
-	if err != nil {
-		_ = s.files.Delete(key)
-		return domain.Attachment{}, err
-	}
-
-	return attachment, nil
+	return s.saveAttachment(ctx, actor, "bug", bugID, r, filename, mime)
 }
 
 // BugReport reúne o que o relatório de bugs de uma execução mostra.

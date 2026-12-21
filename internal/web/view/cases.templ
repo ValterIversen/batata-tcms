@@ -20,7 +20,7 @@ type CasesData struct {
 
 templ CasesPage(p Page, data CasesData) {
 	@AppLayout(p, p.T.T("cases.title")) {
-		<script src="/static/dnd.js" defer></script>
+		<script src={ string(assetURL("dnd.js")) } defer></script>
 		<div class="grid gap-4 lg:grid-cols-[18rem_1fr]">
 			@suitePanel(p, data)
 			<div class="min-w-0">
@@ -102,7 +102,7 @@ templ suiteLink(p Page, data CasesData, node *domain.SuiteNode) {
 			templ.KV("bg-surface-3", data.Filter.SuiteID == suite.ID),
 			templ.KV("opacity-60", suite.Archived) }
 		if !suite.Archived {
-			data-drop-suite={ idString(suite.ID) }
+			data-drop-target={ idString(suite.ID) }
 			data-drop-case-url={ projectURL(data.Project.ID, "cases/__id__/move") }
 			data-drop-suite-url={ projectURL(data.Project.ID, "suites/__id__/move") }
 		}

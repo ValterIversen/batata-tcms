@@ -82,9 +82,11 @@ Tudo por variáveis de ambiente, todas opcionais:
 - [x] Bug pré-preenchido a partir do caso que falhou
 - [x] Bug report da execução, pronto para imprimir ou salvar em PDF
 - [x] Relatórios por período, versão e módulo: cobertura, aprovação, bugs por mês e tempo de correção, com CSV e PDF
+- [x] Documentação do projeto em Markdown: páginas dentro de páginas, com modelos, imagens, busca e histórico
+- [x] Documentação ligada por tag aos casos e bugs do módulo, e exportada em arquivos `.md`
 - [x] Início com as execuções em andamento e os bugs em aberto
 - [x] API REST `/api/v1` com token pessoal e OpenAPI, para pipelines e agentes de IA
-- [x] Skill pronta para o seu agente de IA mapear casos, testar cartões, executar planos e abrir bugs
+- [x] Skill pronta para o seu agente de IA documentar módulos, mapear casos, testar cartões, executar planos e abrir bugs
 - [x] Avisos no Slack, Discord e Google Chat, ou webhooks assinados
 
 O escopo completo está em [docs/ESPECIFICACAO.md](docs/ESPECIFICACAO.md).
@@ -98,12 +100,15 @@ para o agente que você já usa, como o Claude Code:
    ambiente `BATATA_TOKEN`.
 2. No projeto, abra **Agente de IA** e baixe a skill, que já vem com o endereço e
    o projeto preenchidos. Descompacte-a na pasta de skills do agente.
-3. Peça com as suas palavras: "mapeie o módulo de cupom", "teste este cartão",
-   "execute o plano Regressivo na versão 3.2.0", "reteste os bugs resolvidos".
+3. Peça com as suas palavras: "documente o módulo de cupom", "mapeie os casos do
+   checkout", "teste este cartão", "execute o plano Regressivo na versão 3.2.0",
+   "reteste os bugs resolvidos".
 
 O agente trabalha com as permissões de quem criou o token, e o que ele registra
-aparece com o nome do token. Os casos que ele cria entram como rascunho: uma
-pessoa revisa e aprova. Use só em um
+aparece com o nome do token. Os casos que ele cria entram como rascunho, e o que
+ele escreve na documentação entra como proposta: uma pessoa revisa e aprova.
+Antes de testar ou desenvolver, ele lê as páginas do módulo e cita as regras de
+negócio pelo número, como `RN-03`. Use só em um
 [ambiente de teste isolado](docs/DEPLOY.md#ambiente-de-teste-isolado), porque
 testar inclui criar, alterar e apagar dados.
 
@@ -179,6 +184,7 @@ internal/store      # SQLite, queries e migrations
 internal/service    # casos de uso (telas e API usam os mesmos)
 internal/web        # handlers, templates e assets
 internal/api        # API REST /api/v1
+internal/docs       # Markdown, comparação de versões, modelos e exportação
 internal/agentkit   # skill e pedidos para agentes de IA
 internal/i18n       # traduções pt-BR e en
 e2e                 # testes de ponta a ponta, com Playwright

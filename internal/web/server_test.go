@@ -170,7 +170,22 @@ func demo(t *testing.T, svc *service.Services, root domain.User) (domain.Project
 	_, err = svc.ChangeBugStatus(ctx, root, bug.ID, domain.BugResolved, "3.2.1", "Corrigido")
 	must(err)
 
+	docID, err := svc.CreateDoc(ctx, root, project.ID, service.DocInput{
+		Title: "Entrada", Tags: "fumaça, login", Body: "Como entrar.\n\n## Regras de negócio\n\n- **RN-01** Três tentativas.\n\n## Dúvidas em aberto\n\n| a | b |\n| --- | --- |\n| 1 | 2 |",
+	})
+	must(err)
+	must(svc.UpdateDoc(ctx, root, project.ID, docID, service.DocInput{Title: "Entrada", Tags: "fumaça", Body: "Como entrar.\n\n## Regras\n\n- **RN-01** Cinco tentativas.", Base: 1}))
+	agent := root
+	agent.Via = "Agente"
+	proposals, err := svc.ProposeDocs(ctx, agent, project.ID, []service.DocDraft{{Path: "Entrada", Body: "Outro texto"}, {Path: "Entrada / Senha", Body: "Página nova"}})
+	must(err)
+	oldID, err := svc.CreateDoc(ctx, root, project.ID, service.DocInput{Title: "Antiga", Body: "x"})
+	must(err)
+	must(svc.SetDocArchived(ctx, root, project.ID, oldID, true))
+
 	p := fmt.Sprintf("/projects/%d", project.ID)
+	d := fmt.Sprintf("%s/docs/%d", p, docID)
+	draft := fmt.Sprintf("%s/docs/%d", p, proposals[1].Page.ID)
 	e := fmt.Sprintf("%s/runs/%d/executions/%d", p, run.ID, execution.ID)
 	return project, []string{
 		"/", "/projects", "/projects/new", "/account", "/account/password", "/account/tokens", "/api/docs",
@@ -184,12 +199,15 @@ func demo(t *testing.T, svc *service.Services, root domain.User) (domain.Project
 		e, e + "/report", e + "/summary", e + "/summary/export.csv",
 		p + "/accounts", p + "/agent", p + "/cases/import", p + "/bugs?tag=login&version=3.2.0",
 		fmt.Sprintf("%s?case=%d", e, testCase.ID), fmt.Sprintf("%s/bugs/new?execution=%d&case=%d", p, execution.ID, testCase.ID),
+		p + "/docs", p + "/docs?q=tentativas", p + "/docs?tag=nada", p + "/docs?archived=1", p + "/docs/new?template=module", p + "/docs/export.zip",
+		d, d + "/edit", d + "/edit?proposal=1", d + "/history", d + "/history?version=1", d + "/proposal", draft, draft + "/proposal", draft + "/history",
+		fmt.Sprintf("%s/docs/%d", p, oldID),
 		p + "/bugs", p + "/bugs/new", fmt.Sprintf("%s/bugs/%d", p, bug.ID), fmt.Sprintf("%s/bugs/%d/edit", p, bug.ID),
 	}
 }
 
 // Chave de tradução que escapou para a tela, como "cases.title".
-var rawKey = regexp.MustCompile(`>\s*(month|count|cases|suites|runs|plans|bugs|bugstatus|exec|reports|common|nav|dashboard|err|login|account|accounts|agent|import|sheet|status|event)\.[a-z_.]+\s*<`)
+var rawKey = regexp.MustCompile(`>\s*(month|count|cases|suites|runs|plans|bugs|bugstatus|exec|docs|reports|common|nav|dashboard|err|login|account|accounts|agent|import|sheet|status|event)\.[a-z_.]+\s*<`)
 
 func TestEveryPageRenders(t *testing.T) {
 	svc, root, b := newSite(t)

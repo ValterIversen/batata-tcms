@@ -647,7 +647,7 @@ const (
 			WHERE r.project_id = ?1
 		)) OR (owner_type = 'bug' AND owner_id IN (
 			SELECT id FROM bugs WHERE project_id = ?1
-		))`
+		)) OR (owner_type = 'doc' AND owner_id = ?1)`
 )
 
 // AttachmentsIn lista o id e o arquivo dos anexos de uma run ou de um projeto.

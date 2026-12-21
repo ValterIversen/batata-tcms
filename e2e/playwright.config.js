@@ -17,6 +17,7 @@ export default defineConfig({
     viewport: { width: 1280, height: 800 },
     // No próprio computador, E2E_CHANNEL=chrome usa o Chrome já instalado.
     channel: process.env.E2E_CHANNEL,
+    actionTimeout: 10_000,
     trace: 'retain-on-failure',
   },
   webServer: {

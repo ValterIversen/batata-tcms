@@ -206,28 +206,7 @@ func SuitePath(raw string) []string {
 }
 
 // SuitePaths monta o caminho escrito de cada suíte, pelo id.
-func SuitePaths(suites []Suite) map[int64]string {
-	byID := make(map[int64]Suite, len(suites))
-	for _, suite := range suites {
-		byID[suite.ID] = suite
-	}
-
-	paths := make(map[int64]string, len(suites))
-	for _, suite := range suites {
-		path := suite.Name
-		// O limite evita laço infinito se o banco tiver um ciclo.
-		for parent, depth := suite.ParentID, 0; parent != nil && depth < len(suites); depth++ {
-			above, ok := byID[*parent]
-			if !ok {
-				break
-			}
-			path = above.Name + " / " + path
-			parent = above.ParentID
-		}
-		paths[suite.ID] = path
-	}
-	return paths
-}
+func SuitePaths(suites []Suite) map[int64]string { return treePaths(suiteBranches(suites)) }
 
 // CleanSteps descarta passos totalmente vazios e renumera os que sobraram.
 func CleanSteps(steps []Step) []Step {
@@ -287,26 +266,13 @@ func BuildSuiteTree(suites []Suite, caseCounts map[int64]int) []*SuiteNode {
 // SuiteDescendants devolve os IDs da suíte e de tudo abaixo dela, usado para
 // impedir que uma pasta seja movida para dentro de si mesma.
 func SuiteDescendants(suites []Suite, rootID int64) map[int64]bool {
-	childrenOf := map[int64][]int64{}
-	for _, s := range suites {
-		if s.ParentID != nil {
-			childrenOf[*s.ParentID] = append(childrenOf[*s.ParentID], s.ID)
-		}
+	return treeDescendants(suiteBranches(suites), rootID)
+}
+
+func suiteBranches(suites []Suite) []branch {
+	branches := make([]branch, 0, len(suites))
+	for _, suite := range suites {
+		branches = append(branches, branch{id: suite.ID, parent: suite.ParentID, name: suite.Name})
 	}
-
-	result := map[int64]bool{rootID: true}
-	queue := []int64{rootID}
-
-	for len(queue) > 0 {
-		current := queue[0]
-		queue = queue[1:]
-		for _, child := range childrenOf[current] {
-			if !result[child] {
-				result[child] = true
-				queue = append(queue, child)
-			}
-		}
-	}
-
-	return result
+	return branches
 }

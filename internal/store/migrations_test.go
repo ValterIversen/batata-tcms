@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"database/sql"
 	"io/fs"
 	"path/filepath"
 	"testing"
@@ -9,10 +10,9 @@ import (
 	"github.com/pressly/goose/v3"
 )
 
-// Quem já usa o Batata atualiza com bugs e execuções no banco: a migração
-// precisa completar o que eles não tinham.
-func TestBugTrackingMigrationFillsExistingData(t *testing.T) {
-	ctx := context.Background()
+// migratedDB abre um banco novo na última versão e o provider que anda entre elas.
+func migratedDB(t *testing.T) (*sql.DB, *goose.Provider) {
+	t.Helper()
 	db, err := Open(filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {
 		t.Fatal(err)
@@ -27,6 +27,14 @@ func TestBugTrackingMigrationFillsExistingData(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	return db, provider
+}
+
+// Quem já usa o Batata atualiza com bugs e execuções no banco: a migração
+// precisa completar o que eles não tinham.
+func TestBugTrackingMigrationFillsExistingData(t *testing.T) {
+	ctx := context.Background()
+	db, provider := migratedDB(t)
 	if _, err := provider.DownTo(ctx, 7); err != nil {
 		t.Fatalf("voltar para a versão 7: %v", err)
 	}
@@ -64,5 +72,44 @@ func TestBugTrackingMigrationFillsExistingData(t *testing.T) {
 		if err := db.QueryRowContext(ctx, query).Scan(&got); err != nil || got != want {
 			t.Errorf("%s: esperado %q, obtido %q (%v)", query, want, got, err)
 		}
+	}
+}
+
+// A documentação refaz a tabela de anexos: as evidências que já existem precisam
+// continuar lá, com o mesmo id, porque os bugs apontam para elas.
+func TestDocsMigrationKeepsAttachments(t *testing.T) {
+	ctx := context.Background()
+	db, provider := migratedDB(t)
+	if _, err := provider.DownTo(ctx, 8); err != nil {
+		t.Fatalf("voltar para a versão 8: %v", err)
+	}
+	if _, err := db.ExecContext(ctx, `
+		INSERT INTO attachments (id, owner_type, owner_id, filename, size, storage_key, created_at) VALUES
+			(3, 'bug', 1, 'tela.png', 10, 'aa/1', 5), (7, 'result', 2, 'log.txt', 20, 'bb/2', 6)`); err != nil {
+		t.Fatal(err)
+	}
+
+	list := func() (out string) {
+		if err := db.QueryRowContext(ctx, `SELECT group_concat(id || ':' || owner_type || ':' || storage_key) FROM attachments`).Scan(&out); err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+	const want = "3:bug:aa/1,7:result:bb/2"
+
+	if _, err := provider.Up(ctx); err != nil {
+		t.Fatalf("atualizar: %v", err)
+	}
+	if got := list(); got != want {
+		t.Errorf("depois de atualizar: %s", got)
+	}
+	if _, err := db.ExecContext(ctx, `INSERT INTO attachments (owner_type, owner_id, filename, storage_key, created_at) VALUES ('doc', 1, 'a.png', 'cc/3', 7)`); err != nil {
+		t.Errorf("imagem da documentação recusada: %v", err)
+	}
+	if _, err := provider.DownTo(ctx, 8); err != nil {
+		t.Fatalf("desfazer com uma imagem no banco: %v", err)
+	}
+	if got := list(); got != want {
+		t.Errorf("depois de desfazer: %s", got)
 	}
 }

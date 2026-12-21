@@ -2,8 +2,8 @@
   "openapi": "3.0.3",
   "info": {
     "title": "Batata TCMS API",
-    "version": "1.1.0",
-    "description": "API REST do Batata TCMS para pipelines de CI e agentes de IA: ler e propor casos de teste, executar, registrar bugs e anexar evidências. A autenticação é por token pessoal, criado em Minha conta → Tokens de API. O token tem as mesmas permissões da pessoa, e o que ele faz aparece na tela com o nome do token.",
+    "version": "1.2.0",
+    "description": "API REST do Batata TCMS para pipelines de CI e agentes de IA: ler e propor documentação e casos de teste, executar, registrar bugs e anexar evidências. A autenticação é por token pessoal, criado em Minha conta → Tokens de API. O token tem as mesmas permissões da pessoa, e o que ele faz aparece na tela com o nome do token.",
     "license": {
       "name": "MIT",
       "url": "https://opensource.org/licenses/MIT"
@@ -455,6 +455,10 @@
           "download": {
             "type": "string",
             "description": "Caminho para baixar com o mesmo token."
+          },
+          "markdown": {
+            "type": "string",
+            "description": "Só na documentação: o trecho que mostra a imagem no texto."
           }
         }
       },
@@ -845,6 +849,157 @@
             }
           }
         }
+      },
+      "DocSummary": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "path": {
+            "type": "string",
+            "example": "Checkout / Cupom de desconto"
+          },
+          "title": {
+            "type": "string"
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "As mesmas dos casos e bugs do módulo."
+          },
+          "version": {
+            "type": "integer",
+            "description": "Versão publicada. Zero: ainda não aprovada."
+          },
+          "pending": {
+            "type": "boolean",
+            "description": "Há uma proposta esperando aprovação."
+          },
+          "needs_review": {
+            "type": "boolean",
+            "description": "Ninguém confere a página há mais de seis meses."
+          },
+          "reviewed_at": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "url": {
+            "type": "string"
+          },
+          "link": {
+            "type": "string",
+            "description": "Endereço para usar em um link no texto de outra página."
+          },
+          "snippet": {
+            "type": "string",
+            "description": "Trecho encontrado, quando há q."
+          },
+          "body": {
+            "type": "string",
+            "description": "Texto em Markdown, com body=true."
+          }
+        }
+      },
+      "DocDetail": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/DocSummary"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "author": {
+                "type": "string"
+              },
+              "via": {
+                "type": "string",
+                "description": "Token que escreveu, ou vazio."
+              },
+              "archived": {
+                "type": "boolean"
+              },
+              "children": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "integer"
+                    },
+                    "path": {
+                      "type": "string"
+                    }
+                  }
+                }
+              },
+              "proposal": {
+                "type": "object",
+                "description": "A proposta que espera aprovação, se houver.",
+                "properties": {
+                  "body": {
+                    "type": "string"
+                  },
+                  "tags": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "note": {
+                    "type": "string"
+                  },
+                  "author": {
+                    "type": "string"
+                  },
+                  "via": {
+                    "type": "string"
+                  },
+                  "at": {
+                    "type": "string",
+                    "format": "date-time"
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      "DocInput": {
+        "type": "object",
+        "required": [
+          "path",
+          "body"
+        ],
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "Lugar e título da página, separados por barra.",
+            "example": "Checkout / Cupom de desconto"
+          },
+          "body": {
+            "type": "string",
+            "description": "Texto em Markdown, sem repetir o título. Numere as regras, como RN-01."
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Sem este campo, ficam as tags atuais."
+          },
+          "note": {
+            "type": "string",
+            "description": "O que mudou e de onde veio, para quem vai aprovar."
+          }
+        }
       }
     }
   },
@@ -1005,6 +1160,405 @@
                       }
                     }
                   }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token ausente, inválido ou revogado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Não encontrado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{projectKey}/docs": {
+      "get": {
+        "summary": "Lê a documentação do projeto",
+        "description": "As páginas descrevem módulos, fluxos e regras de negócio, na ordem da árvore. Uma página com version 0 ainda não foi aprovada, e o texto dela só aparece na proposta.",
+        "parameters": [
+          {
+            "name": "projectKey",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Prefixo do projeto, como APP.",
+            "example": "APP"
+          },
+          {
+            "name": "path",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Caminho da página, com as que estão dentro dela, como \"Checkout / Cupom\"."
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Palavras no título, no texto ou nas tags. Traz só páginas publicadas."
+          },
+          {
+            "name": "tag",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Tag."
+          },
+          {
+            "name": "body",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            },
+            "description": "Com true, traz também os textos em Markdown."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Páginas",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "docs": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/DocSummary"
+                      }
+                    },
+                    "total": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token ausente, inválido ou revogado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Não encontrado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Propõe textos para a documentação",
+        "description": "Uma página no corpo ou uma lista em \"docs\". Nada é publicado: cada texto vira uma proposta, que uma pessoa compara e aprova na tela. As páginas do caminho que faltarem são criadas. Um texto igual ao publicado volta como \"unchanged\". Mandar de novo troca a sua proposta anterior. Se um tiver problema, nenhum entra.",
+        "parameters": [
+          {
+            "name": "projectKey",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Prefixo do projeto, como APP.",
+            "example": "APP"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/DocInput"
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "docs": {
+                        "type": "array",
+                        "items": {
+                          "$ref": "#/components/schemas/DocInput"
+                        }
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Propostas recebidas",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "docs": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "integer"
+                          },
+                          "path": {
+                            "type": "string"
+                          },
+                          "status": {
+                            "type": "string",
+                            "enum": [
+                              "proposed",
+                              "unchanged"
+                            ]
+                          },
+                          "url": {
+                            "type": "string"
+                          },
+                          "link": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    },
+                    "proposed": {
+                      "type": "integer"
+                    },
+                    "unchanged": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token ausente, inválido ou revogado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Não encontrado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Corpo inválido, ou a página já tem uma proposta de outra pessoa",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{projectKey}/docs/export.zip": {
+      "get": {
+        "summary": "Baixa a documentação em arquivos .md",
+        "description": "Uma pasta por página que tem outras dentro, um README.md com o índice e as imagens usadas. Os links entre páginas apontam para os arquivos.",
+        "parameters": [
+          {
+            "name": "projectKey",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Prefixo do projeto, como APP.",
+            "example": "APP"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Arquivo .zip",
+            "content": {
+              "application/zip": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token ausente, inválido ou revogado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Não encontrado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{projectKey}/docs/attachments": {
+      "post": {
+        "summary": "Envia uma imagem para a documentação",
+        "description": "Envie no campo \"file\". A resposta traz em \"markdown\" o trecho pronto para colar no texto da página.",
+        "parameters": [
+          {
+            "name": "projectKey",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Prefixo do projeto, como APP.",
+            "example": "APP"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "file"
+                ],
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "format": "binary"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Imagem guardada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Attachment"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token ausente, inválido ou revogado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Não encontrado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Arquivo acima do limite",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{projectKey}/docs/{docID}": {
+      "get": {
+        "summary": "Lê uma página da documentação",
+        "parameters": [
+          {
+            "name": "projectKey",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Prefixo do projeto, como APP.",
+            "example": "APP"
+          },
+          {
+            "name": "docID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            },
+            "description": "Identificador da página."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Página",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocDetail"
                 }
               }
             }

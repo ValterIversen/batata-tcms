@@ -191,6 +191,29 @@ func (s *Server) Routes() http.Handler {
 						r.Post("/{bugID}/attachments", s.handleBugAttach)
 					})
 
+					r.Route("/docs", func(r chi.Router) {
+						r.Get("/", s.handleDocHome)
+						r.Get("/new", s.handleDocNew)
+						r.Post("/", s.handleDocCreate)
+						r.Post("/preview", s.handleDocPreview)
+						r.Post("/attachments", s.handleDocAttach)
+						r.Get("/export.zip", s.handleDocExport)
+						r.Get("/{docID}", s.handleDocDetail)
+						r.Get("/{docID}/edit", s.handleDocEdit)
+						r.Post("/{docID}/edit", s.handleDocUpdate)
+						r.Post("/{docID}/move", s.handleDocMove)
+						r.Post("/{docID}/shift", s.handleDocShift)
+						r.Post("/{docID}/review", s.handleDocReview)
+						r.Post("/{docID}/archive", s.handleDocArchive)
+						r.Post("/{docID}/restore", s.handleDocRestore)
+						r.Post("/{docID}/delete", s.handleDocDelete)
+						r.Get("/{docID}/history", s.handleDocHistory)
+						r.Post("/{docID}/history/{number}/restore", s.handleDocVersionRestore)
+						r.Get("/{docID}/proposal", s.handleDocProposal)
+						r.Post("/{docID}/proposal/approve", s.handleDocApprove)
+						r.Post("/{docID}/proposal/discard", s.handleDocDiscard)
+					})
+
 					r.Route("/plans", func(r chi.Router) {
 						r.Get("/", s.handlePlanList)
 						r.Get("/new", s.handlePlanNew)
@@ -420,7 +443,7 @@ func sectionFromPath(path string) string {
 		return "overview"
 	}
 	switch parts[1] {
-	case "cases", "plans", "runs", "bugs", "reports", "webhooks", "accounts", "agent":
+	case "cases", "plans", "runs", "bugs", "docs", "reports", "webhooks", "accounts", "agent":
 		return parts[1]
 	default:
 		return "overview"

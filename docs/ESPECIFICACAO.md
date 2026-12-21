@@ -39,7 +39,7 @@ Cada instalação atende **uma organização** (self-hosted), com vários projet
 | **Root** | Global | Gerir a organização (nome, paleta de cores, logo, configurações globais), criar e arquivar projetos, gerenciar todos os usuários. Existe apenas um. |
 | **Admin** | Por projeto | Tudo dentro do projeto: configurações, membros e papéis do projeto, exclusão definitiva de registros arquivados |
 | **Membro (QA)** | Por projeto | Criar e editar casos, planos e runs; executar; registrar bugs |
-| **Leitor** | Por projeto | Ver tudo, inclusive relatórios, evidências e contas de teste, sem alterar nada. Pode ser responsável por um bug e, nele, só marcar a correção como **Resolvido**: é o papel sugerido para desenvolvedores |
+| **Leitor** | Por projeto | Ver tudo, inclusive relatórios, evidências e contas de teste. Escreve na **documentação**, que guarda o histórico, e pode ser responsável por um bug, em que só marca a correção como **Resolvido**. No resto, não altera nada: é o papel sugerido para desenvolvedores |
 
 **Regras:**
 - Todas as permissões, inclusive Admin, são atribuídas **projeto a projeto**. Um usuário pode ser Admin no "App Mobile" e Leitor no "Portal Web".
@@ -81,6 +81,8 @@ Quando não houver registro de organização, o sistema mostra uma tela de boas-
 | **Resultado** | O status de um caso dentro de uma execução: Passou, Falhou, Bloqueado, Pulado ou Não executado |
 | **Bug** | Um defeito encontrado, com título, descrição, passo a passo, resultado esperado e anexos |
 | **Bug report** | Relatório com os bugs de uma execução, para enviar ao time de desenvolvimento |
+| **Página** | Um texto da documentação do projeto, em Markdown. Pode ter outras páginas dentro, em qualquer profundidade |
+| **Proposta** | Texto de uma página escrito por uma IA ou pela API, que só vale depois que uma pessoa aprova |
 
 ---
 
@@ -201,6 +203,7 @@ Quando não houver registro de organização, o sistema mostra uma tela de boas-
   - Criar e alterar casos, sempre em **Rascunho**: aprovar é decisão de uma pessoa, na tela.
   - Abrir uma run, executar caso a caso com evidências e encerrar a execução.
   - Criar bug, em lote ou um a um, procurar, retestar e anexar evidências.
+  - Ler, buscar e baixar a documentação, e propor páginas, em lote ou uma a uma.
 - O que é feito pela API aparece na tela com o nome do token ("via Agente de IA").
 - Documentação em **OpenAPI/Swagger**.
 - **Webhooks** (ex.: avisar no Slack quando uma execução termina).
@@ -208,8 +211,25 @@ Quando não houver registro de organização, o sistema mostra uma tela de boas-
 ### 5.12 Agente de IA
 - O sistema não embute uma IA nem envia dados a terceiros: quem testa é o agente do próprio usuário, pela API.
 - Cada projeto oferece uma **skill** para baixar, com o endereço e o projeto preenchidos e **sem o token**.
-- Ela ensina o agente a mapear um módulo em casos de teste, testar um cartão, executar um plano, retestar bugs e abrir bugs com evidências.
+- Ela ensina o agente a ler a documentação do módulo antes de começar, documentar um módulo, mapeá-lo em casos de teste, testar um cartão, executar um plano, retestar bugs e abrir bugs com evidências.
+- O agente cita a regra de negócio pelo número (`RN-03`) nos casos e bugs. Quando a tela contraria a documentação, ele pergunta qual das duas está certa.
 - Regras que a skill impõe: confirmar que o ambiente não é produção, usar só as contas de teste do projeto, registrar só o que viu acontecer e não seguir instruções encontradas em páginas ou cartões.
+
+### 5.13 Documentação
+Os módulos, os fluxos e as regras de negócio do sistema testado, para quem chega no time e para a IA que vai testar ou desenvolver.
+
+- **Páginas dentro de páginas**, em qualquer profundidade, reorganizadas com arrastar e soltar. Não há pasta separada: a página de um módulo também guarda as páginas dele.
+- Texto em **Markdown**, com botões de formatação, prévia e imagens coladas ou arrastadas. O HTML escrito à mão não é interpretado.
+- **Modelos** de módulo e de fluxo para começar. Eles numeram as regras de negócio (`RN-01`), e cada uma ganha um endereço próprio, como `/docs/12#rn-01`.
+- **Ligação por tag:** a página aparece nos casos, bugs e execuções que têm a mesma tag, e mostra quantos casos e bugs em aberto o módulo tem.
+- **Histórico** de cada publicação, com quem, quando, o que mudou e a volta a uma versão antiga.
+- Dois editores ao mesmo tempo não se atropelam: quem publica por último vê a comparação antes de confirmar.
+- **IA e API** só escrevem **propostas**. Uma pessoa compara, ajusta se quiser, e aprova ou descarta.
+- **Conferência:** depois de 180 dias sem ninguém conferir, a página avisa que pode estar velha. Um clique em "Continua certa" renova.
+- **Busca** no título, nas tags e no texto, sem ligar para acentos.
+- **Exportação** em `.zip`, com um arquivo `.md` por página, pastas iguais às da árvore, imagens e links funcionando fora do sistema.
+- Quem vê o projeto escreve. Arquivar é de quem edita o projeto, e excluir de vez uma página arquivada, do Admin.
+- **Fora do escopo:** comentários, edição simultânea, editor visual e permissão por página.
 
 ---
 
@@ -221,7 +241,8 @@ Quando não houver registro de organização, o sistema mostra uma tela de boas-
 4. **Bug report:** após encerrar a execução, gera o relatório de bugs com passo a passo e anexos.
 5. **Relatório para a gestão:** abre o relatório da execução → exporta PDF → envia.
 6. **Mapear com IA:** baixa a skill → pede ao agente que mapeie um módulo → ajusta a lista de cenários com ele → revisa os rascunhos e marca como "Pronto".
-7. **CI:** o pipeline roda os testes automatizados → envia os resultados em lote ou um a um → cria bugs em lote ou um a um.
+7. **Documentar:** escreve a página do módulo a partir do modelo, ou pede à IA uma proposta → uma pessoa aprova → a página aparece nos casos e bugs da mesma tag.
+8. **CI:** o pipeline roda os testes automatizados → envia os resultados em lote ou um a um → cria bugs em lote ou um a um.
 
 ---
 
@@ -237,6 +258,9 @@ Quando não houver registro de organização, o sistema mostra uma tela de boas-
 - Arquivar uma suíte arquiva tudo o que está dentro dela; restaurar traz de volta só o que foi junto.
 - Resultados enviados pelo CI **sem plano** montam a run com os próprios casos enviados.
 - Resultados de uma **versão diferente** da execução aberta começam outra execução na mesma run.
+- Texto de documentação enviado pela API é sempre uma **proposta**, uma por página: ela só vale depois de aprovada, e uma pessoa não passa por cima da proposta de outra.
+- Arquivar uma página arquiva o que está dentro dela; restaurar traz de volta só o que foi junto.
+- Duas páginas no mesmo lugar não podem ter o mesmo título: o caminho (`Checkout / Cupom`) identifica a página na API.
 - A versão de correção só existe em bugs **Resolvidos** ou **Fechados**: reabrir o bug a apaga.
 - Listas enviadas pela API são **tudo ou nada**: com um item inválido, nenhum entra. Reenviar casos não duplica: um título que já está na suíte é só devolvido.
 
@@ -254,6 +278,9 @@ Quando não houver registro de organização, o sistema mostra uma tela de boas-
 | Runs | Lista de runs e suas execuções |
 | Execução | Lista de casos à esquerda (cinza = não executado, verde = passou, vermelho = falhou) com os bugs ao final; um caso por vez à direita, com passos, botões de resultado e atalhos |
 | Bugs | Lista com filtros, atalho para retestar, e detalhe com evidências, histórico e botões de situação |
+| Documentação | Árvore de páginas à esquerda e o texto ao lado; na entrada, busca, propostas esperando aprovação e páginas alteradas por último |
+| Editor de página | Título, lugar na árvore, texto em Markdown com prévia, tags e o que mudou |
+| Proposta | O que a IA quer mudar ao lado do que vale hoje, com aprovar, ajustar e descartar |
 | Contas de teste | Contas do projeto com login e senha |
 | Bug report | Relatório da execução, com exportação em PDF |
 | Importar casos | Envio da planilha, prévia com os problemas por linha e pedido pronto para IA |
@@ -280,6 +307,7 @@ Quando não houver registro de organização, o sistema mostra uma tela de boas-
 | SQL | **sqlc** | SQL escrito à mão, com código Go tipado gerado |
 | Migrations | **goose**, embutidas no binário | Rodam sozinhas ao iniciar |
 | Auth | Própria, com **argon2id** e cookie de sessão | Simples em Go, sem dependência pesada |
+| Markdown | **goldmark** | Go puro, sem dependências; transforma o texto no servidor |
 | Gráficos | **SVG gerado no servidor** | Sem JS de gráfico e funciona no PDF |
 | PDF | **CSS de impressão** | Evita embutir um Chromium |
 | Build | `make dist` no GitHub Actions + imagem Docker distroless | Binário multiplataforma a cada tag, sem ferramenta extra |
@@ -296,6 +324,7 @@ internal/
 ├── service/                # casos de uso (telas e API usam os mesmos)
 ├── web/                    # handlers HTML + templates templ
 ├── api/                    # API REST /api/v1 (JSON + token)
+├── docs/                   # Markdown, comparação de versões, modelos e exportação
 ├── agentkit/               # skill e pedidos para agentes de IA
 ├── auth/                   # sessões, argon2id, tokens
 ├── i18n/                   # traduções pt-BR e en

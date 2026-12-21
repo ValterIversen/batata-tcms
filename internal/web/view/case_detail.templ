@@ -11,6 +11,8 @@ type CaseDetailData struct {
 	History   []domain.CaseVersion
 	SuiteName string
 	Suites    []*domain.SuiteNode
+	// Docs são as páginas de documentação do mesmo módulo.
+	Docs []domain.DocPage
 }
 
 templ CaseDetailPage(p Page, data CaseDetailData) {
@@ -63,6 +65,7 @@ templ caseHeader(p Page, data CaseDetailData) {
 				@tagBadges(data.Version.Tags)
 			</div>
 		}
+		@docsFor(p, data.Project.ID, data.Docs)
 		if !data.Version.Status.Editable() {
 			<p class="mt-4 rounded-lg bg-surface-2 px-3.5 py-2.5 text-xs text-muted">
 				{ p.T.T("cases.read_only") }

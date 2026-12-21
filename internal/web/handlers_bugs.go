@@ -171,6 +171,10 @@ func (s *Server) handleBugDetail(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	if data.Docs, err = s.svc.DocsForTags(r.Context(), *p.User, project.ID, bug.Tags); err != nil {
+		s.fail(w, r, err)
+		return
+	}
 	if access.CanEdit() {
 		if data.Versions, err = s.svc.ListVersions(r.Context(), *p.User, project.ID); err != nil {
 			s.fail(w, r, err)

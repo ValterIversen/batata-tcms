@@ -114,6 +114,41 @@ type CaseVersion struct {
 	Via           string
 }
 
+type DocPage struct {
+	ID         int64
+	ProjectID  int64
+	ParentID   sql.NullInt64
+	Title      string
+	Body       string
+	Position   int64
+	Version    int64
+	ReviewedAt sql.NullInt64
+	ReviewedBy sql.NullInt64
+	ArchivedAt sql.NullInt64
+	CreatedAt  int64
+	UpdatedAt  int64
+}
+
+type DocTag struct {
+	PageID int64
+	Tag    string
+}
+
+type DocVersion struct {
+	ID         int64
+	PageID     int64
+	Number     sql.NullInt64
+	Base       int64
+	Title      string
+	Body       string
+	Tags       string
+	Note       string
+	AuthorID   sql.NullInt64
+	Via        string
+	ApprovedBy sql.NullInt64
+	CreatedAt  int64
+}
+
 type Execution struct {
 	ID        int64
 	RunID     int64
