@@ -368,3 +368,29 @@ internal/
 8. **Acabamento:** README, guias de deploy, temas, i18n e polimento visual.
 
 Ao final de cada fase: funcionando, testado e com commit.
+
+---
+
+## 13. Próximas evoluções
+
+Ideias já aceitas, mas ainda não feitas nem agendadas.
+
+### 13.1 Versões da documentação e mudanças de comportamento
+
+**Objetivo:** responder "como o sistema se comportava antes, em que versão mudou e por quê".
+
+**O que já existe (5.13):** cada publicação guarda o texto inteiro da página, com número, data, autor e a nota "O que mudou", e a tela de histórico compara cada versão com a anterior. As versões só somem se a página for excluída de vez. O que for documentado desde já, portanto, entra nesse histórico.
+
+**O que falta** (proposta, a detalhar antes de começar):
+
+- **Versão do sistema** em que o comportamento passou a valer, como nos bugs e nas runs (ex.: `3.2.0`). Hoje a página só tem o número da publicação e a data.
+- **Marcar a mudança de comportamento**, para separá-la de uma correção de texto.
+- **Linha do tempo do projeto**, com as mudanças de comportamento por período, versão do sistema e módulo (tag). Exemplo: "3.2.0, Cupom, RN-02: o desconto valia por cliente e passou a valer por pedido".
+- **Histórico de uma regra**: ver só como a `RN-02` mudou, sem ler a página inteira.
+- **Comparar duas versões quaisquer**, e não só cada uma com a anterior.
+- **IA e API** lendo as versões antigas, para saber se uma diferença é bug ou mudança esperada.
+
+**A decidir:**
+
+- A versão do sistema é obrigatória ou opcional ao publicar? Sugestão: opcional, para não atrapalhar quem só corrige o texto.
+- Quando uma regra muda, os casos com a mesma tag devem aparecer como "a revisar"?
