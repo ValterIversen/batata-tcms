@@ -113,3 +113,34 @@ func TestDocsMigrationKeepsAttachments(t *testing.T) {
 		t.Errorf("depois de desfazer: %s", got)
 	}
 }
+
+// As versões já publicadas viram correções de texto: ninguém marcou mudança no
+// sistema nelas. Desfazer a migração mantém as versões.
+func TestDocChangesMigrationKeepsVersions(t *testing.T) {
+	ctx := context.Background()
+	db, provider := migratedDB(t)
+	if _, err := provider.DownTo(ctx, 9); err != nil {
+		t.Fatalf("voltar para a versão 9: %v", err)
+	}
+	if _, err := db.ExecContext(ctx, `
+		INSERT INTO projects (id, key, name, created_at, updated_at) VALUES (1, 'APP', 'Aplicativo', 1, 1);
+		INSERT INTO doc_pages (id, project_id, title, body, version, created_at, updated_at) VALUES (1, 1, 'Cupom', 'RN-01 x', 1, 1, 1);
+		INSERT INTO doc_versions (page_id, number, title, body, note, created_at) VALUES (1, 1, 'Cupom', 'RN-01 x', 'Primeira', 1);
+	`); err != nil {
+		t.Fatalf("dados da versão 9: %v", err)
+	}
+	if _, err := provider.Up(ctx); err != nil {
+		t.Fatalf("atualizar: %v", err)
+	}
+	var behavior int
+	var systemVersion, note string
+	if err := db.QueryRowContext(ctx, `SELECT behavior, system_version, note FROM doc_versions WHERE page_id = 1`).Scan(&behavior, &systemVersion, &note); err != nil || behavior != 0 || systemVersion != "" || note != "Primeira" {
+		t.Errorf("versão depois de atualizar: %d %q %q (%v)", behavior, systemVersion, note, err)
+	}
+	if _, err := provider.DownTo(ctx, 9); err != nil {
+		t.Fatalf("desfazer: %v", err)
+	}
+	if err := db.QueryRowContext(ctx, `SELECT note FROM doc_versions WHERE page_id = 1`).Scan(&note); err != nil || note != "Primeira" {
+		t.Errorf("versão depois de desfazer: %q (%v)", note, err)
+	}
+}

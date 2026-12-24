@@ -65,7 +65,11 @@ templ caseHeader(p Page, data CaseDetailData) {
 				@tagBadges(data.Version.Tags)
 			</div>
 		}
-		@docsFor(p, data.Project.ID, data.Docs)
+		if data.Access.CanEdit() {
+			@docsFor(p, data.Project.ID, data.Docs, editedAt(&data.Version), caseDocsCheckURL(data.Project.ID, data.Version))
+		} else {
+			@docsFor(p, data.Project.ID, data.Docs, editedAt(&data.Version), "")
+		}
 		if !data.Version.Status.Editable() {
 			<p class="mt-4 rounded-lg bg-surface-2 px-3.5 py-2.5 text-xs text-muted">
 				{ p.T.T("cases.read_only") }

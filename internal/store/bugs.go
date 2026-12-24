@@ -224,10 +224,11 @@ func (s *Store) ListBugEvents(ctx context.Context, bugID int64) ([]domain.BugEve
 	return events, nil
 }
 
-// ListVersions reúne as versões já usadas no projeto, em runs e em bugs, da mais
-// nova para a mais antiga. Vale a primeira vez que cada uma apareceu, que segue
-// a ordem das entregas mesmo quando alguém volta a testar uma versão antiga.
-// Serve de sugestão nos formulários e de filtro.
+// ListVersions reúne as versões já usadas no projeto, em runs, em bugs e nas
+// mudanças registradas na documentação, da mais nova para a mais antiga. Vale a
+// primeira vez que cada uma apareceu, que segue a ordem das entregas mesmo quando
+// alguém volta a testar uma versão antiga. Serve de sugestão nos formulários e de
+// filtro.
 func (s *Store) ListVersions(ctx context.Context, projectID int64) ([]string, error) {
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT version FROM (
@@ -238,6 +239,9 @@ func (s *Store) ListVersions(ctx context.Context, projectID int64) ([]string, er
 			SELECT found_version, created_at FROM bugs WHERE project_id = ?1
 			UNION ALL
 			SELECT fixed_version, updated_at FROM bugs WHERE project_id = ?1
+			UNION ALL
+			SELECT v.system_version, v.created_at FROM doc_versions v JOIN doc_pages d ON d.id = v.page_id
+			WHERE d.project_id = ?1 AND v.number IS NOT NULL
 		)
 		WHERE version <> ''
 		GROUP BY version

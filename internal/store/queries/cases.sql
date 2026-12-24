@@ -65,6 +65,9 @@ RETURNING *;
 -- name: SetCaseVersionStatus :exec
 UPDATE case_versions SET status = ?, updated_at = ? WHERE id = ?;
 
+-- name: CheckCaseVersionDocs :exec
+UPDATE case_versions SET docs_checked_at = ? WHERE id = ?;
+
 -- name: GetCaseVersion :one
 SELECT * FROM case_versions WHERE id = ?;
 

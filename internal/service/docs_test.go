@@ -370,3 +370,123 @@ func TestDocExportTakesImagesAndProjectDeletionCleansThem(t *testing.T) {
 		t.Errorf("a imagem deveria sair com o projeto, veio %v", err)
 	}
 }
+
+// A documentação separa a mudança no sistema da correção de texto, e a linha do
+// tempo junta as mudanças do projeto com as regras que cada uma alterou.
+func TestDocChangesTimeline(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	svc, root := setupWithRoot(t)
+	now := time.Date(2026, 3, 1, 10, 0, 0, 0, time.Local)
+	svc = svc.WithClock(func() time.Time { return now })
+	project, _ := projectWithSuite(t, svc, root)
+	agent := newViewer(t, svc, root, project.ID)
+	agent.Via = "Agente"
+
+	coupon, err := svc.CreateDoc(ctx, root, project.ID, service.DocInput{
+		Title: "Cupom", Tags: "cupom", Body: "- **RN-01** Até 30%.\n- **RN-02** Um cupom por cliente.",
+	})
+	must(t, err)
+
+	// Correção de texto: a versão do sistema não tem sentido sem mudança.
+	now = now.Add(24 * time.Hour)
+	must(t, svc.UpdateDoc(ctx, root, project.ID, coupon, service.DocInput{
+		Title: "Cupom", Tags: "cupom", Base: 1, SystemVersion: "3.1.0",
+		Body: "- **RN-01** Até 30% do total.\n- **RN-02** Um cupom por cliente.",
+	}))
+	in := service.DocInput{
+		Title: "Cupom", Tags: "cupom", Base: 2, Behavior: true, SystemVersion: strings.Repeat("9", domain.MaxSystemVersion+1),
+		Body: "- **RN-01** Até 30% do total.\n- **RN-02** Um cupom por pedido.",
+	}
+	err = svc.UpdateDoc(ctx, root, project.ID, coupon, in)
+	wantField(t, err, "note", "err.doc_change_note")
+	wantField(t, err, "system_version", "err.doc_system_version_long")
+
+	now = now.Add(24 * time.Hour)
+	changedAt := now
+	in.Note, in.SystemVersion = "O cupom passou a valer por pedido", " 3.2.0 "
+	must(t, svc.UpdateDoc(ctx, root, project.ID, coupon, in))
+
+	page, versions, err := svc.DocHistory(ctx, root, project.ID, coupon)
+	must(t, err)
+	if versions[1].Behavior || versions[1].SystemVersion != "" || !versions[0].Behavior || versions[0].SystemVersion != "3.2.0" {
+		t.Errorf("versões: %+v", versions)
+	}
+	if page.LastChange.Number != 3 || page.LastChange.SystemVersion != "3.2.0" || !page.LastChange.At.Equal(changedAt) {
+		t.Errorf("última mudança: %+v", page.LastChange)
+	}
+	// O caso escrito antes da mudança pode ter ficado para trás; o de depois, não.
+	if !page.LastChange.After(changedAt.Add(-time.Hour)) || page.LastChange.After(changedAt.Add(time.Hour)) || page.LastChange.After(time.Time{}) {
+		t.Error("a comparação com a edição do caso falhou")
+	}
+	linked, err := svc.DocsForTags(ctx, root, project.ID, []string{"cupom"})
+	must(t, err)
+	if len(linked) != 1 || linked[0].LastChange.Number != 3 {
+		t.Errorf("página ligada ao caso: %+v", linked)
+	}
+
+	// Quem esqueceu de marcar publica o mesmo texto de novo, agora como mudança.
+	shipping, err := svc.CreateDoc(ctx, root, project.ID, service.DocInput{Title: "Frete", Tags: "frete", Body: "RN-01 Grátis acima de 200."})
+	must(t, err)
+	now = now.Add(24 * time.Hour)
+	must(t, svc.UpdateDoc(ctx, root, project.ID, shipping, service.DocInput{
+		Title: "Frete", Tags: "frete", Base: 1, Behavior: true, Note: "Frete grátis chegou na 3.3.0", SystemVersion: "3.3.0",
+		Body: "RN-01 Grátis acima de 200.",
+	}))
+	// Página arquivada sai da linha do tempo.
+	old, err := svc.CreateDoc(ctx, root, project.ID, service.DocInput{Title: "Antigo", Behavior: true, Note: "Módulo novo", Body: "RN-01 x"})
+	must(t, err)
+	must(t, svc.SetDocArchived(ctx, root, project.ID, old, true))
+
+	// A proposta da IA também pode registrar uma mudança, e ela vale ao aprovar.
+	_, err = svc.ProposeDocs(ctx, agent, project.ID, []service.DocDraft{{Path: "Frete", Body: "RN-01 Grátis acima de 150.", Behavior: true}})
+	wantField(t, err, "note", "err.doc_change_note")
+	now = now.Add(24 * time.Hour)
+	_, err = svc.ProposeDocs(ctx, agent, project.ID, []service.DocDraft{{
+		Path: "Frete", Body: "RN-01 Grátis acima de 150.", Behavior: true, SystemVersion: "3.4.0", Note: "Limite do frete grátis caiu",
+	}})
+	must(t, err)
+	_, proposal, err := svc.DocProposal(ctx, root, project.ID, shipping)
+	must(t, err)
+	if !proposal.Behavior || proposal.SystemVersion != "3.4.0" {
+		t.Errorf("proposta: %+v", proposal)
+	}
+	must(t, svc.ApproveDoc(ctx, root, project.ID, shipping, proposal.ID))
+
+	changes, err := svc.DocChanges(ctx, root, project.ID, domain.DocChangeFilter{})
+	must(t, err)
+	got := []string{}
+	for _, change := range changes {
+		rules := []string{}
+		for _, rule := range change.Rules {
+			rules = append(rules, rule.Code+" "+string(rule.Kind))
+		}
+		got = append(got, change.Version.SystemVersion+": "+change.Version.Note+" ["+strings.Join(rules, ", ")+"]")
+	}
+	want := []string{
+		"3.4.0: Limite do frete grátis caiu [RN-01 changed]",
+		"3.3.0: Frete grátis chegou na 3.3.0 []",
+		"3.2.0: O cupom passou a valer por pedido [RN-02 changed]",
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("linha do tempo:\n%s", strings.Join(got, "\n"))
+	}
+
+	for name, filter := range map[string]domain.DocChangeFilter{
+		"3.2.0": {SystemVersion: "3.2.0"},
+		"cupom": {Tag: "cupom"},
+		"março": {From: changedAt, To: changedAt},
+	} {
+		found, err := svc.DocChanges(ctx, root, project.ID, filter)
+		must(t, err)
+		if len(found) != 1 || found[0].Version.PageID != coupon {
+			t.Errorf("filtro %s: %+v", name, found)
+		}
+	}
+
+	suggested, err := svc.ListVersions(ctx, root, project.ID)
+	must(t, err)
+	if !slices.Contains(suggested, "3.2.0") || slices.Contains(suggested, "3.1.0") {
+		t.Errorf("versões sugeridas: %v", suggested)
+	}
+}

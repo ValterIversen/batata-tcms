@@ -319,6 +319,14 @@ func (s *Server) handleCaseMarkReady(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+// handleCaseDocsChecked tira o aviso de mudança no sistema: alguém conferiu e o
+// caso continua certo.
+func (s *Server) handleCaseDocsChecked(w http.ResponseWriter, r *http.Request) {
+	s.caseVersionAction(w, r, "cases.docs_checked_ok", func(user domain.User, caseID, versionID int64, r *http.Request) error {
+		return s.svc.ConfirmCaseDocs(r.Context(), user, caseID, versionID)
+	})
+}
+
 func (s *Server) handleCaseNewDraft(w http.ResponseWriter, r *http.Request) {
 	p := s.page(w, r)
 

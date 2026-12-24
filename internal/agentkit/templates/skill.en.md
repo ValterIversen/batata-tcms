@@ -56,8 +56,18 @@ inside it, and `tag=coupon`, the ones of the module.
 - `"version": 0` is a text nobody approved: do not treat it as the truth.
 - `"needs_review": true` is a page nobody has checked for months: confirm it in the
   system before trusting it.
-- If the documentation and the system disagree, do not choose on your own. Show what
-  each one says and ask which is right: either it is a bug, or the text is outdated.
+- If the documentation and the system disagree, first check whether the rule
+  changed on purpose: the timeline lists the changes in the system, with the
+  version and the rules each one changed.
+
+```bash
+curl -sS "{{.BaseURL}}/api/v1/projects/{{.Key}}/docs/changes?tag=coupon" -H "Authorization: Bearer $BATATA_TOKEN"
+```
+
+  To see how a page used to be, use `/docs/ID/versions` (the list, with the rules
+  each version changed) and `/docs/ID/versions/2` (the text of that version). If
+  nothing explains the difference, do not choose on your own. Show what each one
+  says and ask which is right: either it is a bug, or the text fell behind.
 
 ## Document a module
 
@@ -74,7 +84,11 @@ When asked to document a module, a flow or a business rule, or to update a page.
    the existing ones: cases and bugs refer to the number.
 5. Do not make things up. What you did not confirm goes under "Open questions".
 6. Do not write passwords, tokens or data from real people.
-7. Send the complete text of the page, because it replaces the current one:
+7. When the system now works differently, and it is not just the text getting
+   better, send `"behavior": true`, the system version in `"system_version"` and,
+   in `"note"`, what changed. The change then goes on the timeline, and the cases
+   written before it get a warning.
+8. Send the complete text of the page, because it replaces the current one:
 
 ```bash
 curl -sS -X POST "{{.BaseURL}}/api/v1/projects/{{.Key}}/docs" \
@@ -97,7 +111,7 @@ curl -sS -X POST "{{.BaseURL}}/api/v1/projects/{{.Key}}/docs/attachments" \
   -H "Authorization: Bearer $BATATA_TOKEN" -F "file=@cart.png"
 ```
 
-8. Hand over the review link: {{.BaseURL}}/projects/{{.ID}}/docs
+9. Hand over the review link: {{.BaseURL}}/projects/{{.ID}}/docs
 
 What you send is a **proposal**: it only counts after a person approves it on the
 screen. Sending again replaces your previous proposal. If the page already has a

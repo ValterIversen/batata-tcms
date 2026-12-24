@@ -75,21 +75,23 @@ func (q *Queries) CreateDocTag(ctx context.Context, arg CreateDocTagParams) erro
 }
 
 const createDocVersion = `-- name: CreateDocVersion :exec
-INSERT INTO doc_versions (page_id, number, base, title, body, tags, note, author_id, via, created_at)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+INSERT INTO doc_versions (page_id, number, base, title, body, tags, note, behavior, system_version, author_id, via, created_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 `
 
 type CreateDocVersionParams struct {
-	PageID    int64
-	Number    sql.NullInt64
-	Base      int64
-	Title     string
-	Body      string
-	Tags      string
-	Note      string
-	AuthorID  sql.NullInt64
-	Via       string
-	CreatedAt int64
+	PageID        int64
+	Number        sql.NullInt64
+	Base          int64
+	Title         string
+	Body          string
+	Tags          string
+	Note          string
+	Behavior      int64
+	SystemVersion string
+	AuthorID      sql.NullInt64
+	Via           string
+	CreatedAt     int64
 }
 
 func (q *Queries) CreateDocVersion(ctx context.Context, arg CreateDocVersionParams) error {
@@ -101,6 +103,8 @@ func (q *Queries) CreateDocVersion(ctx context.Context, arg CreateDocVersionPara
 		arg.Body,
 		arg.Tags,
 		arg.Note,
+		arg.Behavior,
+		arg.SystemVersion,
 		arg.AuthorID,
 		arg.Via,
 		arg.CreatedAt,

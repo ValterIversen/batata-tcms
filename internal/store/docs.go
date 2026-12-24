@@ -12,17 +12,20 @@ import (
 
 // DocContent é o texto de uma página e quem o escreveu.
 type DocContent struct {
-	Title    string
-	Body     string
-	Tags     []string
-	Note     string
-	AuthorID *int64
-	Via      string
+	Title string
+	Body  string
+	Tags  []string
+	Note  string
+	// Behavior e SystemVersion registram uma mudança no sistema testado.
+	Behavior      bool
+	SystemVersion string
+	AuthorID      *int64
+	Via           string
 }
 
 // docSelect traz a página com as tags, quem escreveu a versão publicada, quem
-// revisou por último e se há uma proposta esperando. O primeiro parâmetro diz se
-// o texto vem junto.
+// revisou por último, a última mudança no sistema e se há uma proposta esperando.
+// O primeiro parâmetro diz se o texto vem junto.
 const docSelect = `
 	SELECT p.id, p.project_id, p.parent_id, p.title, CASE WHEN ? = 1 THEN p.body ELSE '' END, p.body <> '',
 		p.position, p.version, p.reviewed_at, COALESCE(r.name, ''), COALESCE(a.name, ''), COALESCE(v.via, ''),
@@ -30,9 +33,13 @@ const docSelect = `
 		EXISTS (SELECT 1 FROM doc_versions WHERE page_id = p.id AND number IS NULL),
 		COALESCE((SELECT group_concat(tag, char(31)) FROM (
 			SELECT tag FROM doc_tags WHERE page_id = p.id ORDER BY tag
-		)), '')
+		)), ''),
+		COALESCE(c.number, 0), COALESCE(c.system_version, ''), COALESCE(c.created_at, 0)
 	FROM doc_pages p
 	LEFT JOIN doc_versions v ON v.page_id = p.id AND v.number = p.version
+	LEFT JOIN doc_versions c ON c.id = (
+		SELECT id FROM doc_versions WHERE page_id = p.id AND behavior = 1 AND number IS NOT NULL ORDER BY number DESC LIMIT 1
+	)
 	LEFT JOIN users a ON a.id = v.author_id
 	LEFT JOIN users r ON r.id = p.reviewed_by`
 
@@ -44,11 +51,16 @@ func scanDoc(rows *sql.Rows) (domain.DocPage, error) {
 		createdAt  int64
 		updatedAt  int64
 		tags       string
+		changedAt  int64
 	)
 	if err := rows.Scan(&page.ID, &page.ProjectID, &parentID, &page.Title, &page.Body, &page.HasText,
 		&page.Position, &page.Version, &reviewedAt, &page.ReviewedBy, &page.AuthorName, &page.Via,
-		&page.Archived, &createdAt, &updatedAt, &page.Pending, &tags); err != nil {
+		&page.Archived, &createdAt, &updatedAt, &page.Pending, &tags,
+		&page.LastChange.Number, &page.LastChange.SystemVersion, &changedAt); err != nil {
 		return domain.DocPage{}, err
+	}
+	if page.LastChange.Number > 0 {
+		page.LastChange.At = toTime(changedAt)
 	}
 	if parentID.Valid {
 		page.ParentID = &parentID.Int64
@@ -176,17 +188,23 @@ func publishDoc(ctx context.Context, q *sqlcgen.Queries, id, version int64, cont
 }
 
 func createDocVersion(ctx context.Context, q *sqlcgen.Queries, id int64, number sql.NullInt64, base int64, content DocContent, now time.Time) error {
+	// A versão do sistema só tem sentido em uma mudança no sistema.
+	if !content.Behavior {
+		content.SystemVersion = ""
+	}
 	return q.CreateDocVersion(ctx, sqlcgen.CreateDocVersionParams{
-		PageID:    id,
-		Number:    number,
-		Base:      base,
-		Title:     content.Title,
-		Body:      content.Body,
-		Tags:      strings.Join(content.Tags, "\x1f"),
-		Note:      content.Note,
-		AuthorID:  nullInt(content.AuthorID),
-		Via:       content.Via,
-		CreatedAt: now.Unix(),
+		PageID:        id,
+		Number:        number,
+		Base:          base,
+		Title:         content.Title,
+		Body:          content.Body,
+		Tags:          strings.Join(content.Tags, "\x1f"),
+		Note:          content.Note,
+		Behavior:      boolToInt(content.Behavior),
+		SystemVersion: content.SystemVersion,
+		AuthorID:      nullInt(content.AuthorID),
+		Via:           content.Via,
+		CreatedAt:     now.Unix(),
 	})
 }
 
@@ -251,32 +269,75 @@ func (s *Store) DeleteDocProposal(ctx context.Context, pageID int64) error {
 }
 
 const docVersionSelect = `
-	SELECT v.id, v.page_id, COALESCE(v.number, 0), v.base, v.title, v.body, v.tags, v.note,
+	SELECT v.id, v.page_id, COALESCE(v.number, 0), v.base, v.title, v.body, v.tags, v.note, v.behavior, v.system_version,
 		v.author_id, COALESCE(a.name, ''), v.via, COALESCE(p.name, ''), v.created_at
 	FROM doc_versions v
 	LEFT JOIN users a ON a.id = v.author_id
 	LEFT JOIN users p ON p.id = v.approved_by`
 
+// scanDocVersion lê as colunas de docVersionSelect e, depois delas, as que a
+// consulta acrescentar.
+func scanDocVersion(rows *sql.Rows, extra ...any) (domain.DocVersion, error) {
+	var version domain.DocVersion
+	var authorID sql.NullInt64
+	var tags string
+	var createdAt int64
+	dest := []any{&version.ID, &version.PageID, &version.Number, &version.Base, &version.Title, &version.Body, &tags,
+		&version.Note, &version.Behavior, &version.SystemVersion, &authorID, &version.AuthorName, &version.Via, &version.ApprovedBy, &createdAt}
+	if err := rows.Scan(append(dest, extra...)...); err != nil {
+		return domain.DocVersion{}, err
+	}
+	if authorID.Valid {
+		version.AuthorID = &authorID.Int64
+	}
+	version.Tags = splitTags(tags)
+	version.CreatedAt = toTime(createdAt)
+	return version, nil
+}
+
 func (s *Store) listDocVersions(ctx context.Context, query string, args ...any) ([]domain.DocVersion, error) {
 	versions := []domain.DocVersion{}
 	err := s.each(ctx, func(rows *sql.Rows) error {
-		var version domain.DocVersion
-		var authorID sql.NullInt64
-		var tags string
-		var createdAt int64
-		if err := rows.Scan(&version.ID, &version.PageID, &version.Number, &version.Base, &version.Title, &version.Body, &tags,
-			&version.Note, &authorID, &version.AuthorName, &version.Via, &version.ApprovedBy, &createdAt); err != nil {
+		version, err := scanDocVersion(rows)
+		if err != nil {
 			return err
 		}
-		if authorID.Valid {
-			version.AuthorID = &authorID.Int64
-		}
-		version.Tags = splitTags(tags)
-		version.CreatedAt = toTime(createdAt)
 		versions = append(versions, version)
 		return nil
 	}, query, args...)
 	return versions, err
+}
+
+// DocChangeRow é uma versão que registrou mudança no sistema, com o texto da
+// versão anterior, para ver o que ela mudou.
+type DocChangeRow struct {
+	Version  domain.DocVersion
+	Previous string
+}
+
+// ListDocChanges devolve as mudanças no sistema registradas nas páginas do
+// projeto que não estão arquivadas, da mais nova para a mais antiga.
+func (s *Store) ListDocChanges(ctx context.Context, projectID int64) ([]DocChangeRow, error) {
+	changes := []DocChangeRow{}
+	err := s.each(ctx, func(rows *sql.Rows) error {
+		var row DocChangeRow
+		var err error
+		if row.Version, err = scanDocVersion(rows, &row.Previous); err != nil {
+			return err
+		}
+		changes = append(changes, row)
+		return nil
+	}, `
+		SELECT v.id, v.page_id, COALESCE(v.number, 0), v.base, v.title, v.body, v.tags, v.note, v.behavior, v.system_version,
+			v.author_id, COALESCE(a.name, ''), v.via, COALESCE(p.name, ''), v.created_at, COALESCE(b.body, '')
+		FROM doc_versions v
+		JOIN doc_pages d ON d.id = v.page_id
+		LEFT JOIN doc_versions b ON b.page_id = v.page_id AND b.number = v.number - 1
+		LEFT JOIN users a ON a.id = v.author_id
+		LEFT JOIN users p ON p.id = v.approved_by
+		WHERE d.project_id = ? AND d.archived_at IS NULL AND v.behavior = 1 AND v.number IS NOT NULL
+		ORDER BY v.created_at DESC, v.id DESC`, projectID)
+	return changes, err
 }
 
 // ListDocVersions devolve as versões publicadas, da mais nova para a mais antiga.

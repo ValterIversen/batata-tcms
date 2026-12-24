@@ -2,7 +2,7 @@
   "openapi": "3.0.3",
   "info": {
     "title": "Batata TCMS API",
-    "version": "1.2.0",
+    "version": "1.3.0",
     "description": "API REST do Batata TCMS para pipelines de CI e agentes de IA: ler e propor documentação e casos de teste, executar, registrar bugs e anexar evidências. A autenticação é por token pessoal, criado em Minha conta → Tokens de API. O token tem as mesmas permissões da pessoa, e o que ele faz aparece na tela com o nome do token.",
     "license": {
       "name": "MIT",
@@ -905,6 +905,9 @@
           "body": {
             "type": "string",
             "description": "Texto em Markdown, com body=true."
+          },
+          "last_change": {
+            "$ref": "#/components/schemas/DocChangeMark"
           }
         }
       },
@@ -965,6 +968,12 @@
                   "at": {
                     "type": "string",
                     "format": "date-time"
+                  },
+                  "behavior": {
+                    "type": "boolean"
+                  },
+                  "system_version": {
+                    "type": "string"
                   }
                 }
               }
@@ -998,6 +1007,165 @@
           "note": {
             "type": "string",
             "description": "O que mudou e de onde veio, para quem vai aprovar."
+          },
+          "behavior": {
+            "type": "boolean",
+            "description": "O sistema passou a funcionar de outro jeito, e não só o texto mudou. Exige note, e a mudança entra na linha do tempo ao ser aprovada."
+          },
+          "system_version": {
+            "type": "string",
+            "maxLength": 60,
+            "description": "Com behavior, a versão do sistema em que a mudança passou a valer.",
+            "example": "3.2.0"
+          }
+        }
+      },
+      "DocChangeMark": {
+        "type": "object",
+        "nullable": true,
+        "description": "Última versão da página que registrou uma mudança no sistema. Nulo: nenhuma registrada.",
+        "properties": {
+          "version": {
+            "type": "integer",
+            "description": "Versão da página."
+          },
+          "system_version": {
+            "type": "string",
+            "description": "Versão do sistema em que a mudança passou a valer. Vazio: ninguém informou.",
+            "example": "3.2.0"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "DocRuleChange": {
+        "type": "object",
+        "description": "Regra de negócio que entrou, mudou ou saiu em relação à versão anterior.",
+        "properties": {
+          "code": {
+            "type": "string",
+            "example": "RN-02"
+          },
+          "change": {
+            "type": "string",
+            "enum": [
+              "added",
+              "changed",
+              "removed"
+            ]
+          },
+          "before": {
+            "type": "string",
+            "description": "Texto da regra antes. Vazio quando ela entrou."
+          },
+          "after": {
+            "type": "string",
+            "description": "Texto da regra depois. Vazio quando ela saiu."
+          }
+        }
+      },
+      "DocVersion": {
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "integer"
+          },
+          "title": {
+            "type": "string"
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "note": {
+            "type": "string",
+            "description": "O que mudou, nas palavras de quem publicou."
+          },
+          "behavior": {
+            "type": "boolean",
+            "description": "A versão registra uma mudança no sistema, e não só no texto."
+          },
+          "system_version": {
+            "type": "string",
+            "example": "3.2.0"
+          },
+          "author": {
+            "type": "string"
+          },
+          "via": {
+            "type": "string",
+            "description": "Nome do token, quando veio pela API."
+          },
+          "approved_by": {
+            "type": "string",
+            "description": "Quem aprovou, quando era uma proposta."
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "rules": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DocRuleChange"
+            }
+          },
+          "body": {
+            "type": "string",
+            "description": "Texto em Markdown. Na lista, só com body=true."
+          }
+        }
+      },
+      "DocChange": {
+        "type": "object",
+        "properties": {
+          "doc_id": {
+            "type": "integer"
+          },
+          "path": {
+            "type": "string",
+            "example": "Checkout / Cupom de desconto"
+          },
+          "url": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "description": "Versão da página que registrou a mudança."
+          },
+          "system_version": {
+            "type": "string",
+            "example": "3.2.0"
+          },
+          "note": {
+            "type": "string",
+            "example": "O cupom passou a valer por pedido"
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "author": {
+            "type": "string"
+          },
+          "via": {
+            "type": "string"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "rules": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DocRuleChange"
+            }
           }
         }
       }
@@ -1528,6 +1696,107 @@
         }
       }
     },
+    "/projects/{projectKey}/docs/changes": {
+      "get": {
+        "summary": "Linha do tempo das mudanças no sistema",
+        "description": "As mudanças no sistema registradas na documentação, da mais nova para a mais antiga, com as regras de negócio que cada uma alterou. Consulte antes de abrir um bug por um comportamento diferente do documentado: ele pode ter mudado de propósito.",
+        "parameters": [
+          {
+            "name": "projectKey",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Prefixo do projeto, como APP.",
+            "example": "APP"
+          },
+          {
+            "name": "tag",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Só as mudanças de páginas com esta tag."
+          },
+          {
+            "name": "path",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Só as de uma página e das que estão dentro dela."
+          },
+          {
+            "name": "system_version",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Só as que passaram a valer nesta versão do sistema."
+          },
+          {
+            "name": "since",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "A partir desta data, como 2026-12-01."
+          },
+          {
+            "name": "until",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Até esta data, inclusive."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Mudanças",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "changes": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/DocChange"
+                      }
+                    },
+                    "total": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token ausente, inválido ou revogado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Data inválida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/projects/{projectKey}/docs/{docID}": {
       "get": {
         "summary": "Lê uma página da documentação",
@@ -1559,6 +1828,152 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/DocDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token ausente, inválido ou revogado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Não encontrado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{projectKey}/docs/{docID}/versions": {
+      "get": {
+        "summary": "Lista as versões publicadas de uma página",
+        "description": "Da mais nova para a mais antiga, com o que cada uma mudou nas regras de negócio.",
+        "parameters": [
+          {
+            "name": "projectKey",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Prefixo do projeto, como APP.",
+            "example": "APP"
+          },
+          {
+            "name": "docID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            },
+            "description": "Identificador da página."
+          },
+          {
+            "name": "body",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            },
+            "description": "Traz também o texto de cada versão."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Versões",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "versions": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/DocVersion"
+                      }
+                    },
+                    "total": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token ausente, inválido ou revogado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Não encontrado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{projectKey}/docs/{docID}/versions/{number}": {
+      "get": {
+        "summary": "Lê uma versão antiga de uma página",
+        "description": "O texto como estava naquela versão, para comparar o que o sistema fazia com o que ele faz hoje.",
+        "parameters": [
+          {
+            "name": "projectKey",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Prefixo do projeto, como APP.",
+            "example": "APP"
+          },
+          {
+            "name": "docID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            },
+            "description": "Identificador da página."
+          },
+          {
+            "name": "number",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            },
+            "description": "Número da versão."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Versão",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocVersion"
                 }
               }
             }

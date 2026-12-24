@@ -117,9 +117,21 @@ type CaseVersion struct {
 	Via       string
 	CreatedAt time.Time
 	UpdatedAt time.Time
-	Steps     []Step
-	Tags      []string
-	Accounts  []TestAccount
+	// DocsCheckedAt é quando alguém confirmou que a versão continua certa depois
+	// de uma mudança no sistema registrada na documentação.
+	DocsCheckedAt time.Time
+	Steps         []Step
+	Tags          []string
+	Accounts      []TestAccount
+}
+
+// LastReview é a última vez que alguém mexeu na versão ou confirmou que ela
+// continua certa. Uma mudança no sistema depois disso pede uma conferida.
+func (v CaseVersion) LastReview() time.Time {
+	if v.DocsCheckedAt.After(v.UpdatedAt) {
+		return v.DocsCheckedAt
+	}
+	return v.UpdatedAt
 }
 
 // TestAccount é um usuário do sistema testado, para quem executa o caso entrar

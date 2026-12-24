@@ -21,6 +21,10 @@ type docPayload struct {
 	// Tags ausente mantém as que a página já tem.
 	Tags *[]string `json:"tags,omitempty"`
 	Note string    `json:"note,omitempty"`
+	// Behavior registra que o sistema passou a funcionar de outro jeito, a partir
+	// de SystemVersion. Pede Note.
+	Behavior      bool   `json:"behavior,omitempty"`
+	SystemVersion string `json:"system_version,omitempty"`
 }
 
 // docsRequest aceita uma página só ou uma lista, como nos casos e nos bugs.
@@ -107,6 +111,12 @@ func (s *Server) docSummary(r *http.Request, project domain.Project, page domain
 	if !page.ReviewedAt.IsZero() {
 		item["reviewed_at"] = page.ReviewedAt.Format(time.RFC3339)
 	}
+	item["last_change"] = nil
+	if change := page.LastChange; change.Number > 0 {
+		item["last_change"] = map[string]any{
+			"version": change.Number, "system_version": change.SystemVersion, "at": change.At.Format(time.RFC3339),
+		}
+	}
 	return item
 }
 
@@ -166,10 +176,172 @@ func (s *Server) handleDoc(w http.ResponseWriter, r *http.Request) {
 		}
 		payload["proposal"] = map[string]any{
 			"body": proposal.Body, "tags": proposal.Tags, "note": proposal.Note, "author": proposal.AuthorName, "via": proposal.Via,
-			"at": proposal.CreatedAt.Format(time.RFC3339),
+			"at": proposal.CreatedAt.Format(time.RFC3339), "behavior": proposal.Behavior, "system_version": proposal.SystemVersion,
 		}
 	}
 	writeJSON(w, http.StatusOK, payload)
+}
+
+// docFromRoute carrega o projeto e a página da URL. Em erro, já respondeu.
+func (s *Server) docFromRoute(w http.ResponseWriter, r *http.Request) (domain.Project, domain.DocPage, []domain.DocVersion, bool) {
+	ctx, user := r.Context(), userFrom(r.Context())
+	project, err := s.svc.ProjectByKey(ctx, user, chi.URLParam(r, "projectKey"))
+	if err != nil {
+		s.fail(w, r, err)
+		return project, domain.DocPage{}, nil, false
+	}
+	id, err := strconv.ParseInt(chi.URLParam(r, "docID"), 10, 64)
+	if err != nil {
+		s.fail(w, r, domain.ErrNotFound)
+		return project, domain.DocPage{}, nil, false
+	}
+	page, versions, err := s.svc.DocHistory(ctx, user, project.ID, id)
+	if err != nil {
+		s.fail(w, r, err)
+		return project, page, nil, false
+	}
+	return project, page, versions, true
+}
+
+// docVersionJSON é uma versão publicada, com as regras que ela mudou em relação
+// à anterior.
+func docVersionJSON(version domain.DocVersion, previous string, withBody bool) map[string]any {
+	item := map[string]any{
+		"version": version.Number, "title": version.Title, "tags": version.Tags, "note": version.Note,
+		"behavior": version.Behavior, "system_version": version.SystemVersion,
+		"author": version.AuthorName, "via": version.Via, "approved_by": version.ApprovedBy,
+		"at": version.CreatedAt.Format(time.RFC3339), "rules": rulesJSON(docs.RuleChanges(previous, version.Body)),
+	}
+	if withBody {
+		item["body"] = version.Body
+	}
+	return item
+}
+
+func rulesJSON(changes []domain.DocRuleChange) []map[string]any {
+	items := make([]map[string]any, 0, len(changes))
+	for _, change := range changes {
+		items = append(items, map[string]any{"code": change.Code, "change": change.Kind, "before": change.Before, "after": change.After})
+	}
+	return items
+}
+
+// handleDocVersions lista as versões publicadas da página, da mais nova para a
+// mais antiga. Com body=true vêm também os textos.
+func (s *Server) handleDocVersions(w http.ResponseWriter, r *http.Request) {
+	_, _, versions, ok := s.docFromRoute(w, r)
+	if !ok {
+		return
+	}
+	withBody := r.URL.Query().Get("body") == "true"
+	items := make([]map[string]any, 0, len(versions))
+	for i, version := range versions {
+		previous := ""
+		if i+1 < len(versions) {
+			previous = versions[i+1].Body
+		}
+		items = append(items, docVersionJSON(version, previous, withBody))
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"versions": items, "total": len(items)})
+}
+
+// handleDocVersion entrega uma versão antiga com o texto, para comparar o que o
+// sistema fazia com o que ele faz hoje.
+func (s *Server) handleDocVersion(w http.ResponseWriter, r *http.Request) {
+	_, _, versions, ok := s.docFromRoute(w, r)
+	if !ok {
+		return
+	}
+	number, _ := strconv.ParseInt(chi.URLParam(r, "number"), 10, 64)
+	for i, version := range versions {
+		if version.Number != number {
+			continue
+		}
+		previous := ""
+		if i+1 < len(versions) {
+			previous = versions[i+1].Body
+		}
+		writeJSON(w, http.StatusOK, docVersionJSON(version, previous, true))
+		return
+	}
+	s.fail(w, r, domain.ErrNotFound)
+}
+
+// handleDocChanges é a linha do tempo: as mudanças no sistema registradas na
+// documentação, da mais nova para a mais antiga.
+func (s *Server) handleDocChanges(w http.ResponseWriter, r *http.Request) {
+	ctx, user := r.Context(), userFrom(r.Context())
+	project, err := s.svc.ProjectByKey(ctx, user, chi.URLParam(r, "projectKey"))
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	query := r.URL.Query()
+	filter := domain.DocChangeFilter{
+		Tag:           strings.ToLower(strings.TrimSpace(query.Get("tag"))),
+		SystemVersion: strings.TrimSpace(query.Get("system_version")),
+	}
+	problems := &domain.ValidationError{}
+	filter.From = parseDay(problems, "since", query.Get("since"), false)
+	filter.To = parseDay(problems, "until", query.Get("until"), true)
+	if problems.Any() {
+		s.fail(w, r, problems)
+		return
+	}
+
+	changes, err := s.svc.DocChanges(ctx, user, project.ID, filter)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	pages, err := s.svc.ListDocs(ctx, user, project.ID, domain.DocFilter{})
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	paths := domain.DocPaths(pages)
+	byID := make(map[int64]domain.DocPage, len(pages))
+	for _, page := range pages {
+		byID[page.ID] = page
+	}
+
+	under := domain.DocPathKey(query.Get("path"))
+	items := []map[string]any{}
+	for _, change := range changes {
+		version := change.Version
+		key := domain.DocPathKey(paths[version.PageID])
+		if under != "" && key != under && !strings.HasPrefix(key, under+" / ") {
+			continue
+		}
+		items = append(items, map[string]any{
+			"doc_id": version.PageID, "path": paths[version.PageID], "url": s.docURL(r, project, byID[version.PageID]),
+			"version": version.Number, "system_version": version.SystemVersion, "note": version.Note, "tags": version.Tags,
+			"author": version.AuthorName, "via": version.Via, "at": version.CreatedAt.Format(time.RFC3339),
+			"rules": rulesJSON(change.Rules),
+		})
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"changes": items, "total": len(items)})
+}
+
+// parseDay lê uma data como 2026-12-31 ou com o horário completo. O fim de um
+// período vale até o último segundo do dia.
+func parseDay(problems *domain.ValidationError, field, value string, endOfDay bool) time.Time {
+	value = strings.TrimSpace(value)
+	if value == "" {
+		return time.Time{}
+	}
+	if at, err := time.Parse(time.RFC3339, value); err == nil {
+		return at
+	}
+	day, err := time.ParseInLocation(time.DateOnly, value, time.Local)
+	if err != nil {
+		problems.Add(field, "err.invalid_date")
+		return time.Time{}
+	}
+	if endOfDay {
+		return day.AddDate(0, 0, 1).Add(-time.Second)
+	}
+	return day
 }
 
 // handleDocPropose guarda os textos como propostas. Publicar é decisão de uma

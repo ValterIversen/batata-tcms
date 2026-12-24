@@ -120,6 +120,13 @@ func frontMatter(page domain.DocPage) string {
 	if !page.ReviewedAt.IsZero() {
 		fmt.Fprintf(&out, "reviewed: %s\n", page.ReviewedAt.Format(time.DateOnly))
 	}
+	// A última mudança no sistema diz a quem lê do disco desde quando o texto vale.
+	if change := page.LastChange; change.Number > 0 {
+		fmt.Fprintf(&out, "changed: %s\n", change.At.Format(time.DateOnly))
+		if change.SystemVersion != "" {
+			fmt.Fprintf(&out, "changed_in: %s\n", strconv.Quote(change.SystemVersion))
+		}
+	}
 	out.WriteString("---\n\n")
 	return out.String()
 }

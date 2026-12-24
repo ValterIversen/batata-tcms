@@ -619,7 +619,17 @@ func versionFromRow(row sqlcgen.CaseVersion) domain.CaseVersion {
 		id := row.CreatedBy.Int64
 		version.CreatedBy = &id
 	}
+	version.DocsCheckedAt = nullTime(row.DocsCheckedAt)
 	return version
+}
+
+// CheckCaseVersionDocs registra que a versão continua certa depois das mudanças
+// no sistema registradas até agora.
+func (s *Store) CheckCaseVersionDocs(ctx context.Context, versionID int64, now time.Time) error {
+	return translate(s.q.CheckCaseVersionDocs(ctx, sqlcgen.CheckCaseVersionDocsParams{
+		ID:            versionID,
+		DocsCheckedAt: sql.NullInt64{Int64: now.Unix(), Valid: true},
+	}))
 }
 
 // CaseHasResults diz se o caso já entrou em alguma execução.

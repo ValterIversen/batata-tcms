@@ -9,7 +9,9 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/valteriversen/batata-tcms/internal/domain"
 	"github.com/valteriversen/batata-tcms/internal/service"
@@ -199,4 +201,113 @@ func TestAgentProposesAndPersonApproves(t *testing.T) {
 		names = append(names, file.Name)
 	}
 	contains(t, "zip", strings.Join(names, "\n"), "entrada.md", "checkout/cupom.md", "anexos/", "README.md")
+}
+
+// Uma regra muda no sistema: quem edita marca a mudança, a linha do tempo e o
+// histórico mostram o que mudou, o caso escrito antes ganha um aviso, e a IA lê
+// tudo pela API.
+func TestDocChangeReachesTimelineCaseAndAPI(t *testing.T) {
+	ctx := context.Background()
+	svc, root, b := newSite(t)
+	// O relógio anda à mão, para a mudança ficar depois da última edição do caso.
+	var ahead atomic.Int64
+	svc.WithClock(func() time.Time { return time.Now().Add(time.Duration(ahead.Load())) })
+	project, _ := demo(t, svc, root)
+	b.login(root.Email, testPassword)
+	docs := fmt.Sprintf("/projects/%d/docs", project.ID)
+	pages, err := svc.ListDocs(ctx, root, project.ID, domain.DocFilter{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var entry domain.DocPage
+	for _, page := range pages {
+		if page.Title == "Entrada" {
+			entry = page
+		}
+	}
+	page := fmt.Sprintf("%s/%d", docs, entry.ID)
+
+	_, body := b.get(docs + "/changes")
+	contains(t, "linha do tempo vazia", body, "Nenhuma mudança registrada")
+	_, body = b.get(page + "/edit")
+	contains(t, "editor", body, `name="behavior"`, "O sistema passou a funcionar de outro jeito", `<option value="3.2.0">`)
+
+	form := url.Values{
+		"title": {"Entrada"}, "tags": {"fumaça"}, "base": {"2"}, "behavior": {"1"}, "system_version": {"3.3.0"},
+		"body": {"Como entrar.\n\n## Regras\n\n- **RN-01** Seis tentativas.\n- **RN-02** Bloqueio de 15 minutos."},
+	}
+	_, body = b.submit(page, page+"/edit", form)
+	contains(t, "sem dizer o que mudou", body, "Diga o que mudou no sistema", "Seis tentativas", `value="1" class="mt-0.5 rounded border-line" x-model="behavior" checked`)
+
+	ahead.Store(int64(time.Hour))
+	form.Set("note", "Agora são seis tentativas")
+	_, body = b.submit(page, page+"/edit", form)
+	contains(t, "publicada", body, "Página publicada.", "Mudou no sistema em 3.3.0", page+"/history?version=3")
+
+	// O caso do mesmo módulo foi escrito antes da mudança.
+	testCase, version := caseByKey(t, svc, root, "APP-1")
+	casePage := fmt.Sprintf("/projects/%d/cases/%d", project.ID, testCase.ID)
+	_, body = b.get(casePage)
+	contains(t, "caso", body, "mudou em 3.3.0", "Confira se ele continua certo", "Continua certo")
+	// Quem conferiu e viu que o caso continua certo tira o aviso.
+	_, body = b.submit(casePage, fmt.Sprintf("%s/versions/%d/docs-checked", casePage, version.ID), url.Values{})
+	contains(t, "caso conferido", body, "Caso conferido.")
+	excludes(t, "caso conferido", body, "mudou em 3.3.0")
+
+	_, body = b.get(docs + "/changes")
+	contains(t, "linha do tempo", body, ">3.3.0</span>", "Agora são seis tentativas", "RN-01 alterada", "RN-02 nova", page+"/history?rule=rn-02")
+	_, body = b.get(docs + "/changes?version=9.9")
+	contains(t, "filtro sem resultado", body, "Nenhuma mudança com estes filtros")
+	_, body = b.get(docs)
+	contains(t, "entrada da documentação", body, "Mudanças no sistema", "Agora são seis tentativas")
+
+	_, body = b.get(page + "/history?version=3&compare=1")
+	contains(t, "comparação livre", body, "Da versão 1 para a 3", "Três tentativas", "Seis tentativas", `<option value="1" selected>`)
+	_, body = b.get(page + "/history?rule=rn-01")
+	contains(t, "história da regra", body, "Como a RN-01 mudou", "Mudou na versão 3", "Mudou na versão 2", "Entrou na versão 1", "Cinco tentativas")
+	if status, _ := b.get(page + "/history?rule=rn-99"); status != http.StatusNotFound {
+		t.Errorf("regra inexistente: %d", status)
+	}
+
+	dev := b.enter(svc, root, project.ID, domain.RoleViewer)
+	_, token, err := svc.CreateAPIToken(ctx, dev, "Agente")
+	if err != nil {
+		t.Fatal(err)
+	}
+	agent := apiClient{t: t, base: b.base, token: token}
+	id := fmt.Sprint(entry.ID)
+
+	out := agent.call("GET", "/projects/APP/docs/changes?tag=fumaça", nil, 200)
+	if dig(out, "total") != 1.0 || dig(out, "changes", 0, "system_version") != "3.3.0" || dig(out, "changes", 0, "rules", 1, "code") != "RN-02" || dig(out, "changes", 0, "rules", 1, "change") != "added" {
+		t.Errorf("linha do tempo na API: %v", out)
+	}
+	if out = agent.call("GET", "/projects/APP/docs/changes?since=2999-01-01", nil, 200); dig(out, "total") != 0.0 {
+		t.Errorf("período sem mudanças: %v", out)
+	}
+	out = agent.call("GET", "/projects/APP/docs/changes?until=ontem", nil, 422)
+	if dig(out, "fields", "until") != "err.invalid_date" {
+		t.Errorf("data inválida: %v", out)
+	}
+	out = agent.call("GET", "/projects/APP/docs/"+id+"/versions", nil, 200)
+	if dig(out, "total") != 3.0 || dig(out, "versions", 0, "behavior") != true || dig(out, "versions", 0, "body") != nil || dig(out, "versions", 2, "rules", 0, "change") != "added" {
+		t.Errorf("versões: %v", out)
+	}
+	out = agent.call("GET", "/projects/APP/docs/"+id+"/versions/1", nil, 200)
+	if !strings.Contains(fmt.Sprint(dig(out, "body")), "Três tentativas") || dig(out, "behavior") != false {
+		t.Errorf("versão antiga: %v", out)
+	}
+	agent.call("GET", "/projects/APP/docs/"+id+"/versions/9", nil, 404)
+	if out = agent.call("GET", "/projects/APP/docs/"+id, nil, 200); dig(out, "last_change", "system_version") != "3.3.0" || dig(out, "last_change", "version") != 3.0 {
+		t.Errorf("página: %v", out)
+	}
+
+	// A IA propõe uma mudança no sistema; quem aprova vê a marca.
+	out = agent.call("POST", "/projects/APP/docs", map[string]any{
+		"path": "Frete", "body": "RN-01 Grátis acima de 200.", "behavior": true, "system_version": "3.4.0", "note": "Frete grátis novo",
+	}, 201)
+	shipping := fmt.Sprint(dig(out, "docs", 0, "link"))
+	_, body = b.get(shipping + "/proposal")
+	contains(t, "proposta com mudança", body, "Mudança no sistema", "· 3.4.0")
+	_, body = b.get(shipping + "/edit?proposal=1")
+	contains(t, "ajustar proposta", body, `x-data="{ preview: false, behavior: true }"`, `value="3.4.0"`)
 }

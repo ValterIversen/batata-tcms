@@ -222,9 +222,12 @@ Os módulos, os fluxos e as regras de negócio do sistema testado, para quem che
 - Texto em **Markdown**, com botões de formatação, prévia e imagens coladas ou arrastadas. O HTML escrito à mão não é interpretado.
 - **Modelos** de módulo e de fluxo para começar. Eles numeram as regras de negócio (`RN-01`), e cada uma ganha um endereço próprio, como `/docs/12#rn-01`.
 - **Ligação por tag:** a página aparece nos casos, bugs e execuções que têm a mesma tag, e mostra quantos casos e bugs em aberto o módulo tem.
-- **Histórico** de cada publicação, com quem, quando, o que mudou e a volta a uma versão antiga.
+- **Histórico** de cada publicação, com quem, quando, o que mudou e a volta a uma versão antiga. Dá para comparar duas versões quaisquer e ver a história de uma regra só, como a `RN-02`.
+- **Mudança no sistema:** ao publicar, quem escreve marca quando o sistema passou a funcionar de outro jeito, com a versão do sistema em que isso vale (opcional) e o que mudou (obrigatório). Uma correção de texto fica sem a marca.
+- **Linha do tempo** do projeto com as mudanças no sistema, filtrada por período, versão do sistema e módulo, e as regras que cada uma alterou. Exemplo: "3.2.0, Cupom, RN-02 alterada: o desconto passou a valer por pedido".
+- **Aviso no caso:** o caso e a tela de execução avisam quando a página do mesmo módulo registrou uma mudança no sistema depois da última edição do caso. Quem edita o caso confere e tira o aviso com "Continua certo", ou cria uma nova versão.
 - Dois editores ao mesmo tempo não se atropelam: quem publica por último vê a comparação antes de confirmar.
-- **IA e API** só escrevem **propostas**. Uma pessoa compara, ajusta se quiser, e aprova ou descarta.
+- **IA e API** só escrevem **propostas**. Uma pessoa compara, ajusta se quiser, e aprova ou descarta. Elas também leem as versões antigas e a linha do tempo, para saber se uma diferença é bug ou mudança esperada.
 - **Conferência:** depois de 180 dias sem ninguém conferir, a página avisa que pode estar velha. Um clique em "Continua certa" renova.
 - **Busca** no título, nas tags e no texto, sem ligar para acentos.
 - **Exportação** em `.zip`, com um arquivo `.md` por página, pastas iguais às da árvore, imagens e links funcionando fora do sistema.
@@ -242,7 +245,8 @@ Os módulos, os fluxos e as regras de negócio do sistema testado, para quem che
 5. **Relatório para a gestão:** abre o relatório da execução → exporta PDF → envia.
 6. **Mapear com IA:** baixa a skill → pede ao agente que mapeie um módulo → ajusta a lista de cenários com ele → revisa os rascunhos e marca como "Pronto".
 7. **Documentar:** escreve a página do módulo a partir do modelo, ou pede à IA uma proposta → uma pessoa aprova → a página aparece nos casos e bugs da mesma tag.
-8. **CI:** o pipeline roda os testes automatizados → envia os resultados em lote ou um a um → cria bugs em lote ou um a um.
+8. **Registrar uma mudança no sistema:** a regra mudou na versão 3.2.0 → quem sabe edita a página, marca a mudança, informa a versão e o que mudou → a mudança entra na linha do tempo → os casos do módulo escritos antes dela mostram um aviso até alguém conferir cada um.
+9. **CI:** o pipeline roda os testes automatizados → envia os resultados em lote ou um a um → cria bugs em lote ou um a um.
 
 ---
 
@@ -261,6 +265,7 @@ Os módulos, os fluxos e as regras de negócio do sistema testado, para quem che
 - Texto de documentação enviado pela API é sempre uma **proposta**, uma por página: ela só vale depois de aprovada, e uma pessoa não passa por cima da proposta de outra.
 - Arquivar uma página arquiva o que está dentro dela; restaurar traz de volta só o que foi junto.
 - Duas páginas no mesmo lugar não podem ter o mesmo título: o caminho (`Checkout / Cupom`) identifica a página na API.
+- Marcar uma **mudança no sistema** exige dizer o que mudou. A versão do sistema só é guardada junto com a marca, e o mesmo texto pode ser publicado de novo só para marcar uma mudança esquecida.
 - A versão de correção só existe em bugs **Resolvidos** ou **Fechados**: reabrir o bug a apaga.
 - Listas enviadas pela API são **tudo ou nada**: com um item inválido, nenhum entra. Reenviar casos não duplica: um título que já está na suíte é só devolvido.
 
@@ -278,8 +283,10 @@ Os módulos, os fluxos e as regras de negócio do sistema testado, para quem che
 | Runs | Lista de runs e suas execuções |
 | Execução | Lista de casos à esquerda (cinza = não executado, verde = passou, vermelho = falhou) com os bugs ao final; um caso por vez à direita, com passos, botões de resultado e atalhos |
 | Bugs | Lista com filtros, atalho para retestar, e detalhe com evidências, histórico e botões de situação |
-| Documentação | Árvore de páginas à esquerda e o texto ao lado; na entrada, busca, propostas esperando aprovação e páginas alteradas por último |
-| Editor de página | Título, lugar na árvore, texto em Markdown com prévia, tags e o que mudou |
+| Documentação | Árvore de páginas à esquerda e o texto ao lado; na entrada, busca, propostas esperando aprovação, últimas mudanças no sistema e páginas alteradas por último |
+| Editor de página | Título, lugar na árvore, texto em Markdown com prévia, tags, o que mudou e a marca de mudança no sistema |
+| Histórico da página | Versões, o que mudou em cada uma, comparação entre duas quaisquer e a história de cada regra |
+| Mudanças no sistema | Linha do tempo do projeto, com filtros por período, versão do sistema e módulo |
 | Proposta | O que a IA quer mudar ao lado do que vale hoje, com aprovar, ajustar e descartar |
 | Contas de teste | Contas do projeto com login e senha |
 | Bug report | Relatório da execução, com exportação em PDF |
@@ -368,29 +375,3 @@ internal/
 8. **Acabamento:** README, guias de deploy, temas, i18n e polimento visual.
 
 Ao final de cada fase: funcionando, testado e com commit.
-
----
-
-## 13. Próximas evoluções
-
-Ideias já aceitas, mas ainda não feitas nem agendadas.
-
-### 13.1 Versões da documentação e mudanças de comportamento
-
-**Objetivo:** responder "como o sistema se comportava antes, em que versão mudou e por quê".
-
-**O que já existe (5.13):** cada publicação guarda o texto inteiro da página, com número, data, autor e a nota "O que mudou", e a tela de histórico compara cada versão com a anterior. As versões só somem se a página for excluída de vez. O que for documentado desde já, portanto, entra nesse histórico.
-
-**O que falta** (proposta, a detalhar antes de começar):
-
-- **Versão do sistema** em que o comportamento passou a valer, como nos bugs e nas runs (ex.: `3.2.0`). Hoje a página só tem o número da publicação e a data.
-- **Marcar a mudança de comportamento**, para separá-la de uma correção de texto.
-- **Linha do tempo do projeto**, com as mudanças de comportamento por período, versão do sistema e módulo (tag). Exemplo: "3.2.0, Cupom, RN-02: o desconto valia por cliente e passou a valer por pedido".
-- **Histórico de uma regra**: ver só como a `RN-02` mudou, sem ler a página inteira.
-- **Comparar duas versões quaisquer**, e não só cada uma com a anterior.
-- **IA e API** lendo as versões antigas, para saber se uma diferença é bug ou mudança esperada.
-
-**A decidir:**
-
-- A versão do sistema é obrigatória ou opcional ao publicar? Sugestão: opcional, para não atrapalhar quem só corrige o texto.
-- Quando uma regra muda, os casos com a mesma tag devem aparecer como "a revisar"?

@@ -1,6 +1,8 @@
 package view
 
 import (
+	"time"
+
 	"github.com/valteriversen/batata-tcms/internal/docs"
 	"github.com/valteriversen/batata-tcms/internal/domain"
 )
@@ -153,6 +155,7 @@ templ DocHomePage(p Page, data DocHomeData) {
 			} else {
 				<div class="space-y-4">
 					@docWaiting(p, data)
+					@docRecentChanges(p, data)
 					@docShortList(p, data.DocsFrame, p.T.T("docs.to_review"), p.T.T("docs.to_review_hint"), data.stale(), true)
 					@docShortList(p, data.DocsFrame, p.T.T("docs.recent"), "", data.recent(), false)
 				</div>
@@ -197,6 +200,7 @@ templ docSearch(p Page, data DocHomeData) {
 			<a href={ templ.SafeURL(docsURL(data.Project.ID)) } class="btn-secondary">{ p.T.T("cases.clear_filters") }</a>
 		}
 		<div class="flex w-full flex-wrap gap-x-4 gap-y-1 px-1 text-xs">
+			<a href={ templ.SafeURL(docsURL(data.Project.ID, "changes")) } class="text-muted hover:text-body hover:underline">{ p.T.T("docs.changes") }</a>
 			<a href={ templ.SafeURL(docsURL(data.Project.ID, "export.zip")) } class="text-muted hover:text-body hover:underline">{ p.T.T("docs.export") }</a>
 			<a href={ templ.SafeURL(docsURL(data.Project.ID) + "?archived=1") } class="text-muted hover:text-body hover:underline">{ p.T.T("docs.show_archived") }</a>
 		</div>
@@ -247,6 +251,128 @@ templ docWaiting(p Page, data DocHomeData) {
 				}
 			</ul>
 		</section>
+	}
+}
+
+// docRecentChanges mostra as últimas mudanças no sistema, para quem volta de
+// férias saber o que mudou.
+templ docRecentChanges(p Page, data DocHomeData) {
+	if len(data.Changes) > 0 {
+		<section class="card">
+			<div class="border-line flex flex-wrap items-center justify-between gap-2 border-b px-5 py-3">
+				<h2 class="text-sm font-semibold">{ p.T.T("docs.changes") }</h2>
+				<a href={ templ.SafeURL(docsURL(data.Project.ID, "changes")) } class="text-xs text-brand-text hover:underline">{ p.T.T("docs.all_changes") }</a>
+			</div>
+			<ol class="divide-line divide-y">
+				for _, change := range data.recentChanges() {
+					@docChangeItem(p, data.DocsFrame, change)
+				}
+			</ol>
+		</section>
+	}
+}
+
+// DocChangesPage é a linha do tempo das mudanças no sistema.
+templ DocChangesPage(p Page, data DocChangesData) {
+	@docsLayout(p, p.T.T("docs.changes"), data.DocsFrame, nil) {
+		@BackLink(docsURL(data.Project.ID), p.T.T("docs.title"))
+		<div class="card mb-4 p-5">
+			<h2 class="text-lg font-semibold">{ p.T.T("docs.changes") }</h2>
+			<p class="mt-1 text-sm text-muted">{ p.T.T("docs.changes_hint") }</p>
+			if len(data.All) > 0 {
+				<form method="get" class="mt-4 flex flex-wrap items-center gap-2">
+					<select name="period" class="input w-auto" aria-label={ p.T.T("reports.period") }>
+						for _, period := range domain.ReportPeriods {
+							<option value={ string(period) } selected?={ data.Period == period }>{ p.T.T("reports.period." + string(period)) }</option>
+						}
+					</select>
+					if versions := data.versions(); len(versions) > 0 {
+						<select name="version" class="input w-auto" aria-label={ p.T.T("runs.build") }>
+							<option value="">{ p.T.T("bugs.all_versions") }</option>
+							for _, version := range versions {
+								<option value={ version } selected?={ data.Version == version }>{ version }</option>
+							}
+						</select>
+					}
+					if tags := data.tags(); len(tags) > 0 {
+						<select name="tag" class="input w-auto" aria-label={ p.T.T("cases.tags") }>
+							<option value="">{ p.T.T("cases.all_tags") }</option>
+							for _, tag := range tags {
+								<option value={ tag } selected?={ data.Tag == tag }>{ tag }</option>
+							}
+						</select>
+					}
+					<button type="submit" class="btn-secondary">{ p.T.T("reports.apply") }</button>
+					if data.filtering() {
+						<a href={ templ.SafeURL(docsURL(data.Project.ID, "changes")) } class="btn-secondary">{ p.T.T("cases.clear_filters") }</a>
+					}
+				</form>
+			}
+		</div>
+		if len(data.All) == 0 {
+			@EmptyState(p.T.T("docs.no_changes_yet"), p.T.T("docs.no_changes_yet_hint")) {
+			}
+		} else if len(data.Changes) == 0 {
+			@EmptyState(p.T.T("docs.no_changes_match"), p.T.T("docs.no_results_hint")) {
+			}
+		} else {
+			<ol class="card divide-line divide-y">
+				for _, change := range data.Changes {
+					@docChangeItem(p, data.DocsFrame, change)
+				}
+			</ol>
+		}
+	}
+}
+
+// docChangeItem é uma mudança na linha do tempo: em que versão do sistema, em que
+// página, o que mudou e as regras que ela alterou.
+templ docChangeItem(p Page, frame DocsFrame, change domain.DocChange) {
+	{{ version := change.Version }}
+	<li class="px-5 py-3.5">
+		<div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+			if version.SystemVersion != "" {
+				<span class="badge bg-brand/15 text-brand-text">{ version.SystemVersion }</span>
+			}
+			<a href={ templ.SafeURL(docURL(frame.Project.ID, version.PageID)) } class="min-w-0 font-medium hover:underline">{ frame.Paths[version.PageID] }</a>
+			<span class="sm:ml-auto">
+				@docAuthor(p, version.AuthorName, version.Via, longDate(version.CreatedAt))
+			</span>
+		</div>
+		if version.Note != "" {
+			<p class="mt-1 whitespace-pre-wrap text-sm">{ version.Note }</p>
+		}
+		<div class="mt-2 flex flex-wrap items-center gap-1.5 text-xs">
+			@docRuleChips(p, frame.Project.ID, version.PageID, change.Rules)
+			@tagBadges(version.Tags)
+			<a href={ templ.SafeURL(historyURL(frame.Project.ID, version.PageID, version.Number, 0)) } class="ml-1 text-muted hover:text-body hover:underline">{ p.T.T("docs.see_change") }</a>
+		</div>
+	</li>
+}
+
+// docRuleChips lista as regras que entraram, mudaram ou saíram. Com a página, cada
+// uma leva à história dela.
+templ docRuleChips(p Page, projectID, pageID int64, rules []domain.DocRuleChange) {
+	for _, rule := range rules {
+		if pageID != 0 {
+			<a href={ templ.SafeURL(ruleURL(projectID, pageID, rule.ID)) } class={ "badge hover:underline", ruleKindClass(rule.Kind) } title={ ruleTitle(rule) }>
+				{ rule.Code } { p.T.T("docs.rule." + string(rule.Kind)) }
+			</a>
+		} else {
+			<span class={ "badge", ruleKindClass(rule.Kind) } title={ ruleTitle(rule) }>{ rule.Code } { p.T.T("docs.rule." + string(rule.Kind)) }</span>
+		}
+	}
+}
+
+// docChangeBadge marca a versão que registrou uma mudança no sistema.
+templ docChangeBadge(p Page, version domain.DocVersion) {
+	if version.Behavior {
+		<span class="badge bg-brand/15 text-brand-text">
+			{ p.T.T("docs.change") }
+			if version.SystemVersion != "" {
+				· { version.SystemVersion }
+			}
+		</span>
 	}
 }
 
@@ -326,6 +452,12 @@ templ DocDetailPage(p Page, data DocDetailData) {
 						{ p.T.T("docs.version", data.Page.Version) }
 					</a>
 					@docAuthor(p, data.Page.AuthorName, data.Page.Via, longDate(data.Page.UpdatedAt))
+					if data.Page.LastChange.Number > 0 {
+						<span aria-hidden="true">·</span>
+						<a href={ templ.SafeURL(historyURL(data.Project.ID, data.Page.ID, data.Page.LastChange.Number, 0)) } class="hover:text-body hover:underline">
+							{ p.T.T("docs.last_change", changeLabel(data.Page.LastChange)) }
+						</a>
+					}
 					if data.Page.HasText {
 						<span aria-hidden="true">·</span>
 						<span>{ reviewedLabel(p, data.Page) }</span>
@@ -503,20 +635,45 @@ templ docUsage(p Page, data DocDetailData) {
 	}
 }
 
-// docsFor leva do caso ou do bug às páginas do mesmo módulo.
-templ docsFor(p Page, projectID int64, pages []domain.DocPage) {
+// docsFor leva do caso ou do bug às páginas do mesmo módulo. Com since, a
+// última revisão do caso, avisa das páginas que registraram uma mudança no
+// sistema depois dela: o caso pode ter ficado para trás. Com confirmURL, quem
+// edita o caso tira o aviso depois de conferir.
+templ docsFor(p Page, projectID int64, pages []domain.DocPage, since time.Time, confirmURL string) {
 	if len(pages) > 0 {
-		<p class="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+		<div class="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
 			<span class="inline-flex items-center gap-1.5 text-xs text-muted">
 				@iconBook()
 				{ p.T.T("docs.title") }:
 			</span>
 			for _, page := range pages {
-				<a href={ templ.SafeURL(docURL(projectID, page.ID)) } class="text-brand-text hover:underline">{ page.Title }</a>
+				<span class="inline-flex flex-wrap items-center gap-1.5">
+					<a href={ templ.SafeURL(docURL(projectID, page.ID)) } class="text-brand-text hover:underline">{ page.Title }</a>
+					if page.LastChange.After(since) {
+						<a
+							href={ templ.SafeURL(historyURL(projectID, page.ID, page.LastChange.Number, 0)) }
+							class="badge bg-danger/10 text-danger hover:underline"
+							title={ p.T.T("docs.changed_after_case") }
+						>
+							{ p.T.T("docs.changed_badge", changeLabel(page.LastChange)) }
+						</a>
+					}
+				</span>
 			}
-		</p>
+			if changedSince(pages, since) {
+				<div class="flex w-full flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted">
+					<span>{ p.T.T("docs.changed_after_case") }</span>
+					if confirmURL != "" {
+						<form method="post" action={ templ.SafeURL(confirmURL) }>
+							<input type="hidden" name="_csrf" value={ p.CSRF }/>
+							<button type="submit" class="font-medium text-brand-text hover:underline">{ p.T.T("cases.still_right") }</button>
+						</form>
+					}
+				</div>
+			}
+		</div>
+		}
 	}
-}
 
 // DocFormPage é o editor. Ele ocupa a tela toda, sem a árvore ao lado.
 templ DocFormPage(p Page, data DocFormData) {
@@ -533,7 +690,7 @@ templ DocFormPage(p Page, data DocFormData) {
 			method="post"
 			action={ templ.SafeURL(docFormAction(data)) }
 			class="card p-5 sm:p-6"
-			x-data="{ preview: false }"
+			x-data={ docFormState(data) }
 			data-doc-form
 			data-upload-url={ docsURL(data.Project.ID, "attachments") }
 			data-preview-url={ docsURL(data.Project.ID, "preview") }
@@ -587,17 +744,23 @@ templ DocFormPage(p Page, data DocFormData) {
 							</div>
 						}
 					</div>
-					if data.Page != nil {
-						<div>
-							<label class="label" for="doc_note">
-								{ p.T.T("docs.note") }
-								<span class="font-normal text-muted">({ p.T.T("common.optional") })</span>
-							</label>
-							<input id="doc_note" name="note" type="text" class="input" value={ data.Form.Value("note") } maxlength="200"/>
-							<p class="hint">{ p.T.T("docs.note_hint") }</p>
-						</div>
-					}
+					<div
+						if data.Page == nil {
+							x-show="behavior"
+							x-cloak?={ !data.changing() }
+						}
+					>
+						<label class="label" for="doc_note">
+							{ p.T.T("docs.note") }
+							<span class="font-normal text-muted" x-show="!behavior">({ p.T.T("common.optional") })</span>
+						</label>
+						<input id="doc_note" name="note" type="text" class={ data.Form.InputClass("note") } value={ data.Form.Value("note") } maxlength="200"/>
+						@FieldError(p.T, data.Form, "note")
+						<p class="hint" x-show="!behavior" x-cloak?={ data.changing() }>{ p.T.T("docs.note_hint") }</p>
+						<p class="hint" x-show="behavior" x-cloak?={ !data.changing() }>{ p.T.T("docs.change_note_hint") }</p>
+					</div>
 				</div>
+				@docChangeFields(p, data)
 			</div>
 			<div class="mt-6 flex gap-2">
 				<button type="submit" class="btn-primary">{ p.T.T("docs.publish") }</button>
@@ -605,6 +768,29 @@ templ DocFormPage(p Page, data DocFormData) {
 			</div>
 		</form>
 	}
+}
+
+// docChangeFields separa a mudança no sistema da correção de texto: só a
+// primeira entra na linha do tempo.
+templ docChangeFields(p Page, data DocFormData) {
+	<div class="border-line rounded-lg border px-4 py-3">
+		<label class="flex cursor-pointer items-start gap-2.5">
+			<input type="checkbox" name="behavior" value="1" class="mt-0.5 rounded border-line" x-model="behavior" checked?={ data.changing() }/>
+			<span>
+				<span class="text-sm font-medium">{ p.T.T("docs.change_check") }</span>
+				<span class="hint mt-0.5 block">{ p.T.T("docs.change_hint") }</span>
+			</span>
+		</label>
+		<div class="mt-3 pl-6" x-show="behavior" x-cloak?={ !data.changing() }>
+			<label class="label" for="system_version">
+				{ p.T.T("docs.system_version") }
+				<span class="font-normal text-muted">({ p.T.T("common.optional") })</span>
+			</label>
+			@versionInput("system_version", data.Form.Value("system_version"), data.Versions, data.Form.InputClass("system_version")+" sm:max-w-56")
+			@FieldError(p.T, data.Form, "system_version")
+			<p class="hint">{ p.T.T("docs.system_version_hint") }</p>
+		</div>
+	</div>
 }
 
 templ docEditor(p Page, data DocFormData) {
@@ -713,11 +899,17 @@ templ docToolIcon(name string) {
 	</svg>
 }
 
-// docChanges mostra o que muda entre duas versões: título, tags e o texto.
+// docChanges mostra o que muda entre duas versões: as regras, o título, as tags
+// e o texto.
 templ docChanges(p Page, changes DocChanges) {
 	if changes.empty() {
 		<p class="text-sm text-muted">{ p.T.T("docs.no_changes") }</p>
 	} else {
+		if len(changes.Rules) > 0 {
+			<div class="mb-3 flex flex-wrap items-center gap-1.5 text-xs">
+				@docRuleChips(p, changes.ProjectID, changes.PageID, changes.Rules)
+			</div>
+		}
 		if changes.Before.Title != changes.After.Title {
 			@docFieldChange(p.T.T("docs.page_title"), changes.Before.Title, changes.After.Title)
 		}
@@ -763,21 +955,37 @@ templ docDiff(p Page, lines []docs.Line) {
 	</div>
 }
 
-// DocHistoryPage lista as versões e mostra o que mudou na escolhida.
+// DocHistoryPage lista as versões e mostra o que mudou na escolhida, ou a
+// história de uma regra.
 templ DocHistoryPage(p Page, data DocHistoryData) {
 	@docsLayout(p, data.Page.Title, data.DocsFrame, nil) {
 		@BackLink(docURL(data.Project.ID, data.Page.ID), data.Page.Title)
 		<div class="space-y-4">
 			<section class="card">
-				<h2 class="border-line border-b px-5 py-3 text-sm font-semibold">{ p.T.T("docs.history") }</h2>
+				<div class="border-line flex flex-wrap items-center justify-between gap-2 border-b px-5 py-2.5">
+					<h2 class="text-sm font-semibold">{ p.T.T("docs.history") }</h2>
+					if len(data.Rules) > 0 {
+						<form method="get" class="flex items-center gap-2">
+							<label for="doc_rule" class="text-xs text-muted">{ p.T.T("docs.rule_title") }</label>
+							<select id="doc_rule" name="rule" class="input w-auto py-1 text-sm" onchange="this.form.requestSubmit()">
+								<option value="">{ p.T.T("docs.whole_page") }</option>
+								for _, rule := range data.Rules {
+									<option value={ rule.ID } selected?={ data.Rule != nil && data.Rule.ID == rule.ID }>{ rule.Code }</option>
+								}
+							</select>
+							<noscript><button type="submit" class="btn-secondary btn-sm">{ p.T.T("reports.apply") }</button></noscript>
+						</form>
+					}
+				</div>
 				<ol class="divide-line max-h-80 divide-y overflow-y-auto">
 					for _, version := range data.Versions {
 						<li>
 							<a
-								href={ templ.SafeURL(docURL(data.Project.ID, data.Page.ID, "history") + "?version=" + idString(version.Number)) }
-								class={ "flex flex-wrap items-center gap-x-3 gap-y-1 px-5 py-2.5 text-sm hover:bg-surface-2", templ.KV("bg-surface-3", data.Selected != nil && data.Selected.ID == version.ID) }
+								href={ templ.SafeURL(historyURL(data.Project.ID, data.Page.ID, version.Number, 0)) }
+								class={ "flex flex-wrap items-center gap-x-3 gap-y-1 px-5 py-2.5 text-sm hover:bg-surface-2", templ.KV("bg-surface-3", data.Rule == nil && data.Selected != nil && data.Selected.ID == version.ID) }
 							>
 								<span class="font-medium">{ p.T.T("docs.version", version.Number) }</span>
+								@docChangeBadge(p, version)
 								<span class="min-w-0 flex-1 truncate text-muted">{ version.Note }</span>
 								@docAuthor(p, version.AuthorName, version.Via, longDate(version.CreatedAt))
 							</a>
@@ -785,31 +993,102 @@ templ DocHistoryPage(p Page, data DocHistoryData) {
 					}
 				</ol>
 			</section>
-			if data.Selected != nil {
-				<section class="card p-5">
-					<div class="mb-4 flex flex-wrap items-center justify-between gap-3">
-						<h3 class="text-sm font-semibold">{ p.T.T("docs.what_changed", data.Selected.Number) }</h3>
-						if data.Selected.ApprovedBy != "" {
-							<span class="text-xs text-muted">{ p.T.T("docs.approved_by", data.Selected.ApprovedBy) }</span>
-						}
-						if data.Access.CanDocument() && !data.Page.Archived && data.Selected.Number != data.Page.Version {
-							<form method="post" action={ templ.SafeURL(docURL(data.Project.ID, data.Page.ID, "history", idString(data.Selected.Number), "restore")) }>
-								<input type="hidden" name="_csrf" value={ p.CSRF }/>
-								<button type="submit" class="btn-secondary btn-sm">{ p.T.T("docs.restore_version") }</button>
-							</form>
-						}
-					</div>
-					@docChanges(p, data.Changes)
-					<details class="mt-4">
-						<summary class="cursor-pointer text-sm text-muted hover:text-body">{ p.T.T("docs.full_text") }</summary>
-						<div class="mt-3">
-							@DocBody(data.Content)
-						</div>
-					</details>
-				</section>
+			if data.Rule != nil {
+				@docRuleHistory(p, data)
+			} else if data.Selected != nil {
+				@docVersionChanges(p, data)
 			}
 		</div>
 	}
+}
+
+// docVersionChanges é o que mudou na versão escolhida, comparada com a anterior
+// ou com outra.
+templ docVersionChanges(p Page, data DocHistoryData) {
+	<section class="card p-5">
+		<div class="mb-4 flex flex-wrap items-center gap-3">
+			<h3 class="mr-auto text-sm font-semibold">
+				if data.Compare != nil {
+					{ p.T.T("docs.comparing", data.Changes.Before.Number, data.Changes.After.Number) }
+				} else {
+					{ p.T.T("docs.what_changed", data.Selected.Number) }
+				}
+			</h3>
+			if len(data.Versions) > 1 {
+				<form method="get" class="flex items-center gap-2">
+					<input type="hidden" name="version" value={ idString(data.Selected.Number) }/>
+					<label for="doc_compare" class="text-xs text-muted">{ p.T.T("docs.compare_with") }</label>
+					<select id="doc_compare" name="compare" class="input w-auto py-1 text-sm" onchange="this.form.requestSubmit()">
+						<option value="">{ p.T.T("docs.previous_version") }</option>
+						for _, other := range data.otherVersions() {
+							<option value={ idString(other.Number) } selected?={ data.Compare != nil && data.Compare.Number == other.Number }>{ p.T.T("docs.from_version", other.Number) }</option>
+						}
+					</select>
+					<noscript><button type="submit" class="btn-secondary btn-sm">{ p.T.T("reports.apply") }</button></noscript>
+				</form>
+			}
+			if data.Access.CanDocument() && !data.Page.Archived && data.Selected.Number != data.Page.Version {
+				<form method="post" action={ templ.SafeURL(docURL(data.Project.ID, data.Page.ID, "history", idString(data.Selected.Number), "restore")) }>
+					<input type="hidden" name="_csrf" value={ p.CSRF }/>
+					<button type="submit" class="btn-secondary btn-sm">{ p.T.T("docs.restore_version") }</button>
+				</form>
+			}
+		</div>
+		if data.Compare == nil {
+			<div class="mb-4 space-y-1.5 text-sm">
+				if data.Selected.Behavior {
+					<p class="flex flex-wrap items-center gap-2">
+						@docChangeBadge(p, *data.Selected)
+					</p>
+				}
+				if data.Selected.Note != "" {
+					<p class="whitespace-pre-wrap">{ data.Selected.Note }</p>
+				}
+				if data.Selected.ApprovedBy != "" {
+					<p class="text-xs text-muted">{ p.T.T("docs.approved_by", data.Selected.ApprovedBy) }</p>
+				}
+			</div>
+		}
+		@docChanges(p, data.Changes)
+		<details class="mt-4">
+			<summary class="cursor-pointer text-sm text-muted hover:text-body">{ p.T.T("docs.full_text") }</summary>
+			<div class="mt-3">
+				@DocBody(data.Content)
+			</div>
+		</details>
+	</section>
+}
+
+// docRuleHistory mostra só as versões em que o texto de uma regra mudou.
+templ docRuleHistory(p Page, data DocHistoryData) {
+	<section class="card p-5">
+		<h3 class="text-sm font-semibold">{ p.T.T("docs.rule_history", data.Rule.Code) }</h3>
+		<p class="mt-0.5 text-xs text-muted">{ p.T.T("docs.rule_history_hint") }</p>
+		<ol class="mt-4 space-y-5">
+			for _, step := range data.RuleSteps {
+				<li class="border-line border-l-2 pl-4">
+					<div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+						<a href={ templ.SafeURL(historyURL(data.Project.ID, data.Page.ID, step.Version.Number, 0)) } class="font-medium hover:underline">
+							{ p.T.T("docs.rule_step." + string(step.Change.Kind), step.Version.Number) }
+						</a>
+						@docChangeBadge(p, step.Version)
+						@docAuthor(p, step.Version.AuthorName, step.Version.Via, longDate(step.Version.CreatedAt))
+					</div>
+					if step.Version.Note != "" {
+						<p class="mt-1 whitespace-pre-wrap text-sm text-muted">{ step.Version.Note }</p>
+					}
+					<div class="mt-2 space-y-1 text-sm">
+						if step.Change.Before != "" {
+							<p><del class="rounded bg-danger/10 px-1">{ step.Change.Before }</del></p>
+						}
+						if step.Change.After != "" {
+							<p><ins class="rounded bg-accent/15 px-1 no-underline">{ step.Change.After }</ins></p>
+						}
+					</div>
+				</li>
+			}
+		</ol>
+	</section>
 }
 
 // DocProposalPage põe a proposta ao lado do que vale hoje, para uma pessoa
@@ -822,6 +1101,7 @@ templ DocProposalPage(p Page, data DocProposalData) {
 			<div class="flex flex-wrap items-center gap-2">
 				<h2 class="text-xl font-semibold">{ data.Proposal.Title }</h2>
 				<span class="badge bg-brand/15 text-brand-text">{ p.T.T("docs.proposal") }</span>
+				@docChangeBadge(p, data.Proposal)
 			</div>
 			<div class="mt-1.5">
 				@docAuthor(p, data.Proposal.AuthorName, data.Proposal.Via, longDate(data.Proposal.CreatedAt))

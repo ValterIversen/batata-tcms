@@ -20,6 +20,10 @@ type DocInput struct {
 	Tags     string
 	// Note diz o que mudou, para o histórico.
 	Note string
+	// Behavior registra que o sistema testado passou a funcionar de outro jeito,
+	// a partir de SystemVersion, e não só que o texto mudou.
+	Behavior      bool
+	SystemVersion string
 	// Base é a versão que estava na tela quando a edição começou.
 	Base int64
 	// ProposalID é a proposta que a pessoa ajustou antes de publicar.
@@ -34,7 +38,19 @@ func (in DocInput) validate() error {
 	if utf8.RuneCountInString(in.Body) > domain.MaxDocBody {
 		v.Add("body", "err.doc_too_long")
 	}
+	checkDocChange(v, in.Behavior, in.Note, in.SystemVersion)
 	return v.OrNil()
+}
+
+// checkDocChange confere a mudança no sistema: a linha do tempo só serve se disser
+// o que mudou.
+func checkDocChange(v *domain.ValidationError, behavior bool, note, systemVersion string) {
+	if behavior && strings.TrimSpace(note) == "" {
+		v.Add("note", "err.doc_change_note")
+	}
+	if utf8.RuneCountInString(strings.TrimSpace(systemVersion)) > domain.MaxSystemVersion {
+		v.Add("system_version", "err.doc_system_version_long")
+	}
 }
 
 // docContent prepara o texto para ser guardado, em nome de quem age.
@@ -50,6 +66,13 @@ func docContent(actor domain.User, title, body, tags, note string) store.DocCont
 	}
 }
 
+// withChange marca o texto como uma mudança no sistema.
+func withChange(content store.DocContent, behavior bool, systemVersion string) store.DocContent {
+	content.Behavior = behavior
+	content.SystemVersion = strings.TrimSpace(systemVersion)
+	return content
+}
+
 // docTags deixa as tags em ordem alfabética, para a comparação entre versões não
 // acusar mudança só porque a ordem é outra.
 func docTags(raw string) []string {
@@ -58,8 +81,11 @@ func docTags(raw string) []string {
 	return tags
 }
 
+// sameDoc diz se não há o que gravar: o texto é o publicado e ninguém marcou uma
+// mudança no sistema. Quem esqueceu de marcar pode publicar o mesmo texto de novo,
+// agora como mudança.
 func sameDoc(page domain.DocPage, content store.DocContent) bool {
-	return page.Title == content.Title && page.Body == content.Body && slices.Equal(page.Tags, content.Tags)
+	return !content.Behavior && page.Title == content.Title && page.Body == content.Body && slices.Equal(page.Tags, content.Tags)
 }
 
 func docError(field, message string) error {
@@ -186,7 +212,8 @@ func (s *Services) CreateDoc(ctx context.Context, actor domain.User, projectID i
 	if err := s.checkDocPlace(ctx, projectID, 0, in.ParentID, in.Title); err != nil {
 		return 0, err
 	}
-	return s.store.CreateDoc(ctx, projectID, in.ParentID, docContent(actor, in.Title, in.Body, in.Tags, in.Note), s.now())
+	content := withChange(docContent(actor, in.Title, in.Body, in.Tags, in.Note), in.Behavior, in.SystemVersion)
+	return s.store.CreateDoc(ctx, projectID, in.ParentID, content, s.now())
 }
 
 // UpdateDoc publica uma nova versão do texto. Sem mudança, nada é gravado.
@@ -217,7 +244,7 @@ func (s *Services) UpdateDoc(ctx context.Context, actor domain.User, projectID, 
 			return err
 		}
 	}
-	content := docContent(actor, in.Title, in.Body, in.Tags, in.Note)
+	content := withChange(docContent(actor, in.Title, in.Body, in.Tags, in.Note), in.Behavior, in.SystemVersion)
 	if page.Published() && sameDoc(page, content) {
 		if in.ProposalID != 0 {
 			return s.store.DeleteDocProposal(ctx, pageID)
@@ -364,6 +391,26 @@ func (s *Services) DocHistory(ctx context.Context, actor domain.User, projectID,
 	return page, versions, err
 }
 
+// DocChanges monta a linha do tempo do projeto: as mudanças no sistema
+// registradas na documentação, da mais nova para a mais antiga, com as regras de
+// negócio que cada uma alterou.
+func (s *Services) DocChanges(ctx context.Context, actor domain.User, projectID int64, filter domain.DocChangeFilter) ([]domain.DocChange, error) {
+	if err := s.requireView(ctx, actor, projectID); err != nil {
+		return nil, err
+	}
+	rows, err := s.store.ListDocChanges(ctx, projectID)
+	if err != nil {
+		return nil, err
+	}
+	changes := []domain.DocChange{}
+	for _, row := range rows {
+		if filter.Matches(row.Version) {
+			changes = append(changes, domain.DocChange{Version: row.Version, Rules: docs.RuleChanges(row.Previous, row.Version.Body)})
+		}
+	}
+	return changes, nil
+}
+
 // RestoreDocVersion publica de novo um texto antigo, como uma versão a mais: o
 // histórico nunca anda para trás.
 func (s *Services) RestoreDocVersion(ctx context.Context, actor domain.User, projectID, pageID, number int64, note string) error {
@@ -392,8 +439,10 @@ type DocDraft struct {
 	Path string
 	Body string
 	// Tags nulo mantém as que a página já tem.
-	Tags *[]string
-	Note string
+	Tags          *[]string
+	Note          string
+	Behavior      bool
+	SystemVersion string
 }
 
 // DocDraftResult diz o que aconteceu com cada texto enviado, na mesma ordem.
@@ -441,7 +490,7 @@ func (s *Services) ProposeDocs(ctx context.Context, actor domain.User, projectID
 		if draft.Tags != nil {
 			tags = strings.Join(*draft.Tags, ",")
 		}
-		content := docContent(actor, page.Title, draft.Body, tags, draft.Note)
+		content := withChange(docContent(actor, page.Title, draft.Body, tags, draft.Note), draft.Behavior, draft.SystemVersion)
 		result := DocDraftResult{Page: page, Path: strings.Join(domain.SuitePath(draft.Path), " / ")}
 		if page.Published() && sameDoc(page, content) {
 			result.Unchanged = true
@@ -464,6 +513,7 @@ func (s *Services) checkDocDraft(ctx context.Context, actor domain.User, draft D
 	if utf8.RuneCountInString(draft.Body) > domain.MaxDocBody {
 		v.Add("body", "err.doc_too_long")
 	}
+	checkDocChange(v, draft.Behavior, draft.Note, draft.SystemVersion)
 
 	// Mandar de novo troca a própria proposta. A de outra pessoa precisa ser
 	// resolvida antes, senão o texto dela sumiria sem ninguém ler.

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -76,8 +77,8 @@ func (s *Server) handleDocHome(w http.ResponseWriter, r *http.Request) {
 		data.Archived, err = s.svc.DocTree(r.Context(), *p.User, project.ID, true)
 	} else if data.Query != "" || data.Tag != "" {
 		data.Matches, err = s.svc.SearchDocs(r.Context(), *p.User, project.ID, data.Query, data.Tag)
-	} else {
-		data.Proposals, err = s.svc.DocProposals(r.Context(), *p.User, project.ID)
+	} else if data.Proposals, err = s.svc.DocProposals(r.Context(), *p.User, project.ID); err == nil {
+		data.Changes, err = s.svc.DocChanges(r.Context(), *p.User, project.ID, domain.DocChangeFilter{})
 	}
 	if err != nil {
 		s.fail(w, r, err)
@@ -152,6 +153,10 @@ func (s *Server) handleDocEdit(w http.ResponseWriter, r *http.Request) {
 		form.Values["tags"] = strings.Join(proposal.Tags, ", ")
 		form.Values["note"] = proposal.Note
 		form.Values["proposal"] = strconv.FormatInt(proposal.ID, 10)
+		if proposal.Behavior {
+			form.Values["behavior"] = "1"
+			form.Values["system_version"] = proposal.SystemVersion
+		}
 	}
 	s.renderDocForm(w, r, p, project, access, view.DocFormData{Form: form, Page: &page})
 }
@@ -170,16 +175,21 @@ func (s *Server) renderDocForm(w http.ResponseWriter, r *http.Request, p view.Pa
 		s.fail(w, r, err)
 		return
 	}
+	if data.Versions, err = s.svc.ListVersions(r.Context(), *p.User, project.ID); err != nil {
+		s.fail(w, r, err)
+		return
+	}
 	s.render(w, r, view.DocFormPage(p, data))
 }
 
 func docInputFromForm(r *http.Request) (service.DocInput, view.Form) {
-	form := view.FormFrom(formValues(r, "title", "tags", "note", "parent_id", "base", "proposal"))
+	form := view.FormFrom(formValues(r, "title", "tags", "note", "parent_id", "base", "proposal", "behavior", "system_version"))
 	// O espaço no começo de uma linha é formatação no Markdown.
 	form.Values["body"] = r.FormValue("body")
 
 	in := service.DocInput{
 		Title: form.Value("title"), Body: form.Value("body"), Tags: form.Value("tags"), Note: form.Value("note"),
+		Behavior: form.Value("behavior") != "", SystemVersion: form.Value("system_version"),
 	}
 	if id, err := formID(r, "parent_id"); err == nil {
 		in.ParentID = &id
@@ -341,7 +351,9 @@ func (s *Server) handleDocDelete(w http.ResponseWriter, r *http.Request) {
 	s.docAction(w, r, "docs.deleted", docHome, s.svc.DeleteDoc)
 }
 
-// handleDocHistory mostra as versões e o que mudou em uma delas.
+// handleDocHistory mostra as versões e o que mudou em uma delas, comparada com a
+// anterior ou com outra que a pessoa escolher. Com ?rule=rn-02, mostra só a
+// história daquela regra.
 func (s *Server) handleDocHistory(w http.ResponseWriter, r *http.Request) {
 	p := s.page(w, r)
 
@@ -354,13 +366,27 @@ func (s *Server) handleDocHistory(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	data := view.DocHistoryData{Page: page, Versions: versions}
+	query := r.URL.Query()
+	data := view.DocHistoryData{Page: page, Versions: versions, Rules: docs.AllRules(versions)}
 	if data.DocsFrame, err = s.docsFrame(r, *p.User, project, access, page.ID); err != nil {
 		s.fail(w, r, err)
 		return
 	}
 
-	number, _ := strconv.ParseInt(r.URL.Query().Get("version"), 10, 64)
+	if rule := query.Get("rule"); rule != "" {
+		at := slices.IndexFunc(data.Rules, func(known domain.DocRule) bool { return known.ID == rule })
+		if at < 0 {
+			s.renderStatus(w, r, http.StatusNotFound)
+			return
+		}
+		data.Rule = &data.Rules[at]
+		data.RuleSteps = docs.RuleHistory(versions, rule)
+		s.render(w, r, view.DocHistoryPage(p, data))
+		return
+	}
+
+	number, _ := strconv.ParseInt(query.Get("version"), 10, 64)
+	compare, _ := strconv.ParseInt(query.Get("compare"), 10, 64)
 	for i, version := range versions {
 		if version.Number != number && (number != 0 || i != 0) {
 			continue
@@ -371,13 +397,55 @@ func (s *Server) handleDocHistory(w http.ResponseWriter, r *http.Request) {
 		if i+1 < len(versions) {
 			previous = versions[i+1]
 		}
-		data.Changes = view.NewDocChanges(previous, version)
+		after := version
+		if at := slices.IndexFunc(versions, func(other domain.DocVersion) bool { return other.Number == compare }); at >= 0 && compare != version.Number {
+			data.Compare = &versions[at]
+			// A comparação vai sempre da mais antiga para a mais nova.
+			previous = versions[at]
+			if previous.Number > after.Number {
+				previous, after = after, previous
+			}
+		}
+		data.Changes = view.NewDocChanges(previous, after).Linked(project.ID, page.ID)
 	}
 	if data.Selected == nil && number != 0 {
 		s.renderStatus(w, r, http.StatusNotFound)
 		return
 	}
 	s.render(w, r, view.DocHistoryPage(p, data))
+}
+
+// handleDocChanges é a linha do tempo: as mudanças no sistema registradas nas
+// páginas, com filtros por período, versão do sistema e módulo.
+func (s *Server) handleDocChanges(w http.ResponseWriter, r *http.Request) {
+	p := s.page(w, r)
+
+	project, access, err := s.projectFromRoute(r, *p.User)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	query := r.URL.Query()
+	data := view.DocChangesData{Period: domain.PeriodAll, Tag: query.Get("tag"), Version: query.Get("version")}
+	if value := query.Get("period"); value != "" {
+		data.Period = domain.ParseReportPeriod(value)
+	}
+	if data.DocsFrame, err = s.docsFrame(r, *p.User, project, access, 0); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	// As opções dos filtros saem de todas as mudanças, e não só das filtradas.
+	if data.All, err = s.svc.DocChanges(r.Context(), *p.User, project.ID, domain.DocChangeFilter{}); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	filter := domain.DocChangeFilter{Tag: data.Tag, SystemVersion: data.Version, From: data.Period.Since(s.now())}
+	for _, change := range data.All {
+		if filter.Matches(change.Version) {
+			data.Changes = append(data.Changes, change)
+		}
+	}
+	s.render(w, r, view.DocChangesPage(p, data))
 }
 
 func (s *Server) handleDocVersionRestore(w http.ResponseWriter, r *http.Request) {

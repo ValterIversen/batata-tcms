@@ -57,8 +57,18 @@ dentro dela, e `tag=cupom`, as do módulo.
 - `"version": 0` é um texto que ninguém aprovou: não o trate como verdade.
 - `"needs_review": true` é uma página que ninguém confere há meses: confirme no
   sistema antes de confiar nela.
-- Se a documentação e o sistema discordarem, não escolha sozinho. Mostre o que
-  cada um diz e pergunte qual está certo: ou é um bug, ou é o texto que mudou.
+- Se a documentação e o sistema discordarem, veja primeiro se a regra mudou de
+  propósito: a linha do tempo lista as mudanças no sistema, com a versão e as
+  regras que cada uma alterou.
+
+```bash
+curl -sS "{{.BaseURL}}/api/v1/projects/{{.Key}}/docs/changes?tag=cupom" -H "Authorization: Bearer $BATATA_TOKEN"
+```
+
+  Para ver como uma página estava antes, use `/docs/ID/versions` (a lista, com as
+  regras que cada versão mudou) e `/docs/ID/versions/2` (o texto daquela versão).
+  Se nada explicar a diferença, não escolha sozinho. Mostre o que cada um diz e
+  pergunte qual está certo: ou é um bug, ou é o texto que ficou para trás.
 
 ## Documentar um módulo
 
@@ -75,7 +85,11 @@ para atualizar uma página.
    renumere as que existem: casos e bugs citam o número.
 5. Não invente. O que você não confirmou vai em "Dúvidas em aberto".
 6. Não escreva senha, token nem dado de pessoa real.
-7. Envie o texto completo da página, porque ele substitui o atual:
+7. Quando o sistema passou a funcionar de outro jeito, e não é só o texto que
+   melhora, envie `"behavior": true`, a versão do sistema em `"system_version"` e,
+   em `"note"`, o que mudou. Assim a mudança entra na linha do tempo e os casos
+   escritos antes dela ganham um aviso.
+8. Envie o texto completo da página, porque ele substitui o atual:
 
 ```bash
 curl -sS -X POST "{{.BaseURL}}/api/v1/projects/{{.Key}}/docs" \
@@ -98,7 +112,7 @@ curl -sS -X POST "{{.BaseURL}}/api/v1/projects/{{.Key}}/docs/attachments" \
   -H "Authorization: Bearer $BATATA_TOKEN" -F "file=@carrinho.png"
 ```
 
-8. Entregue o link para revisão: {{.BaseURL}}/projects/{{.ID}}/docs
+9. Entregue o link para revisão: {{.BaseURL}}/projects/{{.ID}}/docs
 
 O que você envia é uma **proposta**: só vale depois que uma pessoa aprova na tela.
 Reenviar troca a sua proposta anterior. Se a página já tiver uma proposta de outra

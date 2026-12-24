@@ -330,7 +330,7 @@ templ BugDetailPage(p Page, data BugDetailData) {
 					if data.Bug.Description != "" {
 						<p class="mt-2 whitespace-pre-wrap text-sm">{ data.Bug.Description }</p>
 					}
-					@docsFor(p, data.Project.ID, data.Docs)
+					@docsFor(p, data.Project.ID, data.Docs, editedAt(nil), "")
 				</div>
 				@bugSection(p.T.T("bugs.steps"), data.Bug.Steps)
 				<div class="grid gap-4 sm:grid-cols-2">

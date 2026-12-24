@@ -97,12 +97,21 @@ type DocHomeData struct {
 
 	Matches   []domain.DocMatch
 	Proposals []domain.DocVersion
+	// Changes são as mudanças no sistema, das quais a entrada mostra as últimas.
+	Changes []domain.DocChange
 
 	ShowArchived bool
 	Archived     []*domain.DocNode
 }
 
 func (d DocHomeData) searching() bool { return d.Query != "" || d.Tag != "" }
+
+// recentChanges é quantas mudanças no sistema a entrada mostra.
+const recentChanges = 4
+
+func (d DocHomeData) recentChanges() []domain.DocChange {
+	return d.Changes[:min(len(d.Changes), recentChanges)]
+}
 
 // recentDocs é quantas páginas a entrada mostra entre as alteradas por último.
 const recentDocs = 6
@@ -137,11 +146,24 @@ type DocFormData struct {
 	Page *domain.DocPage
 	Form Form
 	// Tags são as já usadas em casos e bugs, para escolher com um clique.
-	Tags     []string
+	Tags []string
+	// Versions são as versões do sistema já usadas no projeto, como sugestão.
+	Versions []string
 	Template string
 	// Conflict é o que muda entre o que está publicado e o texto da pessoa,
 	// quando alguém publicou no meio da edição.
 	Conflict []docs.Line
+}
+
+// changing diz se a mudança no sistema vem marcada, como na proposta da IA ou
+// no formulário devolvido com erro.
+func (d DocFormData) changing() bool { return d.Form.Value("behavior") != "" }
+
+func docFormState(data DocFormData) string {
+	if data.changing() {
+		return "{ preview: false, behavior: true }"
+	}
+	return "{ preview: false, behavior: false }"
 }
 
 func docFormTitle(p Page, data DocFormData) string {
@@ -169,10 +191,23 @@ func docFormBack(data DocFormData) string {
 type DocChanges struct {
 	Before, After domain.DocVersion
 	Lines         []docs.Line
+	// Rules são as regras de negócio que entraram, mudaram ou saíram.
+	Rules []domain.DocRuleChange
+	// ProjectID e PageID, quando dados, levam cada regra à história dela.
+	ProjectID, PageID int64
 }
 
 func NewDocChanges(before, after domain.DocVersion) DocChanges {
-	return DocChanges{Before: before, After: after, Lines: docs.Diff(before.Body, after.Body)}
+	return DocChanges{
+		Before: before, After: after,
+		Lines: docs.Diff(before.Body, after.Body), Rules: docs.RuleChanges(before.Body, after.Body),
+	}
+}
+
+// Linked faz cada regra levar à história dela na página.
+func (c DocChanges) Linked(projectID, pageID int64) DocChanges {
+	c.ProjectID, c.PageID = projectID, pageID
+	return c
 }
 
 // empty diz se nada mudou, como em uma versão que só confirma a anterior.
@@ -193,8 +228,105 @@ type DocHistoryData struct {
 	Page     domain.DocPage
 	Versions []domain.DocVersion
 	Selected *domain.DocVersion
-	Content  docs.Page
-	Changes  DocChanges
+	// Compare é a versão escolhida para comparar, no lugar da anterior.
+	Compare *domain.DocVersion
+	Content docs.Page
+	Changes DocChanges
+
+	// Rules são todas as regras que a página já teve. Com Rule escolhida, a tela
+	// mostra só a história dela.
+	Rules     []domain.DocRule
+	Rule      *domain.DocRule
+	RuleSteps []domain.DocRuleStep
+}
+
+// DocChangesData é a linha do tempo das mudanças no sistema.
+type DocChangesData struct {
+	DocsFrame
+	// All são todas as mudanças, de onde saem as opções dos filtros; Changes, as
+	// que passam neles.
+	All     []domain.DocChange
+	Changes []domain.DocChange
+	Period  domain.ReportPeriod
+	Tag     string
+	Version string
+}
+
+func (d DocChangesData) filtering() bool {
+	return d.Period != domain.PeriodAll || d.Tag != "" || d.Version != ""
+}
+
+// versions são as versões do sistema que aparecem nas mudanças, na ordem da
+// linha do tempo.
+func (d DocChangesData) versions() []string {
+	versions := []string{}
+	for _, change := range d.All {
+		if version := change.Version.SystemVersion; version != "" && !slices.Contains(versions, version) {
+			versions = append(versions, version)
+		}
+	}
+	return versions
+}
+
+// tags são os módulos que aparecem nas mudanças.
+func (d DocChangesData) tags() []string {
+	tags := []string{}
+	for _, change := range d.All {
+		tags = append(tags, change.Version.Tags...)
+	}
+	slices.Sort(tags)
+	return slices.Compact(tags)
+}
+
+// changeLabel é a versão do sistema da mudança, ou a data quando ninguém disse.
+func changeLabel(mark domain.DocChangeMark) string {
+	if mark.SystemVersion != "" {
+		return mark.SystemVersion
+	}
+	return longDate(mark.At)
+}
+
+func versionMark(version domain.DocVersion) domain.DocChangeMark {
+	return domain.DocChangeMark{Number: version.Number, SystemVersion: version.SystemVersion, At: version.CreatedAt}
+}
+
+// historyURL abre o histórico em uma versão. Com compare, comparada a outra.
+func historyURL(projectID, pageID, number, compare int64) string {
+	url := docURL(projectID, pageID, "history") + "?version=" + idString(number)
+	if compare != 0 {
+		url += "&compare=" + idString(compare)
+	}
+	return url
+}
+
+func ruleURL(projectID, pageID int64, rule string) string {
+	return docURL(projectID, pageID, "history") + "?rule=" + url.QueryEscape(rule)
+}
+
+// ruleTitle é o texto da regra, para ler sem abrir a história.
+func ruleTitle(rule domain.DocRuleChange) string {
+	if rule.Kind == domain.RuleRemoved {
+		return rule.Before
+	}
+	return rule.After
+}
+
+// otherVersions são as versões com que a escolhida pode ser comparada.
+func (d DocHistoryData) otherVersions() []domain.DocVersion {
+	return slices.DeleteFunc(slices.Clone(d.Versions), func(version domain.DocVersion) bool {
+		return d.Selected != nil && version.Number == d.Selected.Number
+	})
+}
+
+func ruleKindClass(kind domain.DocRuleKind) string {
+	switch kind {
+	case domain.RuleAdded:
+		return "bg-accent/15 text-body"
+	case domain.RuleRemoved:
+		return "bg-danger/10 text-danger"
+	default:
+		return "bg-brand/15 text-brand-text"
+	}
 }
 
 // DocProposalData é a tela em que uma pessoa decide sobre uma proposta.
@@ -286,6 +418,26 @@ func docProposalState(data DocProposalData) string {
 		return "{ result: false }"
 	}
 	return "{ result: true }"
+}
+
+// editedAt é a última revisão do caso, que a documentação compara com as
+// mudanças no sistema. Sem caso, como em um bug, não há o que comparar.
+func editedAt(version *domain.CaseVersion) time.Time {
+	if version == nil {
+		return time.Time{}
+	}
+	return version.LastReview()
+}
+
+// changedSince diz se alguma página registrou uma mudança no sistema depois da
+// última revisão do caso.
+func changedSince(pages []domain.DocPage, since time.Time) bool {
+	return slices.ContainsFunc(pages, func(page domain.DocPage) bool { return page.LastChange.After(since) })
+}
+
+// caseDocsCheckURL tira o aviso de mudança no sistema da versão do caso.
+func caseDocsCheckURL(projectID int64, version domain.CaseVersion) string {
+	return projectURL(projectID, "cases", idString(version.CaseID), "versions", idString(version.ID), "docs-checked")
 }
 
 // tagURL abre uma lista já filtrada por uma tag.

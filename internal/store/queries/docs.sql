@@ -28,8 +28,8 @@ DELETE FROM doc_tags WHERE page_id = ?;
 INSERT INTO doc_tags (page_id, tag) VALUES (?, ?);
 
 -- name: CreateDocVersion :exec
-INSERT INTO doc_versions (page_id, number, base, title, body, tags, note, author_id, via, created_at)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+INSERT INTO doc_versions (page_id, number, base, title, body, tags, note, behavior, system_version, author_id, via, created_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
 
 -- name: ApproveDocVersion :exec
 UPDATE doc_versions SET number = ?, approved_by = ?, created_at = ? WHERE id = ?;

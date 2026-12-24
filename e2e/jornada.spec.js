@@ -196,6 +196,38 @@ test('documenta o módulo, e a página aparece no caso da mesma tag', async () =
   await page.getByRole('link', { name: 'Recusar cupom vencido' }).click();
   await page.locator('main').getByRole('link', { name: 'Cupom', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Cupom', level: 2 })).toBeVisible();
+
+  // A regra muda no sistema. As datas vão até o segundo, e o caso precisa ter
+  // sido escrito antes da mudança para receber o aviso.
+  await page.waitForTimeout(1000);
+  await page.locator('main').getByRole('link', { name: 'Editar', exact: true }).click();
+  const systemVersion = page.locator('[name=system_version]');
+  await expect(systemVersion).toBeHidden();
+  await page.getByLabel('O sistema passou a funcionar de outro jeito').check();
+  await expect(systemVersion).toBeVisible();
+  await systemVersion.fill('2.0.0');
+  await page.locator('[name=body]').fill('- **RN-01** Dois cupons por pedido');
+  await page.getByRole('button', { name: 'Publicar' }).click();
+  await expect(page.getByText('Diga o que mudou no sistema')).toBeVisible();
+  await expect(systemVersion).toHaveValue('2.0.0');
+  await page.locator('[name=note]').fill('Agora são dois cupons por pedido');
+  await page.getByRole('button', { name: 'Publicar' }).click();
+  await expect(page.getByRole('link', { name: 'Mudou no sistema em 2.0.0' })).toBeVisible();
+
+  // O caso escrito antes da mudança avisa, até alguém conferir.
+  await page.getByRole('link', { name: 'Casos de teste: 1' }).click();
+  await page.getByRole('link', { name: 'Recusar cupom vencido' }).click();
+  await expect(page.locator('main')).toContainText('mudou em 2.0.0');
+  await page.getByRole('button', { name: 'Continua certo' }).click();
+  await expect(page.getByText('Caso conferido.')).toBeVisible();
+  await expect(page.locator('main')).not.toContainText('mudou em 2.0.0');
+
+  await page.goto('/projects/1/docs/changes');
+  await expect(page.locator('main')).toContainText('Agora são dois cupons por pedido');
+  // A página não tinha regra numerada: a RN-01 entra com a mudança.
+  await page.getByRole('link', { name: 'RN-01 nova' }).click();
+  await expect(page.getByRole('heading', { name: 'Como a RN-01 mudou' })).toBeVisible();
+  await expect(page.locator('main ins')).toContainText('Dois cupons por pedido');
 });
 
 test('recebe os resultados do CI pela API', async ({ request }) => {

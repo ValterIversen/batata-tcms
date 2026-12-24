@@ -149,6 +149,19 @@ func (s *Services) MarkVersionReady(ctx context.Context, actor domain.User, case
 	return s.store.SetCaseVersionStatus(ctx, versionID, domain.StatusReady, now)
 }
 
+// ConfirmCaseDocs registra que a versão do caso continua certa depois das
+// mudanças no sistema registradas na documentação, e o aviso some.
+func (s *Services) ConfirmCaseDocs(ctx context.Context, actor domain.User, caseID, versionID int64) error {
+	_, testCase, err := s.versionWithCase(ctx, caseID, versionID)
+	if err != nil {
+		return err
+	}
+	if err := s.requireEdit(ctx, actor, testCase.ProjectID); err != nil {
+		return err
+	}
+	return s.store.CheckCaseVersionDocs(ctx, versionID, s.now())
+}
+
 // NewDraftFrom copia uma versão pronta para um novo rascunho editável. Se já
 // existir um rascunho aberto, ele é devolvido em vez de criar outro.
 func (s *Services) NewDraftFrom(ctx context.Context, actor domain.User, caseID, versionID int64) (domain.CaseVersion, error) {

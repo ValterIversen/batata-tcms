@@ -2,6 +2,7 @@ package domain
 
 import (
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -45,6 +46,10 @@ type DocPage struct {
 	ReviewedAt time.Time
 	ReviewedBy string
 
+	// LastChange é a última versão que registrou uma mudança no sistema. Number
+	// zero é uma página sem mudança registrada.
+	LastChange DocChangeMark
+
 	Archived  bool
 	CreatedAt time.Time
 	UpdatedAt time.Time
@@ -67,16 +72,101 @@ type DocVersion struct {
 	// Number é zero na proposta.
 	Number int64
 	// Base é a versão de que a proposta partiu.
-	Base       int64
-	Title      string
-	Body       string
-	Tags       []string
-	Note       string
-	AuthorID   *int64
-	AuthorName string
-	Via        string
-	ApprovedBy string
-	CreatedAt  time.Time
+	Base  int64
+	Title string
+	Body  string
+	Tags  []string
+	Note  string
+	// Behavior marca a versão que registra uma mudança no sistema testado, e não
+	// só no texto. SystemVersion é a versão do sistema em que ela passou a valer.
+	Behavior      bool
+	SystemVersion string
+	AuthorID      *int64
+	AuthorName    string
+	Via           string
+	ApprovedBy    string
+	CreatedAt     time.Time
+}
+
+// MaxSystemVersion é o tamanho máximo da versão do sistema, em caracteres.
+const MaxSystemVersion = 60
+
+// DocChangeMark é onde uma mudança no sistema ficou registrada: a versão da
+// página, a versão do sistema e quando.
+type DocChangeMark struct {
+	Number        int64
+	SystemVersion string
+	At            time.Time
+}
+
+// After diz se a mudança é mais nova que o momento dado, como a última edição de
+// um caso de teste: o caso pode ter ficado para trás.
+func (m DocChangeMark) After(at time.Time) bool {
+	return m.Number > 0 && !at.IsZero() && m.At.After(at)
+}
+
+// DocChange é uma mudança no sistema na linha do tempo do projeto: a versão da
+// página que a registrou e as regras de negócio que ela alterou.
+type DocChange struct {
+	Version DocVersion
+	Rules   []DocRuleChange
+}
+
+// DocChangeFilter são os filtros da linha do tempo.
+type DocChangeFilter struct {
+	Tag           string
+	SystemVersion string
+	// From e To limitam o período, os dois inclusive. Zero é sem limite.
+	From, To time.Time
+}
+
+// Matches diz se a mudança passa nos filtros.
+func (f DocChangeFilter) Matches(version DocVersion) bool {
+	if f.Tag != "" && !slices.Contains(version.Tags, f.Tag) {
+		return false
+	}
+	if f.SystemVersion != "" && version.SystemVersion != f.SystemVersion {
+		return false
+	}
+	if !f.From.IsZero() && version.CreatedAt.Before(f.From) {
+		return false
+	}
+	return f.To.IsZero() || !version.CreatedAt.After(f.To)
+}
+
+// DocRule é uma regra de negócio do texto, como "RN-03 O cupom vencido é
+// recusado". ID é a âncora dela na página, e Number, o número para ordenar.
+type DocRule struct {
+	ID     string
+	Code   string
+	Number int
+	Text   string
+}
+
+// DocRuleKind é o que aconteceu com uma regra entre duas versões.
+type DocRuleKind string
+
+const (
+	RuleAdded   DocRuleKind = "added"
+	RuleChanged DocRuleKind = "changed"
+	RuleRemoved DocRuleKind = "removed"
+)
+
+// DocRuleChange é uma regra que entrou, mudou ou saiu, com o texto de antes e o
+// de depois.
+type DocRuleChange struct {
+	ID     string
+	Code   string
+	Kind   DocRuleKind
+	Before string
+	After  string
+}
+
+// DocRuleStep é uma volta na história de uma regra: a versão da página em que ela
+// mudou e como ficou.
+type DocRuleStep struct {
+	Version DocVersion
+	Change  DocRuleChange
 }
 
 // DocFilter são os filtros da listagem de páginas.

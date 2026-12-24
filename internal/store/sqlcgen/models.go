@@ -112,6 +112,7 @@ type CaseVersion struct {
 	Description   string
 	TestData      string
 	Via           string
+	DocsCheckedAt sql.NullInt64
 }
 
 type DocPage struct {
@@ -135,18 +136,20 @@ type DocTag struct {
 }
 
 type DocVersion struct {
-	ID         int64
-	PageID     int64
-	Number     sql.NullInt64
-	Base       int64
-	Title      string
-	Body       string
-	Tags       string
-	Note       string
-	AuthorID   sql.NullInt64
-	Via        string
-	ApprovedBy sql.NullInt64
-	CreatedAt  int64
+	ID            int64
+	PageID        int64
+	Number        sql.NullInt64
+	Base          int64
+	Title         string
+	Body          string
+	Tags          string
+	Note          string
+	AuthorID      sql.NullInt64
+	Via           string
+	ApprovedBy    sql.NullInt64
+	CreatedAt     int64
+	Behavior      int64
+	SystemVersion string
 }
 
 type Execution struct {
