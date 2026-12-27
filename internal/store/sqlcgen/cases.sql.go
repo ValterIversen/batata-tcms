@@ -546,11 +546,15 @@ func (q *Queries) ListCaseVersions(ctx context.Context, caseID int64) ([]CaseVer
 }
 
 const listProjectBugTags = `-- name: ListProjectBugTags :many
-SELECT DISTINCT t.tag
-FROM bug_tags t
-JOIN bugs b ON b.id = t.bug_id
-WHERE b.project_id = ?
-ORDER BY t.tag
+SELECT g.name
+FROM tags g
+WHERE g.project_id = ?1 AND EXISTS (
+    SELECT 1
+    FROM bug_tags t
+    JOIN bugs b ON b.id = t.bug_id
+    WHERE t.tag = g.name AND b.project_id = ?1
+)
+ORDER BY g.name
 `
 
 func (q *Queries) ListProjectBugTags(ctx context.Context, projectID int64) ([]string, error) {
@@ -561,11 +565,11 @@ func (q *Queries) ListProjectBugTags(ctx context.Context, projectID int64) ([]st
 	defer rows.Close()
 	items := []string{}
 	for rows.Next() {
-		var tag string
-		if err := rows.Scan(&tag); err != nil {
+		var name string
+		if err := rows.Scan(&name); err != nil {
 			return nil, err
 		}
-		items = append(items, tag)
+		items = append(items, name)
 	}
 	if err := rows.Close(); err != nil {
 		return nil, err
@@ -577,14 +581,20 @@ func (q *Queries) ListProjectBugTags(ctx context.Context, projectID int64) ([]st
 }
 
 const listProjectTags = `-- name: ListProjectTags :many
-SELECT DISTINCT t.tag
-FROM case_tags t
-JOIN case_versions v ON v.id = t.version_id
-JOIN test_cases c ON c.id = v.case_id
-WHERE c.project_id = ?
-ORDER BY t.tag
+SELECT g.name
+FROM tags g
+WHERE g.project_id = ?1 AND EXISTS (
+    SELECT 1
+    FROM case_tags t
+    JOIN case_versions v ON v.id = t.version_id
+    JOIN test_cases c ON c.id = v.case_id
+    WHERE t.tag = g.name AND c.project_id = ?1
+)
+ORDER BY g.name
 `
 
+// Parte do registro e confere, tag por tag, se algum caso a usa: varrer todas
+// as tags dos casos ficava caro em projetos grandes.
 func (q *Queries) ListProjectTags(ctx context.Context, projectID int64) ([]string, error) {
 	rows, err := q.db.QueryContext(ctx, listProjectTags, projectID)
 	if err != nil {
@@ -593,11 +603,38 @@ func (q *Queries) ListProjectTags(ctx context.Context, projectID int64) ([]strin
 	defer rows.Close()
 	items := []string{}
 	for rows.Next() {
-		var tag string
-		if err := rows.Scan(&tag); err != nil {
+		var name string
+		if err := rows.Scan(&name); err != nil {
 			return nil, err
 		}
-		items = append(items, tag)
+		items = append(items, name)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listTags = `-- name: ListTags :many
+SELECT name FROM tags WHERE project_id = ? ORDER BY name
+`
+
+func (q *Queries) ListTags(ctx context.Context, projectID int64) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, listTags, projectID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var name string
+		if err := rows.Scan(&name); err != nil {
+			return nil, err
+		}
+		items = append(items, name)
 	}
 	if err := rows.Close(); err != nil {
 		return nil, err

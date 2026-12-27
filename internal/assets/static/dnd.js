@@ -2,7 +2,8 @@
 //
 // Itens arrastáveis declaram data-drag-kind ("case", "suite" ou "doc") e
 // data-drag-id. Alvos declaram data-drop-target com o id do destino ("0" = raiz)
-// e, para cada tipo que aceitam, o endereço em data-drop-<tipo>-url.
+// e, para cada tipo que aceitam, o endereço em data-drop-<tipo>-url, nele mesmo
+// ou num elemento acima.
 // O move é enviado ao servidor e a página recarrega para refletir a nova
 // ordem — mais simples e confiável do que remontar a árvore no navegador.
 (function () {
@@ -83,8 +84,9 @@
     body.set("_csrf", csrfToken());
     body.set(item.kind === "doc" ? "parent_id" : "suite_id", target.dataset.dropTarget);
 
-    var urls = { case: target.dataset.dropCaseUrl, suite: target.dataset.dropSuiteUrl, doc: target.dataset.dropDocUrl };
-    var url = urls[item.kind].replace("__id__", item.id);
+    var url = dropURL(target, item.kind);
+    if (!url) return;
+    url = url.replace("__id__", item.id);
 
     fetch(url, {
       method: "POST",
@@ -100,6 +102,14 @@
       }
     });
   });
+
+  // O endereço fica no próprio alvo ou num elemento acima dele, quando todos
+  // os alvos de uma árvore usam o mesmo.
+  function dropURL(target, kind) {
+    var attribute = "data-drop-" + kind + "-url";
+    var holder = target.closest("[" + attribute + "]");
+    return holder ? holder.getAttribute(attribute) : "";
+  }
 
   function clearHighlight() {
     document.querySelectorAll("[data-drop-target]").forEach(function (element) {

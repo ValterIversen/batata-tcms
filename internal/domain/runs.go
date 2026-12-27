@@ -214,6 +214,25 @@ func (p Progress) Add(other Progress) Progress {
 	}
 }
 
+// Count soma n resultados de uma situação.
+func (p *Progress) Count(status ResultStatus, n int) {
+	switch status {
+	case ResultPassed:
+		p.Passed += n
+	case ResultFailed:
+		p.Failed += n
+	case ResultBlocked:
+		p.Blocked += n
+	case ResultSkipped:
+		p.Skipped += n
+	case ResultNotRun:
+		p.NotRun += n
+	default:
+		return
+	}
+	p.Total += n
+}
+
 // Percent devolve a fatia de um total, usada nas barras de progresso.
 func Percent(part, total int) int {
 	if total <= 0 {

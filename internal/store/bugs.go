@@ -342,48 +342,8 @@ func (s *Store) ListBugs(ctx context.Context, projectID int64, filter domain.Bug
 		FROM bugs b
 		LEFT JOIN users r ON r.id = b.reporter_id
 		LEFT JOIN users a ON a.id = b.assignee_id
-		LEFT JOIN test_cases c ON c.id = b.case_id
-		WHERE b.project_id = ?`)
-
-	if filter.Status != "" {
-		sb.WriteString(" AND b.status = ?")
-		args = append(args, string(filter.Status))
-	}
-	if filter.Severity != "" {
-		sb.WriteString(" AND b.severity = ?")
-		args = append(args, string(filter.Severity))
-	}
-	if filter.AssigneeID != 0 {
-		sb.WriteString(" AND b.assignee_id = ?")
-		args = append(args, filter.AssigneeID)
-	}
-	if filter.ExecutionID != 0 {
-		sb.WriteString(" AND b.execution_id = ?")
-		args = append(args, filter.ExecutionID)
-	}
-	if filter.CaseID != 0 {
-		sb.WriteString(" AND b.case_id = ?")
-		args = append(args, filter.CaseID)
-	}
-	if filter.Tag != "" {
-		sb.WriteString(" AND EXISTS (SELECT 1 FROM bug_tags bt WHERE bt.bug_id = b.id AND bt.tag = ?)")
-		args = append(args, filter.Tag)
-	}
-	if filter.Version != "" {
-		// A versão vale tanto para onde o bug apareceu quanto para a correção.
-		sb.WriteString(" AND (b.found_version = ? OR b.fixed_version = ?)")
-		args = append(args, filter.Version, filter.Version)
-	}
-	if query := strings.TrimSpace(filter.Query); query != "" {
-		// Busca pelo título, pela descrição ou pelo número do bug.
-		sb.WriteString(` AND (
-			lower(b.title) LIKE '%' || lower(?) || '%'
-			OR lower(b.description) LIKE '%' || lower(?) || '%'
-			OR CAST(b.seq AS TEXT) = ?
-			OR upper(?) = (SELECT key FROM projects WHERE id = b.project_id) || '-B' || b.seq
-		)`)
-		args = append(args, query, query, strings.TrimPrefix(query, "#"), query)
-	}
+		LEFT JOIN test_cases c ON c.id = b.case_id`)
+	args = bugWhereSQL(&sb, args, filter)
 
 	sb.WriteString(` ORDER BY
 		CASE b.status WHEN 'open' THEN 0 WHEN 'in_progress' THEN 1 ELSE 2 END,
@@ -391,6 +351,10 @@ func (s *Store) ListBugs(ctx context.Context, projectID int64, filter domain.Bug
 			WHEN 'critical' THEN 0 WHEN 'high' THEN 1 WHEN 'medium' THEN 2 ELSE 3
 		END,
 		b.seq DESC`)
+	if filter.Limit > 0 {
+		sb.WriteString(" LIMIT ? OFFSET ?")
+		args = append(args, filter.Limit, filter.Offset)
+	}
 
 	rows, err := s.db.QueryContext(ctx, sb.String(), args...)
 	if err != nil {
@@ -451,6 +415,62 @@ func (s *Store) ListBugs(ctx context.Context, projectID int64, filter domain.Bug
 	}
 
 	return bugs, rows.Err()
+}
+
+// CountBugs conta os bugs do filtro, ignorando a paginação.
+func (s *Store) CountBugs(ctx context.Context, projectID int64, filter domain.BugFilter) (int, error) {
+	var sb strings.Builder
+	sb.WriteString("SELECT COUNT(*) FROM bugs b")
+	args := bugWhereSQL(&sb, []any{projectID}, filter)
+	var total int
+	err := s.db.QueryRowContext(ctx, sb.String(), args...).Scan(&total)
+	return total, translate(err)
+}
+
+// bugWhereSQL escreve o WHERE dos filtros da tela de bugs. O primeiro
+// argumento já é o projeto.
+func bugWhereSQL(sb *strings.Builder, args []any, filter domain.BugFilter) []any {
+	sb.WriteString(" WHERE b.project_id = ?")
+	if filter.Status != "" {
+		sb.WriteString(" AND b.status = ?")
+		args = append(args, string(filter.Status))
+	}
+	if filter.Severity != "" {
+		sb.WriteString(" AND b.severity = ?")
+		args = append(args, string(filter.Severity))
+	}
+	if filter.AssigneeID != 0 {
+		sb.WriteString(" AND b.assignee_id = ?")
+		args = append(args, filter.AssigneeID)
+	}
+	if filter.ExecutionID != 0 {
+		sb.WriteString(" AND b.execution_id = ?")
+		args = append(args, filter.ExecutionID)
+	}
+	if filter.CaseID != 0 {
+		sb.WriteString(" AND b.case_id = ?")
+		args = append(args, filter.CaseID)
+	}
+	if filter.Tag != "" {
+		sb.WriteString(" AND EXISTS (SELECT 1 FROM bug_tags bt WHERE bt.bug_id = b.id AND bt.tag = ?)")
+		args = append(args, filter.Tag)
+	}
+	if filter.Version != "" {
+		// A versão vale tanto para onde o bug apareceu quanto para a correção.
+		sb.WriteString(" AND (b.found_version = ? OR b.fixed_version = ?)")
+		args = append(args, filter.Version, filter.Version)
+	}
+	if query := strings.TrimSpace(filter.Query); query != "" {
+		// Busca pelo título, pela descrição ou pelo número do bug.
+		sb.WriteString(` AND (
+			lower(b.title) LIKE '%' || lower(?) || '%'
+			OR lower(b.description) LIKE '%' || lower(?) || '%'
+			OR CAST(b.seq AS TEXT) = ?
+			OR upper(?) = (SELECT key FROM projects WHERE id = b.project_id) || '-B' || b.seq
+		)`)
+		args = append(args, query, query, strings.TrimPrefix(query, "#"), query)
+	}
+	return args
 }
 
 func bugFromRow(row sqlcgen.Bug) domain.Bug {

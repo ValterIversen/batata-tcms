@@ -145,6 +145,7 @@
   "suites.new_sub": "Nova subsuíte",
   "suites.name": "Nome da suíte",
   "suites.rename": "Renomear",
+  "suites.toggle": "Abrir ou fechar %s",
   "suites.all": "Todas as suítes",
   "suites.created": "Suíte criada.",
   "suites.renamed": "Suíte renomeada.",

@@ -190,15 +190,18 @@ type CaseOptions struct {
 
 func (s *Services) caseOptions(ctx context.Context, projectID int64, filter domain.CaseFilter) (CaseOptions, error) {
 	filter.OnlyReady = true
-
-	total, err := s.store.CountCases(ctx, projectID, filter)
-	if err != nil {
-		return CaseOptions{}, err
-	}
 	filter.Limit = maxCaseOptions
+
 	cases, err := s.store.ListCases(ctx, projectID, filter)
 	if err != nil {
 		return CaseOptions{}, err
+	}
+	// Só conta quando a lista encheu: do contrário, o total é ela mesma.
+	total := len(cases)
+	if total == maxCaseOptions {
+		if total, err = s.store.CountCases(ctx, projectID, filter); err != nil {
+			return CaseOptions{}, err
+		}
 	}
 	return CaseOptions{Cases: cases, Total: total}, nil
 }

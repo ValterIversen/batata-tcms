@@ -39,16 +39,7 @@ func (s *Services) ListSuitesFlat(ctx context.Context, actor domain.User, projec
 	if err != nil {
 		return nil, err
 	}
-	return flattenSuites(tree), nil
-}
-
-func flattenSuites(nodes []*domain.SuiteNode) []*domain.SuiteNode {
-	flat := []*domain.SuiteNode{}
-	for _, node := range nodes {
-		flat = append(flat, node)
-		flat = append(flat, flattenSuites(node.Children)...)
-	}
-	return flat
+	return domain.ActiveSuites(tree), nil
 }
 
 func (s *Services) CreateSuite(ctx context.Context, actor domain.User, projectID int64, parentID *int64, name string) (domain.Suite, error) {

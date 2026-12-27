@@ -344,7 +344,7 @@ internal/
 
 ## 10. Requisitos não funcionais
 
-- **Desempenho:** telas principais abrem em < 300 ms com 50 mil casos.
+- **Desempenho:** telas principais abrem em < 300 ms com 50 mil casos. `make perf` semeia um projeto desse tamanho (1.220 suítes, 30 runs com 90 mil resultados, 3 mil bugs e 200 páginas de documentação) e mede cada tela pelo HTTP; acima de 300 ms, o teste falha. Na última medição, as listas, os detalhes, os planos, as runs, as execuções e a documentação ficaram abaixo de 130 ms, e o relatório do projeto, que percorre todos os casos e resultados, em cerca de 270 ms. As listas de casos e de bugs são paginadas (100 por página), e uma árvore de suítes grande começa fechada, com o caminho da suíte escolhida aberto.
 - **Segurança:** senhas com argon2id, proteção CSRF, limite de tentativas de login, tokens de API revogáveis.
 - **Backup:** documentar backup e restauração do SQLite e dos anexos, sem custo adicional.
 - **Acessibilidade:** navegação por teclado e contraste adequado.

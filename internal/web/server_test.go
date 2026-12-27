@@ -3,6 +3,7 @@ package web
 import (
 	"bytes"
 	"context"
+	"database/sql"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -48,6 +49,14 @@ type browser struct {
 // newSite sobe a aplicação inteira com uma organização já configurada.
 func newSite(t *testing.T) (*service.Services, domain.User, *browser) {
 	t.Helper()
+	svc, root, b, _ := newSiteDB(t)
+	return svc, root, b
+}
+
+// newSiteDB é o newSite que também entrega o banco, para quem precisa semear
+// muitos dados de uma vez.
+func newSiteDB(t *testing.T) (*service.Services, domain.User, *browser, *sql.DB) {
+	t.Helper()
 	dir := t.TempDir()
 
 	db, err := store.Open(filepath.Join(dir, "test.db"))
@@ -86,7 +95,7 @@ func newSite(t *testing.T) (*service.Services, domain.User, *browser) {
 	}
 
 	jar, _ := cookiejar.New(nil)
-	return svc, root, &browser{t: t, base: site.URL, http: &http.Client{Jar: jar}}
+	return svc, root, &browser{t: t, base: site.URL, http: &http.Client{Jar: jar}}, db
 }
 
 func (b *browser) get(path string) (int, string) {

@@ -16,6 +16,17 @@ type CasesData struct {
 	TotalCase int
 	Form      Form
 	Pager     Pager
+	// OpenSuites são a suíte escolhida e as que estão acima dela, que começam
+	// abertas numa árvore grande.
+	OpenSuites map[int64]bool
+}
+
+// smallTree é o tamanho até onde a árvore aparece toda aberta. Acima disso ela
+// começa fechada, com o caminho da suíte escolhida aberto.
+const smallTree = 40
+
+func (d CasesData) suiteOpen(node *domain.SuiteNode) bool {
+	return len(d.Suites) <= smallTree || d.OpenSuites[node.Suite.ID]
 }
 
 templ CasesPage(p Page, data CasesData) {
@@ -33,7 +44,7 @@ templ CasesPage(p Page, data CasesData) {
 
 // suitePanel é a árvore de suítes, que também recebe os itens arrastados.
 templ suitePanel(p Page, data CasesData) {
-	<aside class="card h-fit p-3">
+	<aside class="card h-fit p-3" x-data={ suitePanelJS }>
 		<div class="mb-2 flex items-center justify-between px-1">
 			<h3 class="text-xs font-semibold uppercase tracking-wide text-muted">
 				{ p.T.T("suites.title") }
@@ -72,7 +83,11 @@ templ suitePanel(p Page, data CasesData) {
 				</div>
 			</form>
 		}
-		<nav class="flex flex-col gap-0.5">
+		<nav
+			class="flex flex-col gap-0.5"
+			data-drop-case-url={ projectURL(data.Project.ID, "cases/__id__/move") }
+			data-drop-suite-url={ projectURL(data.Project.ID, "suites/__id__/move") }
+		>
 			@suiteLink(p, data, nil)
 			for _, node := range data.Tree {
 				@suiteNode(p, data, node)
@@ -81,30 +96,49 @@ templ suitePanel(p Page, data CasesData) {
 		if len(data.Tree) == 0 {
 			<p class="px-2 py-3 text-xs text-muted">{ p.T.T("suites.empty_hint") }</p>
 		}
+		if data.Access.CanEdit() {
+			@suiteMenu(p, data)
+		}
 	</aside>
 }
 
+// suiteNode desenha a suíte e, abaixo dela, as subsuítes, que abrem e fecham.
 templ suiteNode(p Page, data CasesData, node *domain.SuiteNode) {
-	@suiteLink(p, data, node)
-	for _, child := range node.Children {
-		@suiteNode(p, data, child)
+	if len(node.Children) == 0 {
+		@suiteLink(p, data, node)
+	} else {
+		{{ open := data.suiteOpen(node) }}
+		<div x-data={ "{ open: " + boolJS(open) + " }" }>
+			@suiteLink(p, data, node)
+			<div
+				class="flex flex-col gap-0.5"
+				x-show="open"
+				if !open {
+					style="display: none"
+				}
+			>
+				for _, child := range node.Children {
+					@suiteNode(p, data, child)
+				}
+			</div>
+		</div>
 	}
 }
 
-// suiteLink é uma linha da árvore. Sem nó, representa o projeto inteiro.
+// suiteLink é uma linha da árvore. Sem nó, representa o projeto inteiro. Os
+// endereços de arrastar ficam uma vez só no painel, e não em cada linha.
 templ suiteLink(p Page, data CasesData, node *domain.SuiteNode) {
 	{{ suite, count, depth := domain.Suite{Name: p.T.T("suites.all")}, data.TotalCase, 0 }}
 	if node != nil {
 		{{ suite, count, depth = node.Suite, node.CaseCount, node.Depth }}
 	}
 	<div
-		class={ "flex items-center gap-1 rounded-lg",
+		class={ "flex items-center rounded-lg",
 			templ.KV("bg-surface-3", data.Filter.SuiteID == suite.ID),
 			templ.KV("opacity-60", suite.Archived) }
+		style={ indentStyle(depth) }
 		if !suite.Archived {
 			data-drop-target={ idString(suite.ID) }
-			data-drop-case-url={ projectURL(data.Project.ID, "cases/__id__/move") }
-			data-drop-suite-url={ projectURL(data.Project.ID, "suites/__id__/move") }
 		}
 		if suite.ID != 0 && !suite.Archived && data.Access.CanEdit() {
 			draggable="true"
@@ -112,84 +146,112 @@ templ suiteLink(p Page, data CasesData, node *domain.SuiteNode) {
 			data-drag-id={ idString(suite.ID) }
 		}
 	>
+		if node != nil && len(node.Children) > 0 {
+			<button
+				type="button"
+				class="flex h-6 w-5 shrink-0 items-center justify-center rounded text-muted hover:text-body"
+				x-on:click="open = !open"
+				x-bind:aria-expanded="open"
+				aria-label={ p.T.T("suites.toggle", suite.Name) }
+			>
+				<span class="text-[10px] transition-transform" x-bind:class="open && 'rotate-90'">▶</span>
+			</button>
+		} else if node != nil {
+			<span class="w-5 shrink-0"></span>
+		}
 		<a
 			href={ templ.SafeURL(suiteURL(data, suite.ID)) }
-			class="flex min-w-0 flex-1 items-center gap-1.5 px-2 py-1.5 text-sm"
-			style={ indentStyle(depth) }
+			class="flex min-w-0 flex-1 items-center gap-1.5 py-1.5 pr-2 text-sm"
 		>
 			<span class="truncate">{ suite.Name }</span>
 			<span class="ml-auto shrink-0 text-xs text-muted">{ countLabel(count) }</span>
 		</a>
 		if node != nil && data.Access.CanEdit() {
-			@suiteMenu(p, data, node)
+			<button
+				type="button"
+				class="rounded px-1.5 py-1 text-muted hover:bg-surface hover:text-body"
+				data-suite-menu
+				data-id={ idString(suite.ID) }
+				data-name={ suite.Name }
+				if suite.Archived {
+					data-archived="1"
+				}
+				if node.CaseCount == 0 && len(node.Children) == 0 {
+					data-deletable="1"
+				}
+				x-on:click="openSuiteMenu($el)"
+				aria-label={ p.T.T("common.actions") + ": " + suite.Name }
+			>
+				···
+			</button>
 		}
 	</div>
 }
 
 // suiteMenu traz renomear, criar subsuíte, arquivar e, nas vazias, excluir. Uma
-// suíte arquivada só pode ser restaurada.
-templ suiteMenu(p Page, data CasesData, node *domain.SuiteNode) {
-	{{ url := projectURL(data.Project.ID, "suites/"+idString(node.Suite.ID)) }}
-	<div class="relative" x-data="{ open: false }" x-on:keydown.escape="open = false">
-		<button
-			type="button"
-			class="rounded px-1.5 py-1 text-muted hover:bg-surface hover:text-body"
-			x-on:click="open = !open"
-			aria-label={ p.T.T("common.actions") + ": " + node.Suite.Name }
-		>
-			···
-		</button>
-		<div
-			x-show="open"
-			x-on:click.outside="open = false"
-			class="card absolute right-0 z-20 mt-1 w-64 space-y-3 p-3 text-sm"
-			style="display: none"
-		>
-			if node.Suite.Archived {
-				<form method="post" action={ templ.SafeURL(url + "/restore") }>
+// suíte arquivada só pode ser restaurada. É um menu só para a árvore inteira:
+// repetido em cada suíte, pesava megabytes em projetos grandes.
+templ suiteMenu(p Page, data CasesData) {
+	{{ base := projectURL(data.Project.ID, "suites") }}
+	<div
+		x-ref="suiteMenu"
+		x-show="menu"
+		x-on:click.outside="if (!$event.target.closest('[data-suite-menu]')) menu = null"
+		x-on:keydown.escape.window="menu = null"
+		x-on:scroll.window="menu = null"
+		x-on:resize.window="menu = null"
+		class="card fixed z-30 w-64 space-y-3 p-3 text-sm"
+		x-bind:style="menu && { top: menu.top + 'px', left: menu.left + 'px' }"
+		style="display: none"
+		data-base={ base }
+	>
+		<template x-if="menu && menu.archived">
+			<form method="post" x-bind:action="$refs.suiteMenu.dataset.base + '/' + menu.id + '/restore'">
+				<input type="hidden" name="_csrf" value={ p.CSRF }/>
+				<button type="submit" class="btn-secondary btn-sm w-full">{ p.T.T("common.restore") }</button>
+			</form>
+		</template>
+		<template x-if="menu && !menu.archived">
+			<div class="space-y-3">
+				<form method="post" x-bind:action="$refs.suiteMenu.dataset.base + '/' + menu.id + '/rename'">
 					<input type="hidden" name="_csrf" value={ p.CSRF }/>
-					<button type="submit" class="btn-secondary btn-sm w-full">{ p.T.T("common.restore") }</button>
-				</form>
-			} else {
-				<form method="post" action={ templ.SafeURL(url + "/rename") }>
-					<input type="hidden" name="_csrf" value={ p.CSRF }/>
-					<label class="mb-1 block text-xs text-muted" for={ "rename-" + idString(node.Suite.ID) }>{ p.T.T("suites.rename") }</label>
+					<label class="mb-1 block text-xs text-muted" for="suite-rename">{ p.T.T("suites.rename") }</label>
 					<div class="flex gap-1">
-						<input id={ "rename-" + idString(node.Suite.ID) } type="text" name="name" class="input py-1.5 text-sm" value={ node.Suite.Name } required/>
+						<input id="suite-rename" type="text" name="name" class="input py-1.5 text-sm" x-bind:value="menu.name" required/>
 						<button type="submit" class="btn-secondary btn-sm">{ p.T.T("common.save") }</button>
 					</div>
 				</form>
-				<form method="post" action={ templ.SafeURL(projectURL(data.Project.ID, "suites")) }>
+				<form method="post" action={ templ.SafeURL(base) }>
 					<input type="hidden" name="_csrf" value={ p.CSRF }/>
-					<input type="hidden" name="parent_id" value={ idString(node.Suite.ID) }/>
-					<label class="mb-1 block text-xs text-muted" for={ "sub-" + idString(node.Suite.ID) }>{ p.T.T("suites.new_sub") }</label>
+					<input type="hidden" name="parent_id" x-bind:value="menu.id"/>
+					<label class="mb-1 block text-xs text-muted" for="suite-sub">{ p.T.T("suites.new_sub") }</label>
 					<div class="flex gap-1">
-						<input id={ "sub-" + idString(node.Suite.ID) } type="text" name="name" class="input py-1.5 text-sm" placeholder={ p.T.T("suites.name") } required/>
+						<input id="suite-sub" type="text" name="name" class="input py-1.5 text-sm" placeholder={ p.T.T("suites.name") } required/>
 						<button type="submit" class="btn-secondary btn-sm">{ p.T.T("common.create") }</button>
 					</div>
 				</form>
 				<form
 					method="post"
-					action={ templ.SafeURL(url + "/archive") }
+					x-bind:action="$refs.suiteMenu.dataset.base + '/' + menu.id + '/archive'"
 					onsubmit="return confirm(this.dataset.confirm)"
 					data-confirm={ p.T.T("suites.confirm_archive") }
 				>
 					<input type="hidden" name="_csrf" value={ p.CSRF }/>
 					<button type="submit" class="btn-secondary btn-sm w-full">{ p.T.T("common.archive") }</button>
 				</form>
-				if node.CaseCount == 0 && len(node.Children) == 0 {
+				<template x-if="menu.deletable">
 					<form
 						method="post"
-						action={ templ.SafeURL(url + "/delete") }
+						x-bind:action="$refs.suiteMenu.dataset.base + '/' + menu.id + '/delete'"
 						onsubmit="return confirm(this.dataset.confirm)"
 						data-confirm={ p.T.T("common.confirm_delete") }
 					>
 						<input type="hidden" name="_csrf" value={ p.CSRF }/>
 						<button type="submit" class="btn-danger btn-sm w-full">{ p.T.T("common.delete") }</button>
 					</form>
-				}
-			}
-		</div>
+				</template>
+			</div>
+		</template>
 	</div>
 }
 

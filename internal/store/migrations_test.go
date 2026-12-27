@@ -144,3 +144,55 @@ func TestDocChangesMigrationKeepsVersions(t *testing.T) {
 		t.Errorf("versão depois de desfazer: %q (%v)", note, err)
 	}
 }
+
+// O registro de tags nasce com as tags que a equipe já usa, sem repetir as que
+// aparecem em mais de um lugar, e a partir daí recebe cada tag nova sozinho.
+func TestTagRegistryMigrationCollectsUsedTags(t *testing.T) {
+	ctx := context.Background()
+	db, provider := migratedDB(t)
+	if _, err := provider.DownTo(ctx, 10); err != nil {
+		t.Fatalf("voltar para a versão 10: %v", err)
+	}
+
+	if _, err := db.ExecContext(ctx, `
+		INSERT INTO projects (id, key, name, created_at, updated_at) VALUES (1, 'APP', 'Aplicativo', 1, 1), (2, 'ADM', 'Admin', 1, 1);
+		INSERT INTO suites (id, project_id, name, position, created_at, updated_at) VALUES (1, 1, 'Login', 0, 1, 1);
+		INSERT INTO test_cases (id, project_id, suite_id, seq, created_at, updated_at) VALUES (1, 1, 1, 1, 1, 1);
+		INSERT INTO case_versions (id, case_id, version, status, title, priority, created_at, updated_at) VALUES
+			(1, 1, 1, 'ready', 'Entrar', 'high', 1, 1);
+		INSERT INTO case_tags (version_id, tag) VALUES (1, 'login'), (1, 'smoke');
+		INSERT INTO bugs (id, project_id, seq, title, severity, status, created_at, updated_at) VALUES
+			(1, 1, 1, 'Erro 500', 'high', 'open', 1, 1), (2, 2, 1, 'Outro projeto', 'low', 'open', 1, 1);
+		INSERT INTO bug_tags (bug_id, tag) VALUES (1, 'login'), (2, 'login');
+		INSERT INTO doc_pages (id, project_id, title, created_at, updated_at) VALUES (1, 1, 'Cupom', 1, 1);
+		INSERT INTO doc_tags (page_id, tag) VALUES (1, 'cupom');
+	`); err != nil {
+		t.Fatalf("dados da versão 10: %v", err)
+	}
+	if _, err := provider.Up(ctx); err != nil {
+		t.Fatalf("atualizar: %v", err)
+	}
+
+	registry := func() string {
+		t.Helper()
+		var got sql.NullString
+		if err := db.QueryRowContext(ctx, `SELECT group_concat(project_id || ':' || name) FROM (SELECT * FROM tags ORDER BY project_id, name)`).Scan(&got); err != nil {
+			t.Fatal(err)
+		}
+		return got.String
+	}
+	if got := registry(); got != "1:cupom,1:login,1:smoke,2:login" {
+		t.Errorf("registro depois da migração: %q", got)
+	}
+
+	if _, err := db.ExecContext(ctx, `
+		INSERT INTO case_tags (version_id, tag) VALUES (1, 'checkout');
+		INSERT INTO bug_tags (bug_id, tag) VALUES (2, 'painel');
+		INSERT INTO doc_tags (page_id, tag) VALUES (1, 'login');
+	`); err != nil {
+		t.Fatal(err)
+	}
+	if got := registry(); got != "1:checkout,1:cupom,1:login,1:smoke,2:login,2:painel" {
+		t.Errorf("registro depois de tags novas: %q", got)
+	}
+}

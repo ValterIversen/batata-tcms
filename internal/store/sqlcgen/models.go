@@ -275,6 +275,13 @@ type Suite struct {
 	ArchivedAt sql.NullInt64
 }
 
+type Tag struct {
+	ID        int64
+	ProjectID int64
+	Name      string
+	CreatedAt int64
+}
+
 type TestAccount struct {
 	ID          int64
 	ProjectID   int64

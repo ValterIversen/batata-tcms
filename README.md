@@ -172,6 +172,7 @@ make run    # sobe em http://localhost:8080 (BATATA_PORT=9000 troca a porta)
 make dev    # com recarga automática de templates e CSS
 make test   # testes
 make e2e    # jornada completa no navegador (precisa de Node)
+make perf   # mede as telas com 50 mil casos (a meta é abrir em menos de 300 ms)
 make lint   # gofmt + go vet
 make build  # binário em bin/batata
 ```

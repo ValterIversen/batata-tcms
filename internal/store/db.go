@@ -26,8 +26,12 @@ func Open(path string) (*sql.DB, error) {
 	}
 
 	// WAL permite leituras concorrentes durante uma escrita; busy_timeout evita
-	// erros de "database is locked" sob concorrência.
-	dsn := path + "?_pragma=journal_mode(WAL)&_pragma=busy_timeout(5000)&_pragma=foreign_keys(ON)&_pragma=synchronous(NORMAL)"
+	// erros de "database is locked" sob concorrência. O cache padrão do SQLite
+	// (2 MB) obriga a reler o disco a cada tela num projeto grande; com 64 MB e
+	// o arquivo mapeado em memória, as leituras ficam na RAM. É um teto: um
+	// banco pequeno usa só o que tem.
+	dsn := path + "?_pragma=journal_mode(WAL)&_pragma=busy_timeout(5000)&_pragma=foreign_keys(ON)&_pragma=synchronous(NORMAL)" +
+		"&_pragma=cache_size(-65536)&_pragma=mmap_size(268435456)&_pragma=temp_store(MEMORY)"
 
 	db, err := sql.Open("sqlite", dsn)
 	if err != nil {

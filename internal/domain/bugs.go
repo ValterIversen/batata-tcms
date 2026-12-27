@@ -141,6 +141,10 @@ type BugFilter struct {
 	Tag         string
 	Version     string
 	Query       string
+
+	// Limit igual a zero traz tudo.
+	Limit  int
+	Offset int
 }
 
 // BugSummary é a contagem de bugs por gravidade e por status, usada no

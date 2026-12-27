@@ -1,8 +1,10 @@
 package store
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
+	"slices"
 	"time"
 
 	"github.com/valteriversen/batata-tcms/internal/domain"
@@ -23,63 +25,70 @@ func sinceUnix(since time.Time) int64 {
 // ReportCases devolve os casos do projeto com os resultados que cada um teve
 // nas execuções do recorte.
 func (s *Store) ReportCases(ctx context.Context, projectID int64, version string, since time.Time) ([]domain.CaseRecord, error) {
-	cases := []domain.CaseRecord{}
-	index := map[int64]int{}
+	// Com dezenas de milhares de casos, o que pesa é trazer as linhas para o
+	// Go: o espaço é reservado de uma vez, e cada tag repetida reaproveita o
+	// mesmo texto em vez de alocar outro.
+	var total int
+	if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM test_cases WHERE project_id = ?`, projectID).Scan(&total); err != nil {
+		return nil, translate(err)
+	}
+	cases := make([]domain.CaseRecord, 0, total)
+	index := make(map[int64]int, total)
+	names := map[string]string{}
 
+	// As tags vêm junto, numa coluna só: uma segunda consulta voltava a buscar
+	// a última versão de cada caso. Tag não tem vírgula (é o separador ao
+	// digitar), então a vírgula separa sem ambiguidade. A ordem dos casos não
+	// importa para o relatório, e ordenar 50 mil linhas custava caro.
 	err := s.each(ctx, func(rows *sql.Rows) error {
 		var record domain.CaseRecord
-		if err := rows.Scan(&record.ID, &record.Status, &record.Archived); err != nil {
+		var tags sql.RawBytes
+		if err := rows.Scan(&record.ID, &record.Status, &record.Archived, &tags); err != nil {
 			return err
+		}
+		if len(tags) > 0 {
+			for part := range bytes.SplitSeq(tags, []byte(",")) {
+				name, ok := names[string(part)]
+				if !ok {
+					name = string(part)
+					names[name] = name
+				}
+				record.Tags = append(record.Tags, name)
+			}
+			slices.Sort(record.Tags)
 		}
 		index[record.ID] = len(cases)
 		cases = append(cases, record)
 		return nil
 	}, `
-		SELECT c.id, v.status, c.archived_at IS NOT NULL
+		SELECT c.id, v.status, c.archived_at IS NOT NULL,
+			(SELECT group_concat(tag) FROM case_tags WHERE version_id = v.id)
 		FROM test_cases c
 		JOIN case_versions v ON v.id = `+latestVersion+`
-		WHERE c.project_id = ?
-		ORDER BY c.id`, projectID)
+		WHERE c.project_id = ?`, projectID)
 	if err != nil {
 		return nil, err
 	}
 
-	err = s.each(ctx, func(rows *sql.Rows) error {
-		var caseID int64
-		var tag string
-		if err := rows.Scan(&caseID, &tag); err != nil {
-			return err
-		}
-		record := &cases[index[caseID]]
-		record.Tags = append(record.Tags, tag)
-		return nil
-	}, `
-		SELECT c.id, t.tag
-		FROM test_cases c
-		JOIN case_tags t ON t.version_id = `+latestVersion+`
-		WHERE c.project_id = ?
-		ORDER BY t.tag`, projectID)
-	if err != nil {
-		return nil, err
-	}
-
+	// Somar aqui sai mais barato que agrupar no banco, que precisava ordenar
+	// todos os resultados do período por caso.
 	err = s.each(ctx, func(rows *sql.Rows) error {
 		var caseID int64
 		var status domain.ResultStatus
-		var total int
-		if err := rows.Scan(&caseID, &status, &total); err != nil {
+		if err := rows.Scan(&caseID, &status); err != nil {
 			return err
 		}
-		record := &cases[index[caseID]]
-		record.Results = record.Results.Add(domain.NewProgress(map[domain.ResultStatus]int{status: total}))
+		if i, ok := index[caseID]; ok {
+			cases[i].Results.Count(status, 1)
+		}
 		return nil
 	}, `
-		SELECT x.case_id, x.status, COUNT(*)
+		SELECT x.case_id, x.status
 		FROM execution_results x
 		JOIN executions e ON e.id = x.execution_id
 		JOIN runs r ON r.id = e.run_id
-		WHERE r.project_id = ?1 AND e.created_at >= ?2 AND (?3 = '' OR e.build = ?3)
-		GROUP BY x.case_id, x.status`, projectID, sinceUnix(since), version)
+		WHERE r.project_id = ?1 AND e.created_at >= ?2 AND (?3 = '' OR e.build = ?3)`,
+		projectID, sinceUnix(since), version)
 	if err != nil {
 		return nil, err
 	}
@@ -110,23 +119,30 @@ func (s *Store) ReportExecutions(ctx context.Context, projectID int64, filter do
 			point.Date = toTime(createdAt)
 			points = append(points, point)
 		}
-		last := &points[len(points)-1]
-		last.Progress = last.Progress.Add(domain.NewProgress(
-			map[domain.ResultStatus]int{domain.ResultStatus(status.String): total},
-		))
+		points[len(points)-1].Progress.Count(domain.ResultStatus(status.String), total)
 		return nil
 	}, `
-		SELECT e.id, r.id, r.name, e.number, e.build, e.status = 'open', e.created_at, x.status, COUNT(x.id)
+		WITH chosen AS (
+			SELECT e.id FROM executions e
+			JOIN runs r ON r.id = e.run_id
+			WHERE r.project_id = ?1 AND e.created_at >= ?2 AND (?3 = '' OR e.build = ?3)
+		),
+		counts AS (
+			SELECT x.execution_id, x.status, COUNT(*) AS total
+			FROM execution_results x
+			WHERE x.execution_id IN (SELECT id FROM chosen)
+				AND (?4 = '' OR EXISTS (
+					SELECT 1 FROM test_cases c
+					JOIN case_tags t ON t.version_id = `+latestVersion+`
+					WHERE c.id = x.case_id AND t.tag = ?4
+				))
+			GROUP BY x.execution_id, x.status
+		)
+		SELECT e.id, r.id, r.name, e.number, e.build, e.status = 'open', e.created_at, n.status, COALESCE(n.total, 0)
 		FROM executions e
 		JOIN runs r ON r.id = e.run_id
-		LEFT JOIN execution_results x ON x.execution_id = e.id
-		WHERE r.project_id = ?1 AND e.created_at >= ?2 AND (?3 = '' OR e.build = ?3)
-			AND (?4 = '' OR EXISTS (
-				SELECT 1 FROM test_cases c
-				JOIN case_tags t ON t.version_id = `+latestVersion+`
-				WHERE c.id = x.case_id AND t.tag = ?4
-			))
-		GROUP BY e.id, x.status
+		LEFT JOIN counts n ON n.execution_id = e.id
+		WHERE e.id IN (SELECT id FROM chosen) AND (?4 = '' OR n.execution_id IS NOT NULL)
 		ORDER BY e.created_at, e.id`, projectID, sinceUnix(since), filter.Version, filter.Tag)
 
 	return points, err

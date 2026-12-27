@@ -182,6 +182,13 @@ type CaseFilter struct {
 	Offset int
 }
 
+// ByVersion diz se o filtro olha para a versão do caso (situação, prioridade,
+// tipo, tag ou texto), e não só para onde o caso está.
+func (f CaseFilter) ByVersion() bool {
+	return f.OnlyReady || f.Status != "" || f.Priority != "" || f.TypeID != 0 || f.Tag != "" ||
+		strings.TrimSpace(f.Query) != ""
+}
+
 // CaseKey monta o identificador visível do caso, como APP-123.
 func CaseKey(projectKey string, seq int64) string {
 	return fmt.Sprintf("%s-%d", projectKey, seq)
@@ -238,6 +245,40 @@ func CleanSteps(steps []Step) []Step {
 	}
 
 	return cleaned
+}
+
+// ActiveSuites devolve as suítes não arquivadas da árvore numa lista só, na
+// ordem em que aparecem, para preencher campos de seleção.
+func ActiveSuites(nodes []*SuiteNode) []*SuiteNode {
+	flat := []*SuiteNode{}
+	for _, node := range nodes {
+		if node.Suite.Archived {
+			continue
+		}
+		flat = append(flat, node)
+		flat = append(flat, ActiveSuites(node.Children)...)
+	}
+	return flat
+}
+
+// SuiteAncestors devolve a suíte e as que estão acima dela na árvore: o
+// caminho que precisa ficar aberto para ela aparecer.
+func SuiteAncestors(nodes []*SuiteNode, id int64) map[int64]bool {
+	path := map[int64]bool{}
+	var walk func(nodes []*SuiteNode) bool
+	walk = func(nodes []*SuiteNode) bool {
+		for _, node := range nodes {
+			if node.Suite.ID == id || walk(node.Children) {
+				path[node.Suite.ID] = true
+				return true
+			}
+		}
+		return false
+	}
+	if id != 0 {
+		walk(nodes)
+	}
+	return path
 }
 
 // BuildSuiteTree monta a árvore a partir da lista plana vinda do banco.

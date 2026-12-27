@@ -69,6 +69,14 @@ func (s *Services) ListBugs(ctx context.Context, actor domain.User, projectID in
 	return s.store.ListBugs(ctx, projectID, filter)
 }
 
+// CountBugs conta os bugs do filtro, para a paginação.
+func (s *Services) CountBugs(ctx context.Context, actor domain.User, projectID int64, filter domain.BugFilter) (int, error) {
+	if err := s.requireView(ctx, actor, projectID); err != nil {
+		return 0, err
+	}
+	return s.store.CountBugs(ctx, projectID, filter)
+}
+
 // GetBug devolve o bug validando o acesso ao projeto dele.
 func (s *Services) GetBug(ctx context.Context, actor domain.User, bugID int64) (domain.Bug, domain.Access, error) {
 	bug, err := s.store.GetBug(ctx, bugID)

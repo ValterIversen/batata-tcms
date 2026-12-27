@@ -73,6 +73,10 @@ test: ## Roda os testes
 	go tool templ generate
 	go test ./...
 
+.PHONY: perf
+perf: generate ## Mede as telas principais num projeto com 50 mil casos (BATATA_PERF_CASES troca o tamanho)
+	BATATA_PERF=1 go test -run TestPerformance -count=1 -v ./internal/web/
+
 .PHONY: e2e
 e2e: build ## Roda a jornada completa no navegador (E2E_CHANNEL=chrome usa o Chrome instalado)
 	cd e2e && npm ci --no-fund --no-audit && npx playwright test

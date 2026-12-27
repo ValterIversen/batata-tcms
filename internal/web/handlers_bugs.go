@@ -12,6 +12,9 @@ import (
 	"github.com/valteriversen/batata-tcms/internal/web/view"
 )
 
+// bugsPerPage segue a lista de casos: o bastante para rolar sem paginar à toa.
+const bugsPerPage = 100
+
 func (s *Server) handleBugList(w http.ResponseWriter, r *http.Request) {
 	p := s.page(w, r)
 
@@ -22,6 +25,17 @@ func (s *Server) handleBugList(w http.ResponseWriter, r *http.Request) {
 	}
 
 	filter := bugFilterFromQuery(r)
+
+	pager := view.Pager{Page: 1, Size: bugsPerPage, Path: bugsPath(project.ID), Query: r.URL.Query()}
+	if pager.Total, err = s.svc.CountBugs(r.Context(), *p.User, project.ID, filter); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if page, err := strconv.Atoi(r.URL.Query().Get("page")); err == nil {
+		pager.Page = max(1, min(page, pager.Pages()))
+	}
+	filter.Limit = bugsPerPage
+	filter.Offset = pager.First() - 1
 
 	bugs, err := s.svc.ListBugs(r.Context(), *p.User, project.ID, filter)
 	if err != nil {
@@ -45,6 +59,7 @@ func (s *Server) handleBugList(w http.ResponseWriter, r *http.Request) {
 		Project:  project,
 		Access:   access,
 		Bugs:     bugs,
+		Pager:    pager,
 		People:   people,
 		Filter:   filter,
 		Tags:     options.Tags,
@@ -483,6 +498,8 @@ func bugFilterFromQuery(r *http.Request) domain.BugFilter {
 
 	return filter
 }
+
+func bugsPath(projectID int64) string { return projectPath(projectID) + "/bugs" }
 
 func bugPath(projectID, bugID int64) string {
 	return projectPath(projectID) + "/bugs/" + strconv.FormatInt(bugID, 10)

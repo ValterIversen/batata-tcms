@@ -461,6 +461,25 @@ func indentStyle(depth int) templ.SafeCSS {
 
 func countLabel(n int) string { return strconv.Itoa(n) }
 
+func boolJS(v bool) string { return strconv.FormatBool(v) }
+
+// suitePanelJS abre o menu único das suítes junto do botão clicado. Perto do
+// fim da tela, o menu abre para cima.
+const suitePanelJS = `{
+	menu: null,
+	openSuiteMenu(el) {
+		if (this.menu && this.menu.id === el.dataset.id) { this.menu = null; return }
+		const r = el.getBoundingClientRect()
+		this.menu = {
+			id: el.dataset.id, name: el.dataset.name,
+			archived: !!el.dataset.archived, deletable: !!el.dataset.deletable,
+			top: r.bottom + 240 > window.innerHeight ? Math.max(8, r.top - 244) : r.bottom + 4,
+			left: Math.max(8, r.right - 256),
+		}
+		this.$nextTick(() => this.$refs.suiteMenu.querySelector('input[type=text]')?.focus())
+	},
+}`
+
 // hasFilters diz se algum filtro está ativo, para mostrar o botão de limpar.
 func hasFilters(filter domain.CaseFilter) bool {
 	return filter.Query != "" || filter.Status != "" || filter.Priority != "" ||

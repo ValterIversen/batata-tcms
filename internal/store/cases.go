@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"strconv"
 	"strings"
 	"time"
 
@@ -422,12 +423,27 @@ func (s *Store) ListCases(ctx context.Context, projectID int64, filter domain.Ca
 			v.priority, v.type_id, v.automated, v.created_at, v.updated_at,
 			COALESCE(t.name, '')
 		`)
-	args := caseFilterSQL(&sb, projectID, filter)
-
-	sb.WriteString(" ORDER BY c.suite_id, c.position, c.seq")
-	if filter.Limit > 0 {
-		sb.WriteString(" LIMIT ? OFFSET ?")
+	var args []any
+	if filter.Limit > 0 && !filter.ByVersion() {
+		// Sem filtro que olhe para a versão, a página é escolhida só no índice
+		// dos casos, e a versão é buscada apenas para as linhas que aparecem.
+		// Antes, pular até a última página lia a versão de todos os casos.
+		sb.WriteString("FROM (SELECT c.id FROM test_cases c")
+		args = caseWhereSQL(&sb, projectID, filter)
+		sb.WriteString(" ORDER BY c.suite_id, c.position, c.seq LIMIT ? OFFSET ?) page")
 		args = append(args, filter.Limit, filter.Offset)
+		sb.WriteString(`
+			JOIN test_cases c ON c.id = page.id
+			JOIN case_versions v ON v.id = ` + latestVersion + `
+			LEFT JOIN case_types t ON t.id = v.type_id
+			ORDER BY c.suite_id, c.position, c.seq`)
+	} else {
+		args = caseFilterSQL(&sb, projectID, filter)
+		sb.WriteString(" ORDER BY c.suite_id, c.position, c.seq")
+		if filter.Limit > 0 {
+			sb.WriteString(" LIMIT ? OFFSET ?")
+			args = append(args, filter.Limit, filter.Offset)
+		}
 	}
 
 	rows, err := s.db.QueryContext(ctx, sb.String(), args...)
@@ -490,27 +506,23 @@ func (s *Store) ListCases(ctx context.Context, projectID int64, filter domain.Ca
 func (s *Store) CountCases(ctx context.Context, projectID int64, filter domain.CaseFilter) (int, error) {
 	var sb strings.Builder
 	sb.WriteString("SELECT COUNT(*) ")
-
-	// Sem filtro que olhe para a versão, contar dispensa a junção com ela, que
-	// é a parte cara em projetos grandes.
-	plain := domain.CaseFilter{SuiteID: filter.SuiteID, IncludeArchived: filter.IncludeArchived}
 	filter.Limit, filter.Offset = 0, 0
-	if filter == plain {
-		sb.WriteString("FROM test_cases c WHERE c.project_id = ?")
-		args := []any{projectID}
-		if !filter.IncludeArchived {
-			sb.WriteString(" AND c.archived_at IS NULL")
-		}
-		if filter.SuiteID != 0 {
-			sb.WriteString(" AND c.suite_id = ?")
-			args = append(args, filter.SuiteID)
-		}
-		var total int
-		err := s.db.QueryRowContext(ctx, sb.String(), args...).Scan(&total)
-		return total, translate(err)
-	}
 
-	args := caseFilterSQL(&sb, projectID, filter)
+	// Sem filtro sobre o conteúdo da versão, contar dispensa a junção com ela,
+	// que é a parte cara em projetos grandes. "Só prontos" vira uma consulta
+	// ao índice das versões.
+	content := filter
+	content.OnlyReady = false
+	var args []any
+	if !content.ByVersion() {
+		sb.WriteString("FROM test_cases c")
+		args = caseWhereSQL(&sb, projectID, filter)
+		if filter.OnlyReady {
+			sb.WriteString(" AND EXISTS (SELECT 1 FROM case_versions WHERE case_id = c.id AND status = 'ready')")
+		}
+	} else {
+		args = caseFilterSQL(&sb, projectID, filter)
+	}
 
 	var total int
 	err := s.db.QueryRowContext(ctx, sb.String(), args...).Scan(&total)
@@ -519,8 +531,6 @@ func (s *Store) CountCases(ctx context.Context, projectID int64, filter domain.C
 
 // caseFilterSQL escreve o FROM e o WHERE comuns à listagem e à contagem.
 func caseFilterSQL(sb *strings.Builder, projectID int64, filter domain.CaseFilter) []any {
-	args := []any{projectID}
-
 	ready := ""
 	if filter.OnlyReady {
 		ready = " AND status = 'ready'"
@@ -529,8 +539,15 @@ func caseFilterSQL(sb *strings.Builder, projectID int64, filter domain.CaseFilte
 		JOIN case_versions v ON v.id = (
 			SELECT id FROM case_versions WHERE case_id = c.id` + ready + ` ORDER BY version DESC LIMIT 1
 		)
-		LEFT JOIN case_types t ON t.id = v.type_id
-		WHERE c.project_id = ?`)
+		LEFT JOIN case_types t ON t.id = v.type_id`)
+	return caseWhereSQL(sb, projectID, filter)
+}
+
+// caseWhereSQL escreve o WHERE do filtro. As condições sobre a versão usam o
+// apelido v, então só valem junto com o FROM de caseFilterSQL.
+func caseWhereSQL(sb *strings.Builder, projectID int64, filter domain.CaseFilter) []any {
+	args := []any{projectID}
+	sb.WriteString(" WHERE c.project_id = ?")
 
 	if !filter.IncludeArchived {
 		sb.WriteString(" AND c.archived_at IS NULL")
@@ -568,17 +585,41 @@ func caseFilterSQL(sb *strings.Builder, projectID int64, filter domain.CaseFilte
 		args = append(args, filter.Tag)
 	}
 	if query := strings.TrimSpace(filter.Query); query != "" {
-		// Busca pelo título ou pelo número do caso (o usuário digita "123" ou
-		// "APP-123").
-		sb.WriteString(` AND (
-			lower(v.title) LIKE '%' || lower(?) || '%'
-			OR CAST(c.seq AS TEXT) = ?
-			OR upper(?) = (SELECT upper(key) || '-' FROM projects WHERE id = ?) || c.seq
-		)`)
-		args = append(args, query, strings.TrimPrefix(query, "#"), query, projectID)
+		// Busca pelo título ou pelo número do caso (o usuário digita "123",
+		// "#123" ou "APP-123"). O LIKE do SQLite já ignora maiúsculas, e o
+		// número só entra na conta quando o texto tem cara de número.
+		sb.WriteString(` AND (v.title LIKE '%' || ? || '%' ESCAPE '\'`)
+		args = append(args, escapeLike(query))
+		if prefix, seq, ok := caseRef(query); ok {
+			sb.WriteString(" OR (c.seq = ? AND ? IN ('', (SELECT upper(key) FROM projects WHERE id = ?)))")
+			args = append(args, seq, prefix, projectID)
+		}
+		sb.WriteString(")")
 	}
 
 	return args
+}
+
+// escapeLike faz o % e o _ digitados valerem como texto no LIKE.
+func escapeLike(text string) string {
+	return strings.NewReplacer(`\`, `\\`, "%", `\%`, "_", `\_`).Replace(text)
+}
+
+// caseRef lê o número de um caso digitado como "123", "#123" ou "APP-123",
+// devolvendo a chave do projeto em maiúsculas (vazia quando não veio).
+func caseRef(query string) (prefix string, seq int64, ok bool) {
+	ref := strings.TrimPrefix(query, "#")
+	if i := strings.LastIndex(ref, "-"); i >= 0 {
+		prefix, ref = strings.ToUpper(ref[:i]), ref[i+1:]
+		if prefix == "" {
+			return "", 0, false
+		}
+	}
+	seq, err := strconv.ParseInt(ref, 10, 64)
+	if err != nil || seq <= 0 || strings.HasPrefix(ref, "+") {
+		return "", 0, false
+	}
+	return prefix, seq, true
 }
 
 func testCaseFromRow(row sqlcgen.TestCase) domain.TestCase {

@@ -37,26 +37,39 @@ func (s *Server) handleCaseList(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	if data.Suites, err = s.svc.ListSuitesFlat(r.Context(), *p.User, project.ID); err != nil {
-		s.fail(w, r, err)
-		return
-	}
+	data.Suites = domain.ActiveSuites(data.Tree)
+	data.OpenSuites = domain.SuiteAncestors(data.Tree, filter.SuiteID)
 
 	data.Pager = view.Pager{Page: 1, Size: casesPerPage, Path: casesPath(project.ID), Query: r.URL.Query()}
-	if data.Pager.Total, err = s.svc.CountCases(r.Context(), *p.User, project.ID, filter); err != nil {
-		s.fail(w, r, err)
-		return
-	}
-	// Uma página além do fim, comum depois de arquivar ou mover, volta à última.
-	if page, err := strconv.Atoi(r.URL.Query().Get("page")); err == nil {
-		data.Pager.Page = max(1, min(page, data.Pager.Pages()))
-	}
 	filter.Limit = casesPerPage
-	filter.Offset = data.Pager.First() - 1
-
-	if data.Cases, err = s.svc.ListCases(r.Context(), *p.User, project.ID, filter); err != nil {
-		s.fail(w, r, err)
-		return
+	page, _ := strconv.Atoi(r.URL.Query().Get("page"))
+	if page <= 1 {
+		// Na primeira página a lista vem antes: quando tudo cabe nela, como numa
+		// busca com poucos resultados, o total é o tamanho dela e a contagem,
+		// que percorre o projeto inteiro, fica de fora.
+		if data.Cases, err = s.svc.ListCases(r.Context(), *p.User, project.ID, filter); err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		data.Pager.Total = len(data.Cases)
+		if len(data.Cases) == casesPerPage {
+			if data.Pager.Total, err = s.svc.CountCases(r.Context(), *p.User, project.ID, filter); err != nil {
+				s.fail(w, r, err)
+				return
+			}
+		}
+	} else {
+		if data.Pager.Total, err = s.svc.CountCases(r.Context(), *p.User, project.ID, filter); err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		// Uma página além do fim, comum depois de arquivar ou mover, volta à última.
+		data.Pager.Page = max(1, min(page, data.Pager.Pages()))
+		filter.Offset = data.Pager.First() - 1
+		if data.Cases, err = s.svc.ListCases(r.Context(), *p.User, project.ID, filter); err != nil {
+			s.fail(w, r, err)
+			return
+		}
 	}
 	if data.Types, err = s.svc.ListCaseTypes(r.Context(), false); err != nil {
 		s.fail(w, r, err)

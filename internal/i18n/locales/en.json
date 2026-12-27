@@ -145,6 +145,7 @@
   "suites.new_sub": "New sub-suite",
   "suites.name": "Suite name",
   "suites.rename": "Rename",
+  "suites.toggle": "Expand or collapse %s",
   "suites.all": "All suites",
   "suites.created": "Suite created.",
   "suites.renamed": "Suite renamed.",
