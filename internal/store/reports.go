@@ -4,7 +4,7 @@ import (
 	"bytes"
 	"context"
 	"database/sql"
-	"slices"
+	"iter"
 	"time"
 
 	"github.com/valteriversen/batata-tcms/internal/domain"
@@ -24,45 +24,31 @@ func sinceUnix(since time.Time) int64 {
 
 // ReportCases devolve os casos do projeto com os resultados que cada um teve
 // nas execuções do recorte.
+//
+// Com dezenas de milhares de casos, o que pesa é trazer linhas do banco para o
+// Go. Por isso só os casos vêm um a um: as tags e os resultados chegam como uma
+// lista de ids por tag e por situação, lida em ordem direto dos índices.
 func (s *Store) ReportCases(ctx context.Context, projectID int64, version string, since time.Time) ([]domain.CaseRecord, error) {
-	// Com dezenas de milhares de casos, o que pesa é trazer as linhas para o
-	// Go: o espaço é reservado de uma vez, e cada tag repetida reaproveita o
-	// mesmo texto em vez de alocar outro.
 	var total int
 	if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM test_cases WHERE project_id = ?`, projectID).Scan(&total); err != nil {
 		return nil, translate(err)
 	}
 	cases := make([]domain.CaseRecord, 0, total)
-	index := make(map[int64]int, total)
-	names := map[string]string{}
+	byID := make(map[int64]int, total)
+	byVersion := make(map[int64]int, total)
 
-	// As tags vêm junto, numa coluna só: uma segunda consulta voltava a buscar
-	// a última versão de cada caso. Tag não tem vírgula (é o separador ao
-	// digitar), então a vírgula separa sem ambiguidade. A ordem dos casos não
-	// importa para o relatório, e ordenar 50 mil linhas custava caro.
 	err := s.each(ctx, func(rows *sql.Rows) error {
 		var record domain.CaseRecord
-		var tags sql.RawBytes
-		if err := rows.Scan(&record.ID, &record.Status, &record.Archived, &tags); err != nil {
+		var versionID int64
+		if err := rows.Scan(&record.ID, &versionID, &record.Status, &record.Archived); err != nil {
 			return err
 		}
-		if len(tags) > 0 {
-			for part := range bytes.SplitSeq(tags, []byte(",")) {
-				name, ok := names[string(part)]
-				if !ok {
-					name = string(part)
-					names[name] = name
-				}
-				record.Tags = append(record.Tags, name)
-			}
-			slices.Sort(record.Tags)
-		}
-		index[record.ID] = len(cases)
+		byID[record.ID] = len(cases)
+		byVersion[versionID] = len(cases)
 		cases = append(cases, record)
 		return nil
 	}, `
-		SELECT c.id, v.status, c.archived_at IS NOT NULL,
-			(SELECT group_concat(tag) FROM case_tags WHERE version_id = v.id)
+		SELECT c.id, v.id, v.status, c.archived_at IS NOT NULL
 		FROM test_cases c
 		JOIN case_versions v ON v.id = `+latestVersion+`
 		WHERE c.project_id = ?`, projectID)
@@ -70,30 +56,62 @@ func (s *Store) ReportCases(ctx context.Context, projectID int64, version string
 		return nil, err
 	}
 
-	// Somar aqui sai mais barato que agrupar no banco, que precisava ordenar
-	// todos os resultados do período por caso.
-	err = s.each(ctx, func(rows *sql.Rows) error {
-		var caseID int64
-		var status domain.ResultStatus
-		if err := rows.Scan(&caseID, &status); err != nil {
-			return err
+	// As versões antigas também aparecem na lista de cada tag, e ficam de fora
+	// por não estarem em byVersion.
+	err = s.eachTagVersions(ctx, projectID, func(tag string, versionIDs iter.Seq[int64]) {
+		for id := range versionIDs {
+			if i, ok := byVersion[id]; ok {
+				cases[i].Tags = append(cases[i].Tags, tag)
+			}
 		}
-		if i, ok := index[caseID]; ok {
-			cases[i].Results.Count(status, 1)
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	err = s.eachList(ctx, func(status string, ids iter.Seq[int64]) {
+		for id := range ids {
+			if i, ok := byID[id]; ok {
+				cases[i].Results.Count(domain.ResultStatus(status), 1)
+			}
 		}
-		return nil
 	}, `
-		SELECT x.case_id, x.status
+		SELECT x.status, group_concat(x.case_id)
 		FROM execution_results x
-		JOIN executions e ON e.id = x.execution_id
-		JOIN runs r ON r.id = e.run_id
-		WHERE r.project_id = ?1 AND e.created_at >= ?2 AND (?3 = '' OR e.build = ?3)`,
-		projectID, sinceUnix(since), version)
+		WHERE x.execution_id IN (
+			SELECT e.id FROM executions e
+			JOIN runs r ON r.id = e.run_id
+			WHERE r.project_id = ?1 AND e.created_at >= ?2 AND (?3 = '' OR e.build = ?3)
+		)
+		GROUP BY x.execution_id, x.status`, projectID, sinceUnix(since), version)
 	if err != nil {
 		return nil, err
 	}
 
 	return cases, nil
+}
+
+// eachList percorre linhas com um nome e uma lista de ids do group_concat.
+func (s *Store) eachList(ctx context.Context, visit func(name string, ids iter.Seq[int64]), query string, args ...any) error {
+	return s.each(ctx, func(rows *sql.Rows) error {
+		var name string
+		var list sql.RawBytes
+		if err := rows.Scan(&name, &list); err != nil {
+			return err
+		}
+		visit(name, func(yield func(int64) bool) {
+			for part := range bytes.SplitSeq(list, []byte(",")) {
+				var id int64
+				for _, digit := range part {
+					id = id*10 + int64(digit-'0')
+				}
+				if !yield(id) {
+					return
+				}
+			}
+		})
+		return nil
+	}, query, args...)
 }
 
 // ReportExecutions devolve as execuções do recorte, da mais antiga para a mais

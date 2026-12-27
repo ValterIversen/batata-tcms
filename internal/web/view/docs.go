@@ -145,8 +145,8 @@ type DocFormData struct {
 	// Page é nula em uma página nova.
 	Page *domain.DocPage
 	Form Form
-	// Tags são as já usadas em casos e bugs, para escolher com um clique.
-	Tags []string
+	// Tags são as do registro do projeto, sugeridas ao digitar.
+	Tags []domain.TagSuggestion
 	// Versions são as versões do sistema já usadas no projeto, como sugestão.
 	Versions []string
 	Template string

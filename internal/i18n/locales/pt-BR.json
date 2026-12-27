@@ -175,7 +175,7 @@
   "cases.add_step": "Adicionar passo",
   "cases.remove_step": "Remover passo",
   "cases.tags": "Tags",
-  "cases.tags_hint": "Separe por vírgula.",
+  "cases.tags_hint": "Digite para ver as tags do projeto. Separe por vírgula.",
   "cases.test_data": "Dados de teste",
   "cases.test_data_example": "Cupom BEMVINDO10, pedido pago com cartão",
   "cases.version": "Versão",
@@ -754,5 +754,14 @@
   "recover.mail_subject": "Recuperação de senha",
   "recover.mail_body": "Olá, %s.\n\nRecebemos um pedido para trocar a sua senha no Batata TCMS. Para definir uma nova, abra este link em até 1 hora:\n\n%s\n\nSe não foi você, ignore este e-mail: nada muda na sua conta.\n",
   "notify.execution_closed": "%s · Execução %d encerrada: %d%% de aprovação (%d passaram, %d falharam, %d bloqueados, %d pulados)",
-  "notify.bug_created": "Novo bug %s (%s): %s — registrado por %s"
+  "notify.bug_created": "Novo bug %s (%s): %s — registrado por %s",
+  "tags.title": "Tags",
+  "tags.one": "Tag",
+  "tags.suggestions": "Tags do projeto",
+  "tags.new_hint": "Tag nova: “%s” entra no registro ao salvar.",
+  "tags.intro": "As tags que o projeto já usou. São elas que aparecem como sugestão ao digitar, para casos, bugs e páginas usarem o mesmo nome. Uma tag nova entra aqui sozinha quando alguém a salva.",
+  "tags.empty": "Nenhuma tag ainda.",
+  "tags.empty_hint": "Elas aparecem aqui quando um caso, bug ou página é salvo com uma tag.",
+  "tags.deleted": "Tag removida do registro.",
+  "err.tag_in_use": "Esta tag ainda está em uso. Tire-a dos casos, bugs e páginas antes de remover."
 }

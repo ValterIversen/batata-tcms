@@ -551,7 +551,7 @@ FROM tags g
 WHERE g.project_id = ?1 AND EXISTS (
     SELECT 1
     FROM bug_tags t
-    JOIN bugs b ON b.id = t.bug_id
+    CROSS JOIN bugs b ON b.id = t.bug_id
     WHERE t.tag = g.name AND b.project_id = ?1
 )
 ORDER BY g.name
@@ -586,15 +586,16 @@ FROM tags g
 WHERE g.project_id = ?1 AND EXISTS (
     SELECT 1
     FROM case_tags t
-    JOIN case_versions v ON v.id = t.version_id
-    JOIN test_cases c ON c.id = v.case_id
+    CROSS JOIN case_versions v ON v.id = t.version_id
+    CROSS JOIN test_cases c ON c.id = v.case_id
     WHERE t.tag = g.name AND c.project_id = ?1
 )
 ORDER BY g.name
 `
 
 // Parte do registro e confere, tag por tag, se algum caso a usa: varrer todas
-// as tags dos casos ficava caro em projetos grandes.
+// as tags dos casos ficava caro em projetos grandes. O CROSS JOIN fixa a ordem
+// da tag para o caso; sem ele, uma tag sem uso podia percorrer o projeto todo.
 func (q *Queries) ListProjectTags(ctx context.Context, projectID int64) ([]string, error) {
 	rows, err := q.db.QueryContext(ctx, listProjectTags, projectID)
 	if err != nil {

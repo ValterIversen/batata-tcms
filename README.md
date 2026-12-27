@@ -67,6 +67,7 @@ Tudo por variáveis de ambiente, todas opcionais:
 - [x] Suítes em árvore, sem limite de profundidade, com arrastar e soltar
 - [x] Ações em lote: mover, marcar como prontos e arquivar vários casos
 - [x] Casos de teste com passos, prioridade, tipo, tags, dados e IDs como `APP-123`
+- [x] Tags compartilhadas por casos, bugs e documentação, sugeridas enquanto você digita
 - [x] Importação de casos por planilha CSV, com prévia antes de gravar
 - [x] Contas de teste por projeto: login e senha à mão para quem lê ou executa o caso
 - [x] Versionamento: versão pronta fica imutável e editar cria um novo rascunho

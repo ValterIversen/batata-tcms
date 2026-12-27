@@ -57,15 +57,6 @@ func (s *Services) ProjectReport(ctx context.Context, actor domain.User, project
 	return report, nil
 }
 
-// ModuleTags lista as tags já usadas em casos e bugs, para sugerir as mesmas na
-// documentação.
-func (s *Services) ModuleTags(ctx context.Context, actor domain.User, projectID int64) ([]string, error) {
-	if err := s.requireView(ctx, actor, projectID); err != nil {
-		return nil, err
-	}
-	return s.moduleTags(ctx, projectID)
-}
-
 // moduleTags junta as tags dos casos e dos bugs do projeto.
 func (s *Services) moduleTags(ctx context.Context, projectID int64) ([]string, error) {
 	caseTags, err := s.store.ListProjectTags(ctx, projectID)

@@ -162,8 +162,9 @@ type BugFormData struct {
 	People  []domain.Assignee
 	Bug     *domain.Bug
 	BackURL string
-	// Versions são sugeridas nos campos de versão.
+	// Versions são sugeridas nos campos de versão, e Tags no de tags.
 	Versions []string
+	Tags     []domain.TagSuggestion
 }
 
 templ BugFormPage(p Page, data BugFormData) {
@@ -242,7 +243,7 @@ templ BugFormPage(p Page, data BugFormData) {
 					<div class="grid gap-4 sm:grid-cols-2">
 						<div>
 							<label class="label" for="tags">{ p.T.T("cases.tags") }</label>
-							<input id="tags" name="tags" type="text" class="input" value={ data.Form.Value("tags") } placeholder="cupom, checkout"/>
+							@tagInput(p, "tags", data.Form.Value("tags"), "input", "cupom, checkout", data.Tags)
 							<p class="hint">{ p.T.T("bugs.tags_hint") }</p>
 						</div>
 						<div>

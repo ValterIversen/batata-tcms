@@ -19,7 +19,8 @@ const perfBudget = 300 * time.Millisecond
 
 // TestPerformance semeia um projeto grande (50 mil casos, por padrão) e mede
 // as telas principais pelo HTTP, como o navegador faria. É lento, por isso só
-// roda com BATATA_PERF=1: use make perf. BATATA_PERF_CASES troca o tamanho.
+// roda com BATATA_PERF=1: use make perf. BATATA_PERF_CASES troca o tamanho, e
+// BATATA_PERF_ONLY mede só as telas com esse texto no nome.
 func TestPerformance(t *testing.T) {
 	if os.Getenv("BATATA_PERF") == "" {
 		t.Skip("defina BATATA_PERF=1 para medir o desempenho (make perf)")
@@ -89,11 +90,15 @@ func TestPerformance(t *testing.T) {
 		{"Histórico da página", p + "/docs/" + id(seed.doc) + "/history"},
 		{"Mudanças no sistema", p + "/docs/changes"},
 		{"Contas de teste", p + "/accounts"},
+		{"Tags", p + "/tags"},
 	}
 
 	var report strings.Builder
 	fmt.Fprintf(&report, "\n%-32s %9s %9s %8s\n", "tela", "mediana", "pior", "KB")
 	for _, page := range pages {
+		if !strings.Contains(page.name, os.Getenv("BATATA_PERF_ONLY")) {
+			continue
+		}
 		median, worst, size := measure(t, b, page.path)
 		mark := ""
 		if median > perfBudget {

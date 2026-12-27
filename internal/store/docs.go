@@ -436,11 +436,10 @@ func (s *Store) DocTagUsage(ctx context.Context, projectID int64, tags []string)
 		item := domain.DocTagUsage{Tag: tag}
 		err := s.db.QueryRowContext(ctx, `
 			SELECT
-				(SELECT COUNT(*) FROM test_cases c WHERE c.project_id = ?1 AND c.archived_at IS NULL AND EXISTS (
-					SELECT 1 FROM case_tags t WHERE t.version_id = `+latestVersion+` AND t.tag = ?2
-				)),
+				(SELECT COUNT(*) `+taggedCases+` AND c.archived_at IS NULL),
 				(SELECT COUNT(*) FROM bugs b JOIN bug_tags t ON t.bug_id = b.id
-				 WHERE b.project_id = ?1 AND t.tag = ?2 AND b.status IN ('open', 'in_progress'))`,
+				 WHERE b.project_id = g.project_id AND t.tag = g.name AND b.status IN ('open', 'in_progress'))
+			FROM (SELECT ?1 AS project_id, ?2 AS name) g`,
 			projectID, tag).Scan(&item.Cases, &item.OpenBugs)
 		if err != nil {
 			return nil, translate(err)

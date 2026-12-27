@@ -150,6 +150,9 @@ templ ProjectDetailPage(p Page, project domain.Project, access domain.Access, me
 				}
 			</div>
 			<div class="flex flex-wrap gap-2">
+				<a href={ templ.SafeURL(projectURL(project.ID, "tags")) } class="btn-secondary btn-sm">
+					{ p.T.T("tags.title") }
+				</a>
 				if access.CanAdmin() {
 					<a href={ templ.SafeURL(projectURL(project.ID, "webhooks")) } class="btn-secondary btn-sm">
 						{ p.T.T("webhooks.title") }

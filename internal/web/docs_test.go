@@ -46,7 +46,7 @@ func TestViewerWritesDocs(t *testing.T) {
 	docs := fmt.Sprintf("/projects/%d/docs", project.ID)
 
 	_, body := b.get(docs + "/new?template=module")
-	contains(t, "modelo", body, "## Regras de negócio", "**RN-01**", `data-doc-tag="login"`)
+	contains(t, "modelo", body, "## Regras de negócio", "**RN-01**", `{&#34;name&#34;:&#34;login&#34;}`)
 
 	_, body = b.submit(docs, docs, url.Values{"title": {""}, "body": {"Texto que não pode se perder"}})
 	contains(t, "sem título", body, "Texto que não pode se perder", "field-error")

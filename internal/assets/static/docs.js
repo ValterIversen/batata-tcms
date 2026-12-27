@@ -97,16 +97,6 @@
     });
   }
 
-  var tags = form.querySelector('input[name="tags"]');
-  form.querySelectorAll("[data-doc-tag]").forEach(function (button) {
-    button.addEventListener("click", function () {
-      var current = tags.value.split(",").map(function (tag) { return tag.trim(); }).filter(Boolean);
-      if (current.indexOf(button.dataset.docTag) < 0) current.push(button.dataset.docTag);
-      tags.value = current.join(", ");
-      dirty = true;
-    });
-  });
-
   form.querySelector("[data-doc-preview-button]").addEventListener("click", function () {
     var data = new FormData();
     data.set("body", body.value);

@@ -184,6 +184,15 @@ func quoteJS(value string) string {
 	return string(encoded)
 }
 
+// toJSON leva dados do servidor para um script da página, num atributo data-.
+func toJSON(value any) string {
+	encoded, err := json.Marshal(value)
+	if err != nil {
+		return "null"
+	}
+	return string(encoded)
+}
+
 // suiteOptionLabel indenta a suíte no campo de seleção para mostrar a
 // hierarquia.
 func suiteOptionLabel(node *domain.SuiteNode) string {

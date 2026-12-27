@@ -206,7 +206,7 @@ func demo(t *testing.T, svc *service.Services, root domain.User) (domain.Project
 		p + "/plans", p + "/plans/new", fmt.Sprintf("%s/plans/%d", p, plan.ID), fmt.Sprintf("%s/plans/%d/edit", p, plan.ID),
 		p + "/runs", p + "/runs/new", fmt.Sprintf("%s/runs/%d", p, run.ID), fmt.Sprintf("%s/runs/%d/edit", p, run.ID),
 		e, e + "/report", e + "/summary", e + "/summary/export.csv",
-		p + "/accounts", p + "/agent", p + "/cases/import", p + "/bugs?tag=login&version=3.2.0",
+		p + "/accounts", p + "/tags", p + "/agent", p + "/cases/import", p + "/bugs?tag=login&version=3.2.0",
 		fmt.Sprintf("%s?case=%d", e, testCase.ID), fmt.Sprintf("%s/bugs/new?execution=%d&case=%d", p, execution.ID, testCase.ID),
 		p + "/docs", p + "/docs?q=tentativas", p + "/docs?tag=nada", p + "/docs?archived=1", p + "/docs/new?template=module", p + "/docs/export.zip",
 		d, d + "/edit", d + "/edit?proposal=1", d + "/history", d + "/history?version=1", d + "/proposal", draft, draft + "/proposal", draft + "/history",
@@ -216,7 +216,7 @@ func demo(t *testing.T, svc *service.Services, root domain.User) (domain.Project
 }
 
 // Chave de tradução que escapou para a tela, como "cases.title".
-var rawKey = regexp.MustCompile(`>\s*(month|count|cases|suites|runs|plans|bugs|bugstatus|exec|docs|reports|common|nav|dashboard|err|login|account|accounts|agent|import|sheet|status|event)\.[a-z_.]+\s*<`)
+var rawKey = regexp.MustCompile(`>\s*(month|count|cases|suites|runs|plans|bugs|bugstatus|exec|docs|reports|common|nav|dashboard|err|login|account|accounts|agent|import|sheet|status|event|tags)\.[a-z_.]+\s*<`)
 
 func TestEveryPageRenders(t *testing.T) {
 	svc, root, b := newSite(t)

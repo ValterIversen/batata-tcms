@@ -62,11 +62,39 @@ test('cria projeto, suíte e casos', async () => {
   await page.locator('[x-ref=newSuite]').getByRole('button', { name: 'Criar' }).click();
   await expect(page.locator('aside').getByRole('link', { name: /Pedidos/ })).toBeVisible();
 
+  // O menu de ações é um só para a árvore toda e segue a suíte clicada.
+  await page.getByRole('button', { name: 'Ações: Pedidos' }).click();
+  await page.getByLabel('Nova subsuíte').fill('Troca');
+  await page.locator('[x-ref=suiteMenu]').getByRole('button', { name: 'Criar' }).click();
+  await page.getByRole('button', { name: 'Ações: Troca' }).click();
+  await page.getByLabel('Renomear').fill('Trocas');
+  await page.locator('[x-ref=suiteMenu]').getByRole('button', { name: 'Salvar' }).click();
+  await page.getByRole('button', { name: 'Abrir ou fechar Pedidos' }).click();
+  await expect(page.locator('aside').getByRole('link', { name: /Trocas/ })).toBeHidden();
+  await page.getByRole('button', { name: 'Abrir ou fechar Pedidos' }).click();
+  await page.getByRole('button', { name: 'Ações: Trocas' }).click();
+  await page.locator('[x-ref=suiteMenu]').getByRole('button', { name: 'Excluir' }).click();
+  await expect(page.locator('aside').getByRole('link', { name: /Trocas/ })).toHaveCount(0);
+
   for (const title of ['Fechar pedido com Pix', 'Cancelar pedido pago']) {
     await page.getByRole('link', { name: 'Novo caso' }).first().click();
     await page.locator('[name=title]').fill(title);
     await page.locator('[name=step_action]').first().fill('Abrir o carrinho');
     await page.locator('[name=step_expected]').first().fill('O carrinho aparece');
+
+    // A primeira tag é nova; no segundo caso ela já é sugerida, mesmo sem acento.
+    const tags = page.getByRole('combobox', { name: 'Tags' });
+    if (title === 'Fechar pedido com Pix') {
+      await tags.pressSequentially('promoção');
+      await expect(page.getByText('Tag nova: “promoção”')).toBeVisible();
+      await page.keyboard.press('Escape');
+    } else {
+      await tags.pressSequentially('promoca');
+      await page.keyboard.press('ArrowDown');
+      await page.keyboard.press('Enter');
+      await expect(tags).toHaveValue('promoção, ');
+    }
+
     await page.locator('main form button[type=submit]').first().click();
     await expect(page.getByRole('heading', { name: title }).first()).toBeVisible();
     await page.getByRole('link', { name: 'Casos de teste', exact: true }).first().click();
@@ -187,7 +215,8 @@ test('documenta o módulo, e a página aparece no caso da mesma tag', async () =
   await expect(body).toHaveValue(written);
   await page.getByRole('button', { name: 'Ver como fica' }).click();
   await expect(page.locator('[data-doc-preview] strong')).toHaveText('Um por pedido');
-  await page.getByRole('button', { name: '+ cupom' }).click();
+  await page.getByRole('combobox', { name: 'Tags' }).pressSequentially('cup');
+  await page.getByRole('option', { name: 'cupom' }).click();
   await page.getByRole('button', { name: 'Publicar' }).click();
   await expect(page.getByRole('navigation', { name: 'Páginas' }).getByRole('link', { name: 'Cupom' })).toBeVisible();
   await expect(page.getByRole('navigation', { name: 'Breadcrumb' })).toContainText('Checkout');

@@ -126,6 +126,11 @@ Quando não houver registro de organização, o sistema mostra uma tela de boas-
 - Duplicar caso e mover vários de uma vez.
 - Conteúdo em **texto simples**, sem editor rico.
 
+#### Tags do projeto
+- Casos, bugs e páginas da documentação usam o **mesmo registro de tags**, um por projeto. É a tag que liga os três e que separa os módulos nos relatórios.
+- Ao digitar, o campo **sugere as tags do registro**, sem ligar para acentos, e avisa quando a tag é nova. Uma tag nova entra no registro ao salvar, venha da tela, da API ou de uma importação.
+- A tela de tags mostra quantos casos, bugs e páginas usam cada uma. Uma tag que nada usa mais, como a que nasceu de um erro de digitação, pode ser removida.
+
 #### 5.4.1 Contas de teste
 - Cadastro por projeto: nome, login, senha, ambiente e observações.
 - Login e senha aparecem no caso e na tela de execução, para qualquer pessoa do projeto, inclusive Leitor.
@@ -289,6 +294,7 @@ Os módulos, os fluxos e as regras de negócio do sistema testado, para quem che
 | Mudanças no sistema | Linha do tempo do projeto, com filtros por período, versão do sistema e módulo |
 | Proposta | O que a IA quer mudar ao lado do que vale hoje, com aprovar, ajustar e descartar |
 | Contas de teste | Contas do projeto com login e senha |
+| Tags | Registro de tags do projeto, com quantos casos, bugs e páginas usam cada uma |
 | Bug report | Relatório da execução, com exportação em PDF |
 | Importar casos | Envio da planilha, prévia com os problemas por linha e pedido pronto para IA |
 | Agente de IA | Passos para ligar o agente, download da skill e exemplos de pedido |
@@ -344,7 +350,7 @@ internal/
 
 ## 10. Requisitos não funcionais
 
-- **Desempenho:** telas principais abrem em < 300 ms com 50 mil casos. `make perf` semeia um projeto desse tamanho (1.220 suítes, 30 runs com 90 mil resultados, 3 mil bugs e 200 páginas de documentação) e mede cada tela pelo HTTP; acima de 300 ms, o teste falha. Na última medição, as listas, os detalhes, os planos, as runs, as execuções e a documentação ficaram abaixo de 130 ms, e o relatório do projeto, que percorre todos os casos e resultados, em cerca de 270 ms. As listas de casos e de bugs são paginadas (100 por página), e uma árvore de suítes grande começa fechada, com o caminho da suíte escolhida aberto.
+- **Desempenho:** telas principais abrem em < 300 ms com 50 mil casos. `make perf` semeia um projeto desse tamanho (1.220 suítes, 30 runs com 90 mil resultados, 3 mil bugs e 200 páginas de documentação) e mede cada tela pelo HTTP; acima de 300 ms, o teste falha. Na última medição, as listas, os detalhes, os planos, as runs, as execuções e a documentação ficaram abaixo de 140 ms, e o relatório do projeto, que percorre todos os casos e resultados, em cerca de 230 ms. As listas de casos e de bugs são paginadas (100 por página), e uma árvore de suítes grande começa fechada, com o caminho da suíte escolhida aberto.
 - **Segurança:** senhas com argon2id, proteção CSRF, limite de tentativas de login, tokens de API revogáveis.
 - **Backup:** documentar backup e restauração do SQLite e dos anexos, sem custo adicional.
 - **Acessibilidade:** navegação por teclado e contraste adequado.

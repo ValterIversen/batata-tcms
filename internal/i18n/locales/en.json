@@ -175,7 +175,7 @@
   "cases.add_step": "Add step",
   "cases.remove_step": "Remove step",
   "cases.tags": "Tags",
-  "cases.tags_hint": "Separate with commas.",
+  "cases.tags_hint": "Type to see the project tags. Separate with commas.",
   "cases.test_data": "Test data",
   "cases.test_data_example": "Coupon WELCOME10, order paid by card",
   "cases.version": "Version",
@@ -754,5 +754,14 @@
   "recover.mail_subject": "Password recovery",
   "recover.mail_body": "Hi, %s.\n\nWe received a request to change your Batata TCMS password. To set a new one, open this link within 1 hour:\n\n%s\n\nIf it was not you, ignore this email: nothing changes in your account.\n",
   "notify.execution_closed": "%s · Execution %d closed: %d%% pass rate (%d passed, %d failed, %d blocked, %d skipped)",
-  "notify.bug_created": "New bug %s (%s): %s — reported by %s"
+  "notify.bug_created": "New bug %s (%s): %s — reported by %s",
+  "tags.title": "Tags",
+  "tags.one": "Tag",
+  "tags.suggestions": "Project tags",
+  "tags.new_hint": "New tag: “%s” joins the registry when you save.",
+  "tags.intro": "The tags this project has used. They are suggested as you type, so cases, bugs and pages share the same names. A new tag joins the list when someone saves it.",
+  "tags.empty": "No tags yet.",
+  "tags.empty_hint": "They show up here when a case, bug or page is saved with a tag.",
+  "tags.deleted": "Tag removed from the registry.",
+  "err.tag_in_use": "This tag is still in use. Remove it from cases, bugs and pages first."
 }

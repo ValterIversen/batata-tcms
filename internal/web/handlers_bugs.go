@@ -413,6 +413,12 @@ func (s *Server) renderBugForm(w http.ResponseWriter, r *http.Request, p view.Pa
 		return
 	}
 
+	tags, err := s.svc.TagSuggestions(r.Context(), *p.User, project.ID)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+
 	s.render(w, r, view.BugFormPage(p, view.BugFormData{
 		Project:  project,
 		Form:     form,
@@ -420,6 +426,7 @@ func (s *Server) renderBugForm(w http.ResponseWriter, r *http.Request, p view.Pa
 		Bug:      bug,
 		BackURL:  backURL,
 		Versions: versions,
+		Tags:     tags,
 	}))
 }
 

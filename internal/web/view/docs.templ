@@ -734,15 +734,8 @@ templ DocFormPage(p Page, data DocFormData) {
 				<div class="grid gap-4 sm:grid-cols-2">
 					<div>
 						<label class="label" for="doc_tags">{ p.T.T("cases.tags") }</label>
-						<input id="doc_tags" name="tags" type="text" class="input" value={ data.Form.Value("tags") } placeholder="cupom, checkout" autocomplete="off"/>
+						@tagInput(p, "doc_tags", data.Form.Value("tags"), "input", "cupom, checkout", data.Tags)
 						<p class="hint">{ p.T.T("docs.tags_hint") }</p>
-						if len(data.Tags) > 0 {
-							<div class="mt-2 flex max-h-20 flex-wrap gap-1.5 overflow-y-auto">
-								for _, tag := range data.Tags {
-									<button type="button" class="badge bg-surface-3 text-muted hover:text-body" data-doc-tag={ tag }>+ { tag }</button>
-								}
-							</div>
-						}
 					</div>
 					<div
 						if data.Page == nil {

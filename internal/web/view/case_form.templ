@@ -14,6 +14,7 @@ type CaseFormData struct {
 	// Accounts são as contas de teste do projeto; Chosen marca as do caso.
 	Accounts []domain.TestAccount
 	Chosen   map[int64]bool
+	Tags     []domain.TagSuggestion
 }
 
 templ CaseFormPage(p Page, data CaseFormData) {
@@ -128,14 +129,7 @@ templ CaseFormPage(p Page, data CaseFormData) {
 					@accountPicker(p, data)
 					<div>
 						<label class="label" for="tags">{ p.T.T("cases.tags") }</label>
-						<input
-							id="tags"
-							name="tags"
-							type="text"
-							class={ data.Form.InputClass("tags") }
-							value={ data.Form.Value("tags") }
-							placeholder="regressão, cupom"
-						/>
+						@tagInput(p, "tags", data.Form.Value("tags"), data.Form.InputClass("tags"), "regressão, cupom", data.Tags)
 						<p class="hint">{ p.T.T("cases.tags_hint") }</p>
 					</div>
 					@stepsEditor(p, data)

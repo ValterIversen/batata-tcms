@@ -171,7 +171,7 @@ func (s *Server) renderDocForm(w http.ResponseWriter, r *http.Request, p view.Pa
 		s.fail(w, r, err)
 		return
 	}
-	if data.Tags, err = s.svc.ModuleTags(r.Context(), *p.User, project.ID); err != nil {
+	if data.Tags, err = s.svc.TagSuggestions(r.Context(), *p.User, project.ID); err != nil {
 		s.fail(w, r, err)
 		return
 	}

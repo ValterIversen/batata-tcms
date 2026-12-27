@@ -168,6 +168,9 @@ func (s *Server) Routes() http.Handler {
 					r.Post("/accounts/{accountID}", s.handleAccountUpdate)
 					r.Post("/accounts/{accountID}/delete", s.handleAccountDelete)
 
+					r.Get("/tags", s.handleTagList)
+					r.Post("/tags/delete", s.handleTagDelete)
+
 					r.Get("/agent", s.handleAgent)
 					r.Get("/agent/skill.zip", s.handleAgentSkill)
 

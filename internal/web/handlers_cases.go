@@ -533,8 +533,14 @@ func (s *Server) caseFormData(r *http.Request, user domain.User, project domain.
 		return view.CaseFormData{}, err
 	}
 
+	tags, err := s.svc.TagSuggestions(r.Context(), user, project.ID)
+	if err != nil {
+		return view.CaseFormData{}, err
+	}
+
 	return view.CaseFormData{
 		Project:  project,
+		Tags:     tags,
 		Suites:   suites,
 		Types:    types,
 		Accounts: accounts,
