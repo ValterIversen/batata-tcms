@@ -60,6 +60,7 @@
   "password.confirm": "Confirm new password",
   "password.submit": "Change password",
   "password.changed": "Password changed successfully.",
+  "password.changed_everywhere": "Password changed. On other devices, you will need to sign in again.",
   "nav.dashboard": "Home",
   "nav.projects": "Projects",
   "nav.users": "Users",

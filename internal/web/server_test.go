@@ -288,6 +288,34 @@ func TestRequestsNeedLoginAndCSRF(t *testing.T) {
 	}
 }
 
+// Trocar a senha tira a conta dos outros aparelhos, sem derrubar quem trocou. E o
+// banco não guarda o que abriria uma sessão.
+func TestChangingPasswordEndsOtherSessions(t *testing.T) {
+	_, root, here, db := newSiteDB(t)
+	jar, _ := cookiejar.New(nil)
+	there := &browser{t: t, base: here.base, http: &http.Client{Jar: jar}}
+	here.login(root.Email, testPassword)
+	there.login(root.Email, testPassword)
+
+	site, _ := url.Parse(here.base)
+	for _, cookie := range jar.Cookies(site) {
+		var found int
+		if err := db.QueryRow("SELECT count(*) FROM sessions WHERE id = ?", cookie.Value).Scan(&found); err != nil || found != 0 {
+			t.Errorf("o cookie %s está legível no banco (%v)", cookie.Name, err)
+		}
+	}
+
+	next := "outra-senha-secreta"
+	_, page := here.submit("/account/password", "/account/password", url.Values{
+		"current_password": {testPassword}, "new_password": {next}, "confirm_password": {next},
+	})
+	contains(t, "quem trocou", page, "Senha alterada", root.Email)
+	if _, page := there.get("/account"); !strings.Contains(page, `action="/login"`) {
+		t.Error("o outro aparelho continuou dentro da conta")
+	}
+	there.login(root.Email, next)
+}
+
 func TestCaseListPagesAndBulkActions(t *testing.T) {
 	ctx := context.Background()
 	svc, root, b := newSite(t)

@@ -101,7 +101,7 @@ func (s *Services) sendCode(ctx context.Context, user domain.User, purpose strin
 	if err != nil {
 		return "", err
 	}
-	if err := s.store.CreateLoginCode(ctx, hashToken(token), store.LoginCode{
+	if err := s.store.CreateLoginCode(ctx, auth.HashToken(token), store.LoginCode{
 		UserID:    user.ID,
 		Purpose:   purpose,
 		CodeHash:  codeHash(token, code),
@@ -116,7 +116,7 @@ func (s *Services) sendCode(ctx context.Context, user domain.User, purpose strin
 	if err := s.mailer.Send(user.Email, printer.T("twofactor.mail_subject", code), printer.T("twofactor.mail_body", user.Name, code)); err != nil {
 		s.logWarn("falha ao enviar o código de confirmação", "erro", err)
 		// O que não saiu não conta no limite de envios.
-		if err := s.store.DeleteLoginCode(ctx, hashToken(token)); err != nil {
+		if err := s.store.DeleteLoginCode(ctx, auth.HashToken(token)); err != nil {
 			return "", err
 		}
 		return "", ErrCodeNotSent
@@ -126,11 +126,11 @@ func (s *Services) sendCode(ctx context.Context, user domain.User, purpose strin
 
 // codeHash amarra o código ao pedido: sem o token, que não fica no banco, o
 // resumo não serve para descobrir os 6 números.
-func codeHash(token, code string) string { return hashToken(token + ":" + code) }
+func codeHash(token, code string) string { return auth.HashToken(token + ":" + code) }
 
 // pendingCode devolve o pedido e a conta que espera por ele.
 func (s *Services) pendingCode(ctx context.Context, token string) (store.LoginCode, domain.User, error) {
-	pending, err := s.store.GetLoginCode(ctx, hashToken(token), s.now())
+	pending, err := s.store.GetLoginCode(ctx, auth.HashToken(token), s.now())
 	if errIsNotFound(err) {
 		return store.LoginCode{}, domain.User{}, ErrCodeExpired
 	}

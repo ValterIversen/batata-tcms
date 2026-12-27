@@ -60,6 +60,7 @@
   "password.confirm": "Confirmar nova senha",
   "password.submit": "Trocar senha",
   "password.changed": "Senha alterada com sucesso.",
+  "password.changed_everywhere": "Senha alterada. Nos outros aparelhos, será preciso entrar de novo.",
   "nav.dashboard": "Início",
   "nav.projects": "Projetos",
   "nav.users": "Usuários",

@@ -2,8 +2,10 @@ package auth
 
 import (
 	"crypto/rand"
+	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/base64"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"math/big"
@@ -113,6 +115,14 @@ func RandomCode() (string, error) {
 		return "", fmt.Errorf("gerar código: %w", err)
 	}
 	return fmt.Sprintf("%06d", n.Int64()), nil
+}
+
+// HashToken resume um token para guardar no banco: quem lê o banco ou um backup não
+// consegue usá-lo. Como o valor é aleatório e longo, SHA-256 sem salt basta: não há o
+// que adivinhar por força bruta.
+func HashToken(token string) string {
+	sum := sha256.Sum256([]byte(token))
+	return hex.EncodeToString(sum[:])
 }
 
 // RandomToken devolve um token aleatório seguro para URLs (sessões, CSRF).

@@ -104,7 +104,8 @@ func (s *Services) checkOwnPassword(ctx context.Context, userID int64, password 
 	return nil
 }
 
-// ChangePassword troca a senha do próprio usuário, exigindo a senha atual.
+// ChangePassword troca a senha do próprio usuário, exigindo a senha atual, e encerra
+// as sessões da conta: quem troca por desconfiar de alguém espera que ela saia.
 func (s *Services) ChangePassword(ctx context.Context, userID int64, current, next string) error {
 	if err := s.checkOwnPassword(ctx, userID, current); err != nil {
 		return err
@@ -126,7 +127,10 @@ func (s *Services) ChangePassword(ctx context.Context, userID int64, current, ne
 		return err
 	}
 
-	return s.store.UpdateUserPassword(ctx, userID, newHash, false, s.now())
+	if err := s.store.UpdateUserPassword(ctx, userID, newHash, false, s.now()); err != nil {
+		return err
+	}
+	return s.store.DeleteUserSessions(ctx, userID)
 }
 
 // ResetPassword gera uma nova senha temporária. Só o Root usa, quando alguém

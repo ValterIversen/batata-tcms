@@ -2,8 +2,9 @@ package store
 
 import (
 	"context"
+	"crypto/sha256"
 	"database/sql"
-	"io/fs"
+	"encoding/hex"
 	"path/filepath"
 	"testing"
 	"time"
@@ -22,11 +23,7 @@ func migratedDB(t *testing.T) (*sql.DB, *goose.Provider) {
 	}
 	t.Cleanup(func() { db.Close() })
 
-	migrations, err := fs.Sub(migrationsFS, "migrations")
-	if err != nil {
-		t.Fatal(err)
-	}
-	provider, err := goose.NewProvider(goose.DialectSQLite3, db, migrations)
+	provider, err := newMigrator(db)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -286,5 +283,35 @@ func TestTwoFactorMigrationStartsOff(t *testing.T) {
 	}
 	if inUse, err := st.TwoFactorInUse(ctx); err != nil || !inUse {
 		t.Errorf("uma conta ligada já conta: %v, %v", inUse, err)
+	}
+}
+
+// Quem estava com o sistema aberto continua dentro depois da atualização, e o banco
+// deixa de guardar o que abre a sessão.
+func TestSessionMigrationKeepsPeopleIn(t *testing.T) {
+	ctx := context.Background()
+	db, provider := migratedDB(t)
+	if _, err := provider.DownTo(ctx, 14); err != nil {
+		t.Fatalf("voltar para a versão 14: %v", err)
+	}
+	if _, err := db.ExecContext(ctx, `
+		INSERT INTO users (id, name, email, password_hash, created_at, updated_at) VALUES (1, 'Ana', 'ana@batata.test', 'x', 1, 1);
+		INSERT INTO sessions (id, user_id, created_at, expires_at) VALUES ('primeira', 1, 1, 100), ('segunda', 1, 1, 100);
+	`); err != nil {
+		t.Fatalf("dados da versão 14: %v", err)
+	}
+	if _, err := provider.Up(ctx); err != nil {
+		t.Fatalf("atualizar: %v", err)
+	}
+
+	st := New(db)
+	for _, id := range []string{"primeira", "segunda"} {
+		sum := sha256.Sum256([]byte(id))
+		if user, err := st.SessionUser(ctx, hex.EncodeToString(sum[:]), time.Unix(50, 0)); err != nil || user.ID != 1 {
+			t.Errorf("a sessão %q se perdeu: %v", id, err)
+		}
+		if _, err := st.SessionUser(ctx, id, time.Unix(50, 0)); err == nil {
+			t.Errorf("a sessão %q continua legível no banco", id)
+		}
 	}
 }

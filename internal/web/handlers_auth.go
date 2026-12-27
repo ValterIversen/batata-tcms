@@ -167,8 +167,17 @@ func (s *Server) handlePasswordSubmit(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	// As outras sessões da conta acabaram; esta recomeça.
+	if err := s.sessions.Start(r.Context(), w, r, *p.User); err != nil {
+		s.fail(w, r, err)
+		return
+	}
 
-	s.setFlash(w, "success", "password.changed")
+	message := "password.changed"
+	if !p.User.MustChangePassword {
+		message = "password.changed_everywhere"
+	}
+	s.setFlash(w, "success", message)
 	http.Redirect(w, r, "/account", http.StatusSeeOther)
 }
 

@@ -71,6 +71,7 @@ Quando não houver registro de organização, o sistema mostra uma tela de boas-
 
 - O Root, ou quem gerencia um projeto, **cria o usuário e o sistema gera uma senha temporária**, exibida na tela para ser repassada pelo canal que quiser. Pela tela do projeto, a pessoa já entra nele com o perfil escolhido.
 - No primeiro login, a troca de senha é obrigatória.
+- Trocar ou redefinir a senha encerra a conta nos outros aparelhos: quem troca por desconfiar de alguém não deixa uma sessão aberta para trás.
 - **SMTP é opcional.** Configurado, habilita a recuperação de senha e a confirmação em duas etapas; sem ele, o Root redefine a senha manualmente.
 - Login por **e-mail e senha**, sem integração com outras plataformas.
 - **Confirmação em duas etapas por e-mail.** Depois da senha, o sistema pede um código de 6 números, que vale por 10 minutos e uma vez só. Cada um liga a sua, confirmando um código; o Root pode exigir de todos. Senha e código dividem o mesmo limite de 5 erros em 15 minutos, e uma conta recebe no máximo 5 códigos nesse tempo.
@@ -387,7 +388,7 @@ internal/
 ## 10. Requisitos não funcionais
 
 - **Desempenho:** telas principais abrem em < 300 ms com 50 mil casos. `make perf` semeia um projeto desse tamanho (1.220 suítes, 30 runs com 90 mil resultados, 3 mil bugs e 200 páginas de documentação) e mede cada tela pelo HTTP; acima de 300 ms, o teste falha. Na última medição, as listas, os detalhes, os planos, as runs, as execuções e a documentação ficaram abaixo de 70 ms, e o relatório do projeto, que percorre todos os casos e resultados, em cerca de 120 ms. As listas de casos e de bugs são paginadas (100 por página), e uma árvore de suítes grande começa fechada, com o caminho da suíte escolhida aberto.
-- **Segurança:** senhas com argon2id, confirmação em duas etapas por e-mail, proteção CSRF, limite de tentativas de login, tokens de API revogáveis.
+- **Segurança:** senhas com argon2id, confirmação em duas etapas por e-mail, proteção CSRF, limite de tentativas de login, tokens de API revogáveis. Sessões, tokens, links de recuperação e códigos ficam no banco só como resumo (SHA-256), para uma cópia dele não servir de entrada.
 - **Backup:** documentar backup e restauração do SQLite e dos anexos, sem custo adicional.
 - **Acessibilidade:** navegação por teclado e contraste adequado.
 - **Testes:** unitários nos services e E2E (Playwright) nos fluxos principais.

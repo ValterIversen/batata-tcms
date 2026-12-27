@@ -2,8 +2,10 @@ package store
 
 import (
 	"context"
+	"crypto/sha256"
 	"database/sql"
 	"embed"
+	"encoding/hex"
 	"fmt"
 	"io/fs"
 	"os"
@@ -57,11 +59,7 @@ func Open(path string) (*sql.DB, error) {
 }
 
 func migrate(db *sql.DB) error {
-	files, err := fs.Sub(migrationsFS, "migrations")
-	if err != nil {
-		return fmt.Errorf("ler migrations: %w", err)
-	}
-	provider, err := goose.NewProvider(goose.DialectSQLite3, db, files)
+	provider, err := newMigrator(db)
 	if err != nil {
 		return fmt.Errorf("configurar migrations: %w", err)
 	}
@@ -69,4 +67,51 @@ func migrate(db *sql.DB) error {
 		return fmt.Errorf("aplicar migrations: %w", err)
 	}
 	return nil
+}
+
+// newMigrator junta as migrations em SQL com as poucas que só dá para fazer em Go.
+func newMigrator(db *sql.DB) (*goose.Provider, error) {
+	files, err := fs.Sub(migrationsFS, "migrations")
+	if err != nil {
+		return nil, err
+	}
+	return goose.NewProvider(goose.DialectSQLite3, db, files, goose.WithGoMigrations(
+		goose.NewGoMigration(15, &goose.GoFunc{RunTx: hashSessionIDs}, &goose.GoFunc{RunTx: dropSessions}),
+	))
+}
+
+// hashSessionIDs troca o identificador de cada sessão aberta pelo resumo dele, que é
+// o que o banco passou a guardar. Quem já tinha entrado continua dentro. É em Go
+// porque o SQLite não calcula SHA-256.
+func hashSessionIDs(ctx context.Context, tx *sql.Tx) error {
+	rows, err := tx.QueryContext(ctx, "SELECT id FROM sessions")
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+
+	var ids []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return err
+		}
+		ids = append(ids, id)
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	for _, id := range ids {
+		sum := sha256.Sum256([]byte(id))
+		if _, err := tx.ExecContext(ctx, "UPDATE sessions SET id = ? WHERE id = ?", hex.EncodeToString(sum[:]), id); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// dropSessions desfaz a anterior: do resumo não se volta ao identificador.
+func dropSessions(ctx context.Context, tx *sql.Tx) error {
+	_, err := tx.ExecContext(ctx, "DELETE FROM sessions")
+	return err
 }

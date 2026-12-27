@@ -56,7 +56,7 @@ func (s *Services) RequestPasswordReset(ctx context.Context, email string) error
 	if err != nil {
 		return err
 	}
-	if err := s.store.CreatePasswordReset(ctx, hashToken(token), user.ID, now.Add(resetLinkTTL), now); err != nil {
+	if err := s.store.CreatePasswordReset(ctx, auth.HashToken(token), user.ID, now.Add(resetLinkTTL), now); err != nil {
 		return err
 	}
 
@@ -76,7 +76,7 @@ func (s *Services) RequestPasswordReset(ctx context.Context, email string) error
 // invalida todos os links da conta.
 func (s *Services) ResetPasswordWithLink(ctx context.Context, token, next string) error {
 	now := s.now()
-	user, err := s.store.PasswordResetUser(ctx, hashToken(token), now)
+	user, err := s.store.PasswordResetUser(ctx, auth.HashToken(token), now)
 	if errIsNotFound(err) || (err == nil && !user.Active) {
 		return ErrInvalidResetLink
 	}
