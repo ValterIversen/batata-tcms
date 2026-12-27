@@ -200,8 +200,8 @@ func TestCreateCasesFromOutside(t *testing.T) {
 
 	steps := []domain.Step{{Action: "Aplicar", Expected: "Desconto"}}
 	drafts := []service.CaseDraft{
-		{CaseInput: service.CaseInput{Title: "Cupom válido", Steps: steps, Tags: "cupom"}, Suite: "produto / Cupom", Accounts: []string{"assinante"}},
-		{CaseInput: service.CaseInput{Title: "Cupom vencido", Steps: steps}, Suite: "Produto / Cupom"},
+		{CaseInput: service.CaseInput{Title: "Cupom válido", Steps: steps, Tags: "cupom"}, Suite: []string{"produto", "Cupom"}, Accounts: []string{"assinante"}},
+		{CaseInput: service.CaseInput{Title: "Cupom vencido", Steps: steps}, Suite: []string{"Produto", "Cupom"}},
 	}
 
 	bad := append(slices.Clone(drafts), service.CaseDraft{CaseInput: service.CaseInput{Title: "Sem passos"}, Type: "Inexistente"})

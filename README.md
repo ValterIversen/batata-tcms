@@ -71,7 +71,7 @@ Tudo por variáveis de ambiente, todas opcionais:
 - [x] Ações em lote: mover, marcar como prontos e arquivar vários casos
 - [x] Casos de teste com passos, prioridade, tipo, tags, dados e IDs como `APP-123`
 - [x] Tags compartilhadas por casos, bugs e documentação, sugeridas enquanto você digita
-- [x] Importação de casos por planilha CSV, com prévia antes de gravar
+- [x] Importação de casos por planilha CSV ou do **TestLink**, com prévia antes de gravar
 - [x] Contas de teste por projeto: login e senha à mão para quem lê ou executa o caso
 - [x] Versionamento: versão pronta fica imutável e editar cria um novo rascunho
 - [x] Busca e filtros por texto, número, status, prioridade, tipo e tag
@@ -96,6 +96,19 @@ Tudo por variáveis de ambiente, todas opcionais:
 - [x] Avisos no Slack, Discord e Google Chat, ou webhooks assinados
 
 O escopo completo está em [docs/ESPECIFICACAO.md](docs/ESPECIFICACAO.md).
+
+## Vindo do TestLink
+
+1. No TestLink, abra a especificação de testes, escolha o projeto ou uma suíte e
+   exporte em XML. Marque a opção das palavras-chave, que vem desligada: elas viram
+   tags.
+2. No Batata, abra **Casos de teste → Importar** e envie o arquivo no cartão
+   **TestLink**.
+3. Confira a prévia e confirme. Os casos entram como rascunho, e dá para marcar
+   vários como prontos de uma vez.
+
+A árvore de suítes, os passos e a prioridade vêm juntos. Anexos, planos e execuções
+ficam no TestLink.
 
 ## Agentes de IA
 

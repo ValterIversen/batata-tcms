@@ -15,6 +15,15 @@ var SheetColumns = []string{
 	"priority", "type", "automated", "tags", "steps", "expected",
 }
 
+// leftOutNames diz por extenso o que o arquivo do TestLink tem e não vem.
+func leftOutNames(p Page, kinds []string) string {
+	names := make([]string, 0, len(kinds))
+	for _, kind := range kinds {
+		names = append(names, p.T.T("import.out_"+kind))
+	}
+	return strings.Join(names, ", ")
+}
+
 func joinLimited(values []string, limit int) string {
 	if len(values) > limit {
 		values = append(append([]string{}, values[:limit]...), "…")

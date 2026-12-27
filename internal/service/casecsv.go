@@ -75,6 +75,8 @@ type CaseSheet struct {
 	// Ignored são as colunas que não dizem respeito a nenhum campo.
 	Ignored  []string
 	Problems []SheetProblem
+	// TestLink só vem quando o arquivo é dele.
+	TestLink *TestLinkNotes
 }
 
 // NewCases é quantos casos a importação vai criar.
@@ -108,8 +110,8 @@ func (s *Services) PreviewCaseSheet(ctx context.Context, actor domain.User, proj
 	created := map[string]bool{}
 	for i := range sheet.Cases {
 		row := &sheet.Cases[i]
-		if len(domain.SuitePath(row.Suite)) == 0 {
-			row.Suite = defaultSuite
+		if len(row.Suite) == 0 {
+			row.Suite = []string{defaultSuite}
 		}
 
 		if _, err := lookup.resolve(row.CaseDraft); err != nil {
@@ -122,7 +124,7 @@ func (s *Services) PreviewCaseSheet(ctx context.Context, actor domain.User, proj
 			}
 		}
 
-		path := strings.Join(domain.SuitePath(row.Suite), " / ")
+		path := strings.Join(row.Suite, " / ")
 		suite, title := strings.ToLower(path), strings.ToLower(strings.TrimSpace(row.Title))
 		if suiteID, ok := lookup.suites[suite]; ok {
 			titles, err := s.suiteTitles(ctx, projectID, lookup, suiteID)
@@ -182,13 +184,20 @@ func sheetError(key string) error {
 	return v
 }
 
-// readCaseSheet entende a planilha sem consultar o banco.
+// readCaseSheet entende o arquivo sem consultar o banco. Uma planilha nunca
+// começa com "<": aí é o XML do TestLink.
 func readCaseSheet(content []byte) (CaseSheet, error) {
 	if len(content) > MaxSheetBytes {
 		return CaseSheet{}, sheetError("err.sheet_too_large")
 	}
 	text := DecodeSheet(content)
+	if strings.HasPrefix(strings.TrimSpace(text), "<") {
+		return readTestLink(text)
+	}
+	return readCSV(text)
+}
 
+func readCSV(text string) (CaseSheet, error) {
 	reader := csv.NewReader(strings.NewReader(text))
 	reader.Comma = sheetSeparator(text)
 	reader.FieldsPerRecord = -1
@@ -269,7 +278,7 @@ func (sheet *CaseSheet) newCase(line int, cells map[string]string) SheetCase {
 			Automated:     automated,
 			Tags:          strings.NewReplacer(";", ",", "\n", ",").Replace(cells["tags"]),
 		},
-		Suite: cells["suite"],
+		Suite: domain.SuitePath(cells["suite"]),
 		Type:  cells["type"],
 	}}
 	for _, name := range strings.FieldsFunc(cells["accounts"], func(r rune) bool { return r == ',' || r == ';' || r == '\n' }) {
@@ -286,7 +295,7 @@ func (row *SheetCase) continues(cells map[string]string) bool {
 	if cells["title"] == "" {
 		return true
 	}
-	return strings.EqualFold(cells["title"], row.Title) && (cells["suite"] == "" || strings.EqualFold(cells["suite"], row.Suite))
+	return strings.EqualFold(cells["title"], row.Title) && (cells["suite"] == "" || slices.EqualFunc(domain.SuitePath(cells["suite"]), row.Suite, strings.EqualFold))
 }
 
 // addSteps junta os passos de uma linha aos do caso.
@@ -388,8 +397,8 @@ var windows1252 = []rune("€\u0081‚ƒ„…†‡ˆ‰Š‹Œ\u008dŽ\u008f\u
 // codificação antiga do Windows.
 func DecodeSheet(content []byte) string {
 	content = bytes.TrimPrefix(content, []byte("\xef\xbb\xbf"))
-	if utf8.Valid(content) {
-		return strings.ReplaceAll(string(content), "\r\n", "\n")
+	if mostlyUTF8(content) {
+		return strings.ReplaceAll(strings.ToValidUTF8(string(content), "\uFFFD"), "\r\n", "\n")
 	}
 	var text strings.Builder
 	for _, b := range content {
@@ -400,6 +409,24 @@ func DecodeSheet(content []byte) string {
 		text.WriteRune(rune(b))
 	}
 	return strings.ReplaceAll(text.String(), "\r\n", "\n")
+}
+
+// mostlyUTF8 aceita um byte estragado no meio de um arquivo em UTF-8: sem isso,
+// ele faria todos os acentos do arquivo saírem errados. Na codificação do
+// Windows quase nenhum acento forma um caractere válido.
+func mostlyUTF8(content []byte) bool {
+	valid, broken := 0, 0
+	for len(content) > 0 {
+		r, size := utf8.DecodeRune(content)
+		switch {
+		case r == utf8.RuneError && size == 1:
+			broken++
+		case size > 1:
+			valid++
+		}
+		content = content[size:]
+	}
+	return broken == 0 || valid > broken
 }
 
 // fold compara nomes escritos à mão: sem acento, sem maiúsculas e sem espaço

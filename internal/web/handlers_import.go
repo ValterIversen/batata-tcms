@@ -28,8 +28,9 @@ func (s *Server) handleImportForm(w http.ResponseWriter, r *http.Request) {
 	s.renderImport(w, r, p, view.ImportData{Project: project, Form: view.NewForm()})
 }
 
-// handleImport recebe a planilha e mostra a prévia. Na confirmação, a planilha
-// volta no próprio formulário, então não há nada guardado entre as duas etapas.
+// handleImport recebe a planilha ou o XML do TestLink e mostra a prévia. Na
+// confirmação, o conteúdo volta no próprio formulário, então não há nada guardado
+// entre as duas etapas.
 func (s *Server) handleImport(w http.ResponseWriter, r *http.Request) {
 	p := s.page(w, r)
 
@@ -51,7 +52,7 @@ func (s *Server) handleImport(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	data := view.ImportData{Project: project, Form: view.NewForm()}
+	data := view.ImportData{Project: project, Form: view.NewForm(), From: r.FormValue("from")}
 	content, err := readSheet(r)
 	if err != nil {
 		s.fail(w, r, err)

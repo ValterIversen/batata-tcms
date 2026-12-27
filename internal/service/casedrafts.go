@@ -7,12 +7,16 @@ import (
 	"github.com/valteriversen/batata-tcms/internal/domain"
 )
 
+// maxSuiteDepth limita os níveis de uma suíte que vem de fora. Sem ele, um arquivo
+// errado criaria milhares de suítes, uma dentro da outra.
+const maxSuiteDepth = 30
+
 // CaseDraft é um caso vindo de fora, da API ou de um arquivo, com suíte, tipo e
 // contas pelo nome.
 type CaseDraft struct {
 	CaseInput
-	// Suite é o caminho, como "Produto / Cupom". O que faltar é criado.
-	Suite string
+	// Suite é o caminho, com o nome de cada nível. O que faltar é criado.
+	Suite []string
 	Type  string
 	// Accounts são os nomes das contas de teste.
 	Accounts []string
@@ -79,6 +83,9 @@ func (lookup *caseLookup) resolve(draft CaseDraft) (CaseInput, error) {
 	}
 
 	v := &domain.ValidationError{}
+	if len(draft.Suite) > maxSuiteDepth {
+		v.Add("suite", "err.suite_depth")
+	}
 	if name := strings.ToLower(strings.TrimSpace(draft.Type)); name != "" {
 		id, ok := lookup.types[name]
 		if !ok {
@@ -120,7 +127,7 @@ func (s *Services) CreateCases(ctx context.Context, actor domain.User, projectID
 		if err := collectErrors(problems, "cases", i, len(drafts), err); err != nil {
 			return nil, err
 		}
-		if len(domain.SuitePath(draft.Suite)) == 0 {
+		if len(draft.Suite) == 0 {
 			missing := &domain.ValidationError{}
 			missing.Add("suite", "err.required")
 			_ = collectErrors(problems, "cases", i, len(drafts), missing)
@@ -192,7 +199,7 @@ func (s *Services) SaveCaseDraft(ctx context.Context, actor domain.User, project
 	}
 
 	// Sem suíte no corpo, o caso fica onde está.
-	if len(domain.SuitePath(draft.Suite)) > 0 {
+	if len(draft.Suite) > 0 {
 		suiteID, err := s.ensureSuite(ctx, project.ID, lookup, draft.Suite)
 		if err != nil {
 			return domain.TestCase{}, domain.CaseVersion{}, err
@@ -208,10 +215,10 @@ func (s *Services) SaveCaseDraft(ctx context.Context, actor domain.User, project
 }
 
 // ensureSuite devolve a suíte do caminho, criando os níveis que faltarem.
-func (s *Services) ensureSuite(ctx context.Context, projectID int64, lookup *caseLookup, path string) (int64, error) {
+func (s *Services) ensureSuite(ctx context.Context, projectID int64, lookup *caseLookup, path []string) (int64, error) {
 	var parent *int64
 	walked := ""
-	for _, name := range domain.SuitePath(path) {
+	for _, name := range path {
 		if walked != "" {
 			walked += " / "
 		}

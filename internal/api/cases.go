@@ -50,7 +50,7 @@ func (p casePayload) draft() service.CaseDraft {
 			Tags:          strings.Join(p.Tags, ","),
 			Steps:         steps,
 		},
-		Suite:    p.Suite,
+		Suite:    domain.SuitePath(p.Suite),
 		Type:     p.Type,
 		Accounts: p.Accounts,
 	}

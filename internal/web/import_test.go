@@ -6,9 +6,12 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"html"
 	"io"
 	"net/url"
+	"os"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
@@ -66,6 +69,58 @@ func TestImportSpreadsheet(t *testing.T) {
 	}
 	if _, page = b.upload(path, path, url.Values{}, "file", map[string][]byte{"foto.csv": []byte("\x89PNG\x00")}); !strings.Contains(page, "Não encontrei a coluna Título") {
 		t.Error("um arquivo que não é planilha deveria ser explicado")
+	}
+}
+
+func TestImportFromTestLink(t *testing.T) {
+	ctx := context.Background()
+	svc, root, b := newSite(t)
+	project, _ := demo(t, svc, root)
+	b.enter(svc, root, project.ID, "QA")
+	path := fmt.Sprintf("/projects/%d/cases/import", project.ID)
+	upload := func(from, content string) string {
+		_, page := b.upload(path, path, url.Values{"from": {from}}, "file", map[string][]byte{"loja.testsuite-deep.xml": []byte(content)})
+		return page
+	}
+
+	content, err := os.ReadFile("../service/testdata/testlink.xml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	page := upload("testlink", string(content))
+	contains(t, "prévia", page, "Casos novos: 4", "Suítes que serão criadas: Checkout / Cupom/Vale-presente, Frete",
+		"Sem passos no TestLink: 1.", "Obsoletos no TestLink, que ficam de fora: 1", "Fica de fora: descrição das suítes, imagens dos textos (marcadas com [img]), anexos, duração estimada, relações entre casos",
+		"Recusar cupom vencido &amp; avisar", "Cupom em dobro (2)", "Importar 4 caso(s)")
+	excludes(t, "prévia", page, "O arquivo não traz palavras-chave")
+	_, table, _ := strings.Cut(page, "<tbody")
+	excludes(t, "tabela", table, "Cupom em papel")
+
+	// O XML volta pelo formulário e precisa chegar igual.
+	hidden := regexp.MustCompile(`(?s)<textarea name="content"[^>]*>\n(.*?)</textarea>`).FindStringSubmatch(page)
+	if hidden == nil || html.UnescapeString(hidden[1]) != string(content) {
+		t.Fatal("a prévia não devolve o arquivo como veio")
+	}
+	_, page = b.upload(path, path, url.Values{"content": {html.UnescapeString(hidden[1])}}, "file", nil)
+	contains(t, "importação", page, "4 caso(s) importado(s) como rascunho")
+	if _, version := caseByKey(t, svc, root, "APP-2"); version.Title != "Recusar cupom vencido & avisar" || !strings.HasSuffix(version.Description, "TestLink: LOJA-7") {
+		t.Errorf("caso importado: %+v", version)
+	}
+	if registry, err := svc.ListTags(ctx, root, project.ID); err != nil || !slices.Contains(registry, "regressão completa") {
+		t.Errorf("a palavra-chave deveria estar no registro de tags: %+v (%v)", registry, err)
+	}
+
+	contains(t, "sem palavras-chave", upload("testlink", `<testcases><testcase name="Sem nada"/></testcases>`), "O arquivo não traz palavras-chave")
+	// O erro aparece no cartão de onde o arquivo saiu.
+	junit := `<testsuite name="cart" tests="1"><testcase classname="cart" name="total"/></testsuite>`
+	for from, other := range map[string]string{"testlink": "csv", "csv": "testlink"} {
+		page := upload(from, junit)
+		card := func(name string) string {
+			_, rest, _ := strings.Cut(page, `name="from" value="`+name+`"`)
+			form, _, _ := strings.Cut(rest, "</form>")
+			return form
+		}
+		contains(t, "cartão "+from, card(from), "Não encontrei casos de teste do TestLink neste XML")
+		excludes(t, "cartão "+other, card(other), "Não encontrei casos de teste")
 	}
 }
 

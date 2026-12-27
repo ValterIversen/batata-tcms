@@ -35,7 +35,7 @@ type demoCase struct {
 }
 
 func (c demoCase) toDraft() service.CaseDraft {
-	draft := service.CaseDraft{Suite: c.suite, CaseInput: service.CaseInput{
+	draft := service.CaseDraft{Suite: domain.SuitePath(c.suite), CaseInput: service.CaseInput{
 		Title: c.title, Tags: c.tags, Priority: c.priority, Preconditions: c.pre, TestData: c.data, Automated: c.automated,
 	}}
 	if c.accounts != "" {

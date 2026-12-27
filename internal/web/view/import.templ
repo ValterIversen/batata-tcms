@@ -1,6 +1,8 @@
 package view
 
 import (
+	"strings"
+
 	"github.com/valteriversen/batata-tcms/internal/domain"
 	"github.com/valteriversen/batata-tcms/internal/service"
 )
@@ -10,6 +12,9 @@ import (
 type ImportData struct {
 	Project domain.Project
 	Form    Form
+	// From é o cartão de onde o arquivo veio, para o erro aparecer nele: testlink
+	// ou, em qualquer outro caso, o da planilha.
+	From    string
 	Sheet   *service.CaseSheet
 	Content string
 	// Prompt é o pedido para gerar a planilha em um chat de IA.
@@ -29,17 +34,9 @@ templ ImportPage(p Page, data ImportData) {
 			<section class="card p-5">
 				<h2 class="text-sm font-semibold">{ p.T.T("import.csv") }</h2>
 				<p class="mt-1 text-sm text-muted">{ p.T.T("import.csv_hint") }</p>
-				<form method="post" action={ templ.SafeURL(importURL(data.Project.ID)) } enctype="multipart/form-data" class="mt-4">
-					<input type="hidden" name="_csrf" value={ p.CSRF }/>
-					<div class="flex flex-wrap items-center gap-2">
-						<input type="file" name="file" accept=".csv,text/csv" class="input-file max-w-xs" aria-label={ p.T.T("import.file") } required/>
-						<button type="submit" class={ templ.KV("btn-primary", data.Sheet == nil), templ.KV("btn-secondary", data.Sheet != nil) }>
-							{ p.T.T("import.preview") }
-						</button>
-						<a href={ templ.SafeURL(importURL(data.Project.ID) + "/template.csv") } class="px-2 text-sm text-brand-text hover:underline">{ p.T.T("import.template") }</a>
-					</div>
-					@FieldError(p.T, data.Form, "file")
-				</form>
+				@importForm(p, data, "csv", ".csv,text/csv") {
+					<a href={ templ.SafeURL(importURL(data.Project.ID) + "/template.csv") } class="px-2 text-sm text-brand-text hover:underline">{ p.T.T("import.template") }</a>
+				}
 				<details class="mt-4 text-sm">
 					<summary class="cursor-pointer text-muted hover:text-body">{ p.T.T("import.rules") }</summary>
 					<ul class="mt-2 list-disc space-y-1 pl-5 text-muted">
@@ -48,6 +45,21 @@ templ ImportPage(p Page, data ImportData) {
 						<li>{ p.T.T("import.rule_steps") }</li>
 						<li>{ p.T.T("import.rule_accounts") }</li>
 						<li>{ p.T.T("import.rule_duplicates") }</li>
+					</ul>
+				</details>
+			</section>
+			<section class="card p-5">
+				<h2 class="text-sm font-semibold">{ p.T.T("import.testlink") }</h2>
+				<p class="mt-1 text-sm text-muted">{ p.T.T("import.testlink_hint") }</p>
+				@importForm(p, data, "testlink", ".xml,text/xml,application/xml")
+				<details class="mt-4 text-sm">
+					<summary class="cursor-pointer text-muted hover:text-body">{ p.T.T("import.testlink_rules") }</summary>
+					<ul class="mt-2 list-disc space-y-1 pl-5 text-muted">
+						<li>{ p.T.T("import.testlink_rule_tree") }</li>
+						<li>{ p.T.T("import.testlink_rule_extra") }</li>
+						<li>{ p.T.T("import.testlink_rule_text") }</li>
+						<li>{ p.T.T("import.testlink_rule_steps") }</li>
+						<li>{ p.T.T("import.testlink_rule_out") }</li>
 					</ul>
 				</details>
 			</section>
@@ -65,6 +77,25 @@ templ ImportPage(p Page, data ImportData) {
 	}
 }
 
+// importForm envia um arquivo para a prévia. O formato é reconhecido pelo
+// conteúdo.
+templ importForm(p Page, data ImportData, from, accept string) {
+	<form method="post" action={ templ.SafeURL(importURL(data.Project.ID)) } enctype="multipart/form-data" class="mt-4">
+		<input type="hidden" name="_csrf" value={ p.CSRF }/>
+		<input type="hidden" name="from" value={ from }/>
+		<div class="flex flex-wrap items-center gap-2">
+			<input type="file" name="file" accept={ accept } class="input-file max-w-xs" aria-label={ p.T.T("import.file_" + from) } required/>
+			<button type="submit" class={ templ.KV("btn-primary", data.Sheet == nil), templ.KV("btn-secondary", data.Sheet != nil) }>
+				{ p.T.T("import.preview") }
+			</button>
+			{ children... }
+		</div>
+		if (data.From == "testlink") == (from == "testlink") {
+			@FieldError(p.T, data.Form, "file")
+		}
+	</form>
+}
+
 templ importPreview(p Page, data ImportData) {
 	<section class="card p-5">
 		<h2 class="text-sm font-semibold">{ p.T.T("import.result") }</h2>
@@ -79,7 +110,21 @@ templ importPreview(p Page, data ImportData) {
 			if len(data.Sheet.Ignored) > 0 {
 				<li class="text-muted">{ p.T.T("import.ignored_columns", joinLimited(data.Sheet.Ignored, 8)) }</li>
 			}
+			if notes := data.Sheet.TestLink; notes != nil {
+				if notes.NoSteps > 0 {
+					<li class="text-muted">{ p.T.T("import.no_steps", notes.NoSteps) }</li>
+				}
+				if notes.Obsolete > 0 {
+					<li class="text-muted">{ p.T.T("import.obsolete", notes.Obsolete) }</li>
+				}
+				if len(notes.LeftOut) > 0 {
+					<li class="text-muted">{ p.T.T("import.left_out", leftOutNames(p, notes.LeftOut)) }</li>
+				}
+			}
 		</ul>
+		if data.Sheet.TestLink != nil && data.Sheet.TestLink.NoKeywords {
+			<p class="border-line mt-3 rounded-lg border bg-surface-2 p-3 text-sm">{ p.T.T("import.no_keywords") }</p>
+		}
 		if len(data.Sheet.Problems) > 0 {
 			<div class="mt-4 rounded-lg border border-danger/40 bg-danger/5 p-4 text-sm" role="alert">
 				<p class="font-medium text-danger">{ p.T.T("import.fix_first") }</p>
@@ -121,7 +166,7 @@ templ importPreview(p Page, data ImportData) {
 									@tagBadges(domain.NormalizeTags(row.Tags))
 								</span>
 							</td>
-							<td class="table-cell text-muted">{ row.Suite }</td>
+							<td class="table-cell text-muted">{ strings.Join(row.Suite, " / ") }</td>
 							<td class="table-cell">{ p.T.T("priority." + string(row.Priority)) }</td>
 							<td class="table-cell text-right tabular-nums">{ idString(int64(len(row.Steps))) }</td>
 						</tr>

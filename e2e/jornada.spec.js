@@ -106,8 +106,13 @@ test('cria projeto, suíte e casos', async () => {
   await expect(page.locator('main .badge').getByText('Pronto', { exact: true })).toHaveCount(2);
 });
 
-test('importa casos de uma planilha como rascunho', async () => {
+test('importa casos de uma planilha e do TestLink como rascunho', async () => {
   await page.getByRole('link', { name: 'Importar' }).click();
+  const verPrevia = async (campo, arquivo) => {
+    const formulario = page.locator('form').filter({ has: page.getByLabel(campo) });
+    await formulario.getByLabel(campo).setInputFiles(arquivo);
+    await formulario.getByRole('button', { name: 'Ver prévia' }).click();
+  };
   const planilha = (title) => ({
     name: 'casos.csv',
     mimeType: 'text/csv',
@@ -115,14 +120,28 @@ test('importa casos de uma planilha como rascunho', async () => {
   });
 
   // Sem título, a prévia aponta a linha e não deixa importar.
-  await page.locator('[name=file]').setInputFiles(planilha(''));
-  await page.getByRole('button', { name: 'Ver prévia' }).click();
+  await verPrevia('Arquivo CSV', planilha(''));
   await expect(page.getByRole('alert')).toContainText('Linha 2');
 
-  await page.locator('[name=file]').setInputFiles(planilha('Recusar cupom vencido'));
-  await page.getByRole('button', { name: 'Ver prévia' }).click();
+  await verPrevia('Arquivo CSV', planilha('Recusar cupom vencido'));
   await page.getByRole('button', { name: 'Importar 1 caso(s)' }).click();
   await expect(page.getByRole('link', { name: 'Recusar cupom vencido' })).toBeVisible();
+
+  await page.getByRole('link', { name: 'Importar' }).click();
+  await verPrevia('Arquivo XML do TestLink', {
+    name: 'cupom.testsuite-deep.xml',
+    mimeType: 'text/xml',
+    buffer: Buffer.from(`<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="Checkout"><testsuite name="Cupom">
+<testcase internalid="7" name="Recusar cupom de outra loja"><externalid><![CDATA[7]]></externalid>
+<steps><step><actions><![CDATA[<p>Aplicar o cupom</p>]]></actions><expectedresults><![CDATA[<p>O cupom &eacute; recusado</p>]]></expectedresults></step></steps>
+<keywords><keyword name="migrados"/></keywords></testcase>
+</testsuite></testsuite>`),
+  });
+  await page.getByRole('button', { name: 'Importar 1 caso(s)' }).click();
+  await page.getByRole('link', { name: 'Recusar cupom de outra loja' }).click();
+  await expect(page.locator('main')).toContainText('O cupom é recusado');
+  await expect(page.locator('main .badge').getByText('migrados')).toBeVisible();
 });
 
 test('monta o plano e a run, e executa pelo teclado', async () => {

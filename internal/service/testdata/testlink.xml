@@ -1,0 +1,103 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Exemplo escrito à mão, no formato que o TestLink 1.9 exporta. -->
+<testsuite id="" name="" >
+<node_order><![CDATA[0]]></node_order>
+<details><![CDATA[]]></details>
+<testsuite id="10" name="Checkout" >
+<node_order><![CDATA[1]]></node_order>
+<details><![CDATA[<p>Do carrinho ao pagamento.</p>]]></details>
+<keywords><keyword name="checkout"><notes><![CDATA[]]></notes></keyword></keywords>
+<testsuite id="11" name="Cupom/Vale-presente" >
+<node_order><![CDATA[1]]></node_order>
+<details><![CDATA[]]></details>
+<testcase internalid="101" name="Recusar cupom vencido &amp; avisar">
+	<node_order><![CDATA[100]]></node_order>
+	<externalid><![CDATA[7]]></externalid>
+	<fullexternalid><![CDATA[LOJA-7]]></fullexternalid>
+	<version><![CDATA[3]]></version>
+	<summary><![CDATA[<p>O cupom <strong>n&atilde;o</strong> vale depois da data.</p>]]></summary>
+	<preconditions><![CDATA[<ul>
+<li>Carrinho com um produto</li>
+<li>Cupom VERAO23, vencido</li>
+</ul>]]></preconditions>
+	<execution_type><![CDATA[2]]></execution_type>
+	<importance><![CDATA[3]]></importance>
+	<estimated_exec_duration>5.00</estimated_exec_duration>
+	<status>7</status>
+	<is_open>1</is_open>
+	<active>1</active>
+<steps>
+<step>
+	<step_number><![CDATA[1]]></step_number>
+	<actions><![CDATA[<p>Aplicar o cupom&nbsp;<em>VERAO23</em></p>]]></actions>
+	<expectedresults><![CDATA[<p>Aparece o aviso:<br />
+&quot;Cupom vencido&quot;</p>
+<p><img alt="" src="lib/attachments/attachmentdownload.php?id=12" /></p>]]></expectedresults>
+	<execution_type><![CDATA[2]]></execution_type>
+</step>
+
+<step>
+	<step_number><![CDATA[2]]></step_number>
+	<actions><![CDATA[<p>Concluir a compra</p>]]></actions>
+	<expectedresults><![CDATA[]]></expectedresults>
+	<execution_type><![CDATA[2]]></execution_type>
+</step>
+</steps>
+<keywords><keyword name="Cupom"><notes><![CDATA[]]></notes></keyword>
+<keyword name="Regress&atilde;o completa"><notes><![CDATA[]]></notes></keyword>
+</keywords><custom_fields>
+	<custom_field>
+		<name><![CDATA[Navegador]]></name>
+		<value><![CDATA[Chrome]]></value>
+	</custom_field>	<custom_field>
+		<name><![CDATA[CF_VAZIO]]></name>
+		<value><![CDATA[]]></value>
+	</custom_field>
+</custom_fields>
+	<requirements>
+		<requirement>
+			<req_spec_title><![CDATA[Cupons]]></req_spec_title>
+			<doc_id><![CDATA[REQ-2]]></doc_id>
+			<title><![CDATA[Validade do cupom]]></title>
+		</requirement>
+	</requirements>
+<attachments>
+	<attachment>
+		<id><![CDATA[12]]></id>
+		<name><![CDATA[aviso.png]]></name>
+		<content><![CDATA[iVBORw0KGgo=]]></content>
+	</attachment>
+</attachments></testcase>
+
+<testcase internalid="102" name="Cupom em dobro">
+	<node_order><![CDATA[ 101 ]]></node_order>
+	<externalid><![CDATA[ 8 ]]></externalid>
+	<summary><![CDATA[]]></summary>
+	<preconditions><![CDATA[]]></preconditions>
+	<execution_type><![CDATA[ 1 ]]></execution_type>
+	<importance><![CDATA[ 1 ]]></importance>
+</testcase>
+<testcase internalid="103" name="Cupom em dobro">
+	<externalid><![CDATA[9]]></externalid>
+	<summary>Texto do editor simples
+em duas linhas</summary>
+	<steps><step><actions><![CDATA[Aplicar dois cupons]]></actions><expectedresults><![CDATA[Só vale o primeiro]]></expectedresults></step></steps>
+</testcase>
+<testcase internalid="104" name="Cupom em papel">
+	<externalid><![CDATA[10]]></externalid>
+	<summary><![CDATA[]]></summary>
+	<status>5</status>
+	<steps><step><actions><![CDATA[Digitar o código]]></actions><expectedresults><![CDATA[]]></expectedresults></step></steps>
+</testcase>
+</testsuite></testsuite>
+<testsuite id="20" name="Frete" >
+<node_order><![CDATA[2]]></node_order>
+<details><![CDATA[]]></details>
+<testcase internalid="105" name="Calcular o frete">
+	<externalid><![CDATA[11]]></externalid>
+	<summary><![CDATA[]]></summary>
+	<steps><![CDATA[<ol><li>Informar o CEP</li><li>Escolher a entrega</li></ol>]]></steps>
+	<expectedresults><![CDATA[<p>O total muda</p>]]></expectedresults>
+	<executiontype><![CDATA[2]]></executiontype>
+</testcase>
+</testsuite><relation><source><![CDATA[LOJA-7]]></source><destination><![CDATA[LOJA-8]]></destination><type><![CDATA[1]]></type></relation></testsuite>

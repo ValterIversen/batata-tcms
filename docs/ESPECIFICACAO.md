@@ -157,7 +157,15 @@ Quando não houver registro de organização, o sistema mostra uma tela de boas-
 - **Planilha CSV:** modelo para baixar, prévia com o que será criado e importação com uma confirmação.
 - Só título e passos são obrigatórios. A suíte é escrita como caminho (`Checkout / Cupom`) e criada se não existir.
 - Aceita o CSV do Excel e do Google Planilhas: vírgula, ponto e vírgula ou tabulação, com cabeçalhos em português ou inglês.
+- **TestLink:** o XML que ele exporta, de um projeto inteiro, de uma suíte ou só dos casos, com a mesma prévia.
+  - A árvore de suítes se mantém. O resumo vira descrição, a importância vira prioridade, a palavra-chave vira tag e a execução automatizada marca o caso como automatizado.
+  - O texto do editor rico vira texto simples, com listas e quebras de linha no lugar.
+  - Campos personalizados, requisitos e o número que o caso tinha no TestLink vão para o fim da descrição.
+  - Um caso sem passos entra com o título no lugar do passo, para ser completado. Um título repetido na mesma suíte ganha um número, como `Cupom em dobro (2)`.
+  - Ficam de fora anexos, imagens, descrição das suítes, relações entre casos, plataformas, duração estimada e casos obsoletos. A prévia diz o que havia no arquivo. Planos e execuções não fazem parte dele.
 - Com um problema em qualquer linha, nada é importado: a prévia diz a linha, a coluna e o motivo.
+- Um título que já existe na suíte não entra de novo, então importar duas vezes o mesmo arquivo não duplica nada.
+- Limites de um arquivo: 5 MB, 5.000 casos e 30 níveis de suítes.
 - **Com IA:** pelo agente (5.12) ou por um pedido pronto para colar em um chat comum, que devolve o CSV.
 - Tudo que é importado entra como **Rascunho**.
 
@@ -317,7 +325,7 @@ Os módulos, os fluxos e as regras de negócio do sistema testado, para quem che
 | Contas de teste | Contas do projeto com login e senha |
 | Tags | Registro de tags do projeto, com quantos casos, bugs e páginas usam cada uma |
 | Bug report | Relatório da execução, com exportação em PDF |
-| Importar casos | Envio da planilha, prévia com os problemas por linha e pedido pronto para IA |
+| Importar casos | Envio da planilha ou do XML do TestLink, prévia com os problemas por linha e pedido pronto para IA |
 | Agente de IA | Passos para ligar o agente, download da skill e exemplos de pedido |
 | Relatórios | Filtros, números do período, bugs por mês, evolução da aprovação e tabelas por módulo, versão e responsável |
 | Pessoas do projeto | Quem participa e com que perfil, cadastro de uma pessoa nova e o que cada perfil pode fazer |
@@ -361,6 +369,7 @@ internal/
 ├── web/                    # handlers HTML + templates templ
 ├── api/                    # API REST /api/v1 (JSON + token)
 ├── docs/                   # Markdown, comparação de versões, modelos e exportação
+├── htmltext/               # HTML do editor de outro sistema em texto simples
 ├── agentkit/               # skill e pedidos para agentes de IA
 ├── auth/                   # sessões, argon2id, tokens
 ├── i18n/                   # traduções pt-BR e en
