@@ -63,6 +63,11 @@ dist: generate ## Compila os binários de todas as plataformas em dist/
 run: generate ## Sobe o servidor localmente (BATATA_PORT troca a porta)
 	go run ./cmd/batata
 
+.PHONY: demo
+demo: generate ## Sobe uma loja fictícia, com meses de dados em data-demo/, para conhecer o sistema
+	BATATA_DATA_DIR=data-demo go run ./cmd/demo
+	BATATA_DATA_DIR=data-demo go run ./cmd/batata
+
 .PHONY: dev
 dev: $(TAILWIND) ## Sobe com recarga automática de templates e CSS
 	$(TAILWIND) -i $(CSS_IN) -o $(CSS_OUT) --watch & \

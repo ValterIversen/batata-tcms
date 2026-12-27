@@ -4,6 +4,7 @@
 e2e
 bin
 data
+data-demo
 dist
 docs
 *.md

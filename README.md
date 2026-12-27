@@ -37,6 +37,9 @@ Prefere sem Docker? Baixe o binário da sua plataforma em
 [Releases](https://github.com/ValterIversen/batata-tcms/releases) e execute. Ele
 sobe na mesma porta e cria o banco em `./data`.
 
+Quer olhar antes de instalar? Com o Go na máquina, `make demo` sobe uma loja
+fictícia com meses de casos, execuções, bugs e documentação.
+
 Domínio com HTTPS automático, systemd, e-mail, atualização e backup estão no
 [guia de instalação](docs/DEPLOY.md), que também recomenda como montar o
 [ambiente de teste](docs/DEPLOY.md#ambiente-de-teste-isolado) do seu produto.
@@ -171,6 +174,7 @@ Requisitos: Go 1.27 ou mais novo. O resto o Makefile baixa.
 
 ```bash
 make run    # sobe em http://localhost:8080 (BATATA_PORT=9000 troca a porta)
+make demo   # sobe uma loja fictícia, com os dados em data-demo/
 make dev    # com recarga automática de templates e CSS
 make test   # testes
 make e2e    # jornada completa no navegador (precisa de Node)
@@ -183,6 +187,7 @@ Estrutura:
 
 ```
 cmd/batata          # ponto de entrada
+cmd/demo            # loja fictícia para conhecer o sistema
 internal/domain     # regras e tipos puros
 internal/store      # SQLite, queries e migrations
 internal/service    # casos de uso (telas e API usam os mesmos)
