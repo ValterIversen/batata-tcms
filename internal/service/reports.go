@@ -57,7 +57,7 @@ func (s *Services) ProjectReport(ctx context.Context, actor domain.User, project
 	return report, nil
 }
 
-// moduleTags junta as tags dos casos e dos bugs do projeto.
+// moduleTags junta as tags de módulo dos casos e dos bugs do projeto.
 func (s *Services) moduleTags(ctx context.Context, projectID int64) ([]string, error) {
 	caseTags, err := s.store.ListProjectTags(ctx, projectID)
 	if err != nil {
@@ -68,7 +68,7 @@ func (s *Services) moduleTags(ctx context.Context, projectID int64) ([]string, e
 		return nil, err
 	}
 
-	tags := slices.Concat(caseTags, bugTags)
+	tags := slices.Concat(domain.ModuleTags(caseTags), domain.ModuleTags(bugTags))
 	slices.Sort(tags)
 	return slices.Compact(tags), nil
 }

@@ -1,20 +1,12 @@
 package view
 
-import (
-	"github.com/valteriversen/batata-tcms/internal/domain"
-	"net/url"
-)
+import "github.com/valteriversen/batata-tcms/internal/domain"
 
 // TagsData é o registro de tags do projeto.
 type TagsData struct {
 	Project domain.Project
 	Access  domain.Access
 	Tags    []domain.TagUsage
-}
-
-// tagFilterURL abre uma lista do projeto já filtrada pela tag.
-func tagFilterURL(projectID int64, list, tag string) string {
-	return projectURL(projectID, list) + "?tag=" + url.QueryEscape(tag)
 }
 
 templ TagsPage(p Page, data TagsData) {
@@ -41,11 +33,11 @@ templ TagsPage(p Page, data TagsData) {
 							for _, tag := range data.Tags {
 								<tr class="hover:bg-surface-2">
 									<td class="table-cell">
-										<span class="badge bg-brand/10 text-brand-text">{ tag.Name }</span>
+										<span class="badge bg-brand/10 text-brand-text whitespace-nowrap">{ tag.Name }</span>
 									</td>
-									@tagCount(tagFilterURL(data.Project.ID, "cases", tag.Name), tag.Cases)
-									@tagCount(tagFilterURL(data.Project.ID, "bugs", tag.Name), tag.Bugs)
-									@tagCount(tagFilterURL(data.Project.ID, "docs", tag.Name), tag.Docs)
+									@tagCount(tagURL(projectURL(data.Project.ID, "cases"), tag.Name), tag.Cases)
+									@tagCount(tagURL(bugsURL(data.Project.ID), tag.Name), tag.Bugs)
+									@tagCount(tagURL(docsURL(data.Project.ID), tag.Name), tag.Docs)
 									<td class="table-cell text-right">
 										if !tag.InUse && data.Access.CanEdit() {
 											<form method="post" action={ templ.SafeURL(projectURL(data.Project.ID, "tags/delete")) }>

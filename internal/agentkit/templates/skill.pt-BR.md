@@ -128,7 +128,14 @@ Quando pedirem para criar, mapear ou importar casos de teste.
    explore: campo vazio, valor no limite, dado repetido, formato inválido, clique
    duplo, voltar e recarregar, e perfis com permissões diferentes.
 3. Veja o que já existe: `GET /projects/{{.Key}}/cases?tag=cupom`, ou `?suite=` e
-   `?q=`.
+   `?q=`. Veja também quais regras da documentação ainda não têm caso:
+
+```bash
+curl -sS "{{.BaseURL}}/api/v1/projects/{{.Key}}/docs/rules?tag=cupom&covered=false" -H "Authorization: Bearer $BATATA_TOKEN"
+```
+
+   Cada regra vem com a `tag` dela, como `cupom:rn-02`. Ponha essa tag no caso que
+   testa a regra: é o que a marca como coberta.
 4. Mostre a lista de cenários à pessoa, agrupada por suíte, e ajuste com ela antes
    de enviar.
 5. Envie em uma lista só:
@@ -144,7 +151,7 @@ curl -sS -X POST "{{.BaseURL}}/api/v1/projects/{{.Key}}/cases" \
   "preconditions": "Carrinho com um produto.",
   "test_data": "Cupom VERAO23, vencido em 31/12/2023",
   "priority": "high",
-  "tags": ["cupom"],
+  "tags": ["cupom", "cupom:rn-02"],
   "accounts": ["Cliente novo"],
   "steps": [
     {"action": "Abrir o carrinho e aplicar o cupom VERAO23", "expected": "Aparece o aviso \"Cupom vencido\""},
@@ -167,7 +174,8 @@ Como escrever um bom caso:
 - **expected**: o que dá para ver na tela, e não "funciona corretamente".
 - **test_data**: os valores usados. Não use dados de pessoas reais.
 - **accounts**: nomes das contas de teste cadastradas.
-- **tags**: o nome do módulo, para filtrar, montar runs e gerar relatórios.
+- **tags**: o nome do módulo, para filtrar, montar runs e gerar relatórios, e a tag
+  da regra que o caso testa, se houver.
 - **priority**: `critical` para o que impede o negócio ou envolve dinheiro, dados
   ou acesso; `high` para o caminho principal; `medium` para as variações; `low`
   para o detalhe.

@@ -89,6 +89,7 @@ func TestPerformance(t *testing.T) {
 		{"Página da documentação", p + "/docs/" + id(seed.doc)},
 		{"Histórico da página", p + "/docs/" + id(seed.doc) + "/history"},
 		{"Mudanças no sistema", p + "/docs/changes"},
+		{"Cobertura das regras", p + "/docs/rules"},
 		{"Contas de teste", p + "/accounts"},
 		{"Tags", p + "/tags"},
 	}
@@ -266,6 +267,12 @@ func seedLarge(t *testing.T, db *sql.DB, projectID, rootID int64, total int) lar
 		}
 		insertTag(versionID, tags[rnd.IntN(len(tags))])
 		insertTag(versionID, tags[rnd.IntN(len(tags))])
+		// Um caso em cada cinco testa uma das regras da documentação.
+		if rnd.IntN(5) == 0 {
+			module := fmt.Sprintf("area-%d", rnd.IntN(20*9))
+			insertTag(versionID, module)
+			insertTag(versionID, fmt.Sprintf("%s:rn-%02d", module, rnd.IntN(6)+1))
+		}
 		versions++
 		return versionID
 	}
@@ -409,6 +416,7 @@ func seedLarge(t *testing.T, db *sql.DB, projectID, rootID int64, total int) lar
 			body := docBody(title, 2)
 			pageID := page(projectID, parent, title, body, c, now, now)
 			docTag(pageID, tag)
+			docTag(pageID, fmt.Sprintf("area-%d", a*9+c))
 			for number := 1; number <= 3; number++ {
 				behavior, version := number == 3, ""
 				if behavior {

@@ -362,3 +362,10 @@ func countCases(p Page, n int) string {
 	}
 	return p.T.T("count.cases_many", n)
 }
+
+func countOpenBugs(p Page, n int) string {
+	if n == 1 {
+		return p.T.T("count.open_bugs_one", n)
+	}
+	return p.T.T("count.open_bugs_many", n)
+}

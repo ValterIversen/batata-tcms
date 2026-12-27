@@ -85,6 +85,7 @@ Tudo por variáveis de ambiente, todas opcionais:
 - [x] Relatórios por período, versão e módulo: cobertura, aprovação, bugs por mês e tempo de correção, com CSV e PDF
 - [x] Documentação do projeto em Markdown: páginas dentro de páginas, com modelos, imagens, busca e histórico
 - [x] Documentação ligada por tag aos casos e bugs do módulo, e exportada em arquivos `.md`
+- [x] Cobertura das regras de negócio: quais têm caso de teste, quais faltam e quais estão com bug em aberto
 - [x] Mudanças no sistema registradas na documentação, com a versão, uma linha do tempo, a história de cada regra e aviso nos casos escritos antes
 - [x] Início com as execuções em andamento e os bugs em aberto
 - [x] API REST `/api/v1` com token pessoal e OpenAPI, para pipelines e agentes de IA

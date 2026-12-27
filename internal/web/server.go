@@ -202,6 +202,7 @@ func (s *Server) Routes() http.Handler {
 						r.Post("/attachments", s.handleDocAttach)
 						r.Get("/export.zip", s.handleDocExport)
 						r.Get("/changes", s.handleDocChanges)
+						r.Get("/rules", s.handleDocRules)
 						r.Get("/{docID}", s.handleDocDetail)
 						r.Get("/{docID}/edit", s.handleDocEdit)
 						r.Post("/{docID}/edit", s.handleDocUpdate)

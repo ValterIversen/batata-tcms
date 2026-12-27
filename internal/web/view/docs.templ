@@ -200,6 +200,7 @@ templ docSearch(p Page, data DocHomeData) {
 			<a href={ templ.SafeURL(docsURL(data.Project.ID)) } class="btn-secondary">{ p.T.T("cases.clear_filters") }</a>
 		}
 		<div class="flex w-full flex-wrap gap-x-4 gap-y-1 px-1 text-xs">
+			<a href={ templ.SafeURL(docsURL(data.Project.ID, "rules")) } class="text-muted hover:text-body hover:underline">{ p.T.T("rules.title") }</a>
 			<a href={ templ.SafeURL(docsURL(data.Project.ID, "changes")) } class="text-muted hover:text-body hover:underline">{ p.T.T("docs.changes") }</a>
 			<a href={ templ.SafeURL(docsURL(data.Project.ID, "export.zip")) } class="text-muted hover:text-body hover:underline">{ p.T.T("docs.export") }</a>
 			<a href={ templ.SafeURL(docsURL(data.Project.ID) + "?archived=1") } class="text-muted hover:text-body hover:underline">{ p.T.T("docs.show_archived") }</a>
@@ -445,6 +446,7 @@ templ DocDetailPage(p Page, data DocDetailData) {
 				<p class="text-sm text-muted">{ p.T.T("docs.no_text") }</p>
 			}
 			@docChildren(p, data)
+			@docRules(p, data)
 			@docUsage(p, data)
 			if data.Page.Published() {
 				<footer class="border-line mt-8 flex flex-wrap items-center gap-x-3 gap-y-2 border-t pt-4 text-xs text-muted">
@@ -635,18 +637,18 @@ templ docUsage(p Page, data DocDetailData) {
 	}
 }
 
-// docsFor leva do caso ou do bug às páginas do mesmo módulo. Com since, a
-// última revisão do caso, avisa das páginas que registraram uma mudança no
-// sistema depois dela: o caso pode ter ficado para trás. Com confirmURL, quem
-// edita o caso tira o aviso depois de conferir.
-templ docsFor(p Page, projectID int64, pages []domain.DocPage, since time.Time, confirmURL string) {
-	if len(pages) > 0 {
+// docsFor leva do caso ou do bug às páginas do mesmo módulo e às regras que ele
+// cita. Com since, a última revisão do caso, avisa das páginas que registraram uma
+// mudança no sistema depois dela: o caso pode ter ficado para trás. Com
+// confirmURL, quem edita o caso tira o aviso depois de conferir.
+templ docsFor(p Page, projectID int64, related domain.RelatedDocs, since time.Time, confirmURL string) {
+	if len(related.Pages) > 0 {
 		<div class="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
 			<span class="inline-flex items-center gap-1.5 text-xs text-muted">
 				@iconBook()
 				{ p.T.T("docs.title") }:
 			</span>
-			for _, page := range pages {
+			for _, page := range related.Pages {
 				<span class="inline-flex flex-wrap items-center gap-1.5">
 					<a href={ templ.SafeURL(docURL(projectID, page.ID)) } class="text-brand-text hover:underline">{ page.Title }</a>
 					if page.LastChange.After(since) {
@@ -660,7 +662,7 @@ templ docsFor(p Page, projectID int64, pages []domain.DocPage, since time.Time, 
 					}
 				</span>
 			}
-			if changedSince(pages, since) {
+			if changedSince(related.Pages, since) {
 				<div class="flex w-full flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted">
 					<span>{ p.T.T("docs.changed_after_case") }</span>
 					if confirmURL != "" {
@@ -672,8 +674,9 @@ templ docsFor(p Page, projectID int64, pages []domain.DocPage, since time.Time, 
 				</div>
 			}
 		</div>
-		}
+		@citedRules(projectID, related.Rules)
 	}
+}
 
 // DocFormPage é o editor. Ele ocupa a tela toda, sem a árvore ao lado.
 templ DocFormPage(p Page, data DocFormData) {

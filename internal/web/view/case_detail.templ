@@ -11,8 +11,8 @@ type CaseDetailData struct {
 	History   []domain.CaseVersion
 	SuiteName string
 	Suites    []*domain.SuiteNode
-	// Docs são as páginas de documentação do mesmo módulo.
-	Docs []domain.DocPage
+	// Docs é o que a documentação do módulo diz.
+	Docs domain.RelatedDocs
 }
 
 templ CaseDetailPage(p Page, data CaseDetailData) {

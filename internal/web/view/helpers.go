@@ -3,6 +3,7 @@ package view
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -490,6 +491,16 @@ const suitePanelJS = `{
 }`
 
 // hasFilters diz se algum filtro está ativo, para mostrar o botão de limpar.
+// tagOptions são as tags de um filtro. As de regra ficam de fora, porque são
+// muitas, menos quando foi por uma delas que a pessoa chegou à lista.
+func tagOptions(tags []string, selected string) []string {
+	options := domain.ModuleTags(tags)
+	if domain.IsRuleTag(selected) {
+		options = append(slices.Clone(options), selected)
+	}
+	return options
+}
+
 func hasFilters(filter domain.CaseFilter) bool {
 	return filter.Query != "" || filter.Status != "" || filter.Priority != "" ||
 		filter.TypeID != 0 || filter.Tag != "" || filter.IncludeArchived

@@ -406,14 +406,13 @@ func (b *reportBuilder) finish() {
 // moduleTags diz em quais linhas da tabela de módulos algo entra. Com filtro de
 // tag, só naquela: as outras mostrariam números pela metade.
 func (b *reportBuilder) moduleTags(tags []string) []string {
-	switch {
-	case b.Filter.Tag != "":
+	if b.Filter.Tag != "" {
 		return []string{b.Filter.Tag}
-	case len(tags) == 0:
-		return []string{""}
-	default:
-		return tags
 	}
+	if modules := ModuleTags(tags); len(modules) > 0 {
+		return modules
+	}
+	return []string{""}
 }
 
 func (b *reportBuilder) month(t time.Time) *MonthPoint {

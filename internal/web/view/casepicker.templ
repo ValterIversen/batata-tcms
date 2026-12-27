@@ -61,7 +61,7 @@ templ casePicker(p Page, data CasePicker) {
 				if len(data.Tags) > 0 {
 					<select name="tag" class="input w-auto max-w-40" aria-label={ p.T.T("cases.tags") }>
 						<option value="">{ p.T.T("cases.all_tags") }</option>
-						for _, tag := range data.Tags {
+						for _, tag := range tagOptions(data.Tags, "") {
 							<option value={ tag }>{ tag }</option>
 						}
 					</select>

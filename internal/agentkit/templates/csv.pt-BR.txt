@@ -7,7 +7,7 @@ Como preencher:
 - Título: o comportamento testado, em uma frase. Um objetivo por caso.
 - Descrição: o que o caso verifica.
 - Prioridade: Baixa, Média, Alta ou Crítica.
-- Tags: o nome do módulo. Se houver mais de uma, separe por vírgula.
+- Tags: o nome do módulo. Se as regras forem numeradas, ponha também a que o caso testa, como cupom:rn-02. Separe por vírgula.
 - Passos: ações concretas, numeradas, uma por linha dentro da célula.
 - Resultado esperado: o que se vê na tela em cada passo, com a mesma numeração dos passos.
 - Coloque entre aspas duplas toda célula com quebra de linha, ponto e vírgula ou aspas.

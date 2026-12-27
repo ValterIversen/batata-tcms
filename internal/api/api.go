@@ -53,6 +53,7 @@ func (s *Server) Routes() http.Handler {
 			r.Get("/docs/export.zip", s.handleDocExport)
 			r.Post("/docs/attachments", s.handleDocAttachment)
 			r.Get("/docs/changes", s.handleDocChanges)
+			r.Get("/docs/rules", s.handleDocRules)
 			r.Get("/docs/{docID}", s.handleDoc)
 			r.Get("/docs/{docID}/versions", s.handleDocVersions)
 			r.Get("/docs/{docID}/versions/{number}", s.handleDocVersion)

@@ -103,7 +103,7 @@ templ bugFilters(p Page, data BugsData) {
 		if len(data.Tags) > 0 {
 			<select name="tag" class="input w-auto" aria-label={ p.T.T("cases.tags") }>
 				<option value="">{ p.T.T("cases.all_tags") }</option>
-				for _, tag := range data.Tags {
+				for _, tag := range tagOptions(data.Tags, data.Filter.Tag) {
 					<option value={ tag } selected?={ data.Filter.Tag == tag }>{ tag }</option>
 				}
 			</select>
@@ -309,8 +309,8 @@ type BugDetailData struct {
 	Run       *domain.Run
 	Execution *domain.Execution
 	Versions  []string
-	// Docs são as páginas de documentação do mesmo módulo.
-	Docs []domain.DocPage
+	// Docs é o que a documentação do módulo diz.
+	Docs domain.RelatedDocs
 }
 
 templ BugDetailPage(p Page, data BugDetailData) {

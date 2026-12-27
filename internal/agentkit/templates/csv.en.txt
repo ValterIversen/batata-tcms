@@ -7,7 +7,7 @@ How to fill it in:
 - Title: the behavior being tested, in one sentence. One goal per case.
 - Description: what the case verifies.
 - Priority: Low, Medium, High or Critical.
-- Tags: the module name. Separate with commas if there is more than one.
+- Tags: the module name. If the rules are numbered, add the one the case tests, such as coupon:br-02. Separate with commas.
 - Steps: concrete actions, numbered, one per line inside the cell.
 - Expected result: what is seen on the screen at each step, numbered like the steps.
 - Wrap every cell that has a line break, a comma or a quote in double quotes.

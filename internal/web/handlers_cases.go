@@ -119,6 +119,8 @@ func (s *Server) handleCaseNew(w http.ResponseWriter, r *http.Request) {
 
 	data.Form.Values["priority"] = string(domain.PriorityMedium)
 	data.Form.Values["suite_id"] = strconv.FormatInt(suiteParam(r, data.Suites[0].Suite.ID), 10)
+	// Quem vem de uma regra sem caso já chega com a tag dela.
+	data.Form.Values["tags"] = strings.Join(domain.NormalizeTags(r.URL.Query().Get("tags")), ", ")
 
 	s.render(w, r, view.CaseFormPage(p, data))
 }

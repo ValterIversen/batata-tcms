@@ -2,6 +2,7 @@ package domain
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 )
@@ -195,20 +196,23 @@ func CaseKey(projectKey string, seq int64) string {
 }
 
 // NormalizeTags limpa, deixa em minúsculas e remove repetições, preservando a
-// ordem em que foram digitadas.
+// ordem em que foram digitadas. A tag de uma regra traz junto a do módulo, para o
+// caso aparecer também em quem filtra só pelo módulo.
 func NormalizeTags(raw string) []string {
-	seen := map[string]bool{}
 	tags := []string{}
-
+	add := func(tag string) {
+		if tag != "" && !slices.Contains(tags, tag) {
+			tags = append(tags, tag)
+		}
+	}
 	for _, part := range strings.FieldsFunc(raw, func(r rune) bool { return r == ',' || r == '\n' }) {
 		tag := strings.ToLower(strings.TrimSpace(part))
-		if tag == "" || seen[tag] {
-			continue
+		if module, ruleID, ok := parseRuleTag(tag); ok {
+			add(module)
+			tag = RuleTag(module, ruleID)
 		}
-		seen[tag] = true
-		tags = append(tags, tag)
+		add(tag)
 	}
-
 	return tags
 }
 

@@ -74,9 +74,10 @@ func withChange(content store.DocContent, behavior bool, systemVersion string) s
 }
 
 // docTags deixa as tags em ordem alfabética, para a comparação entre versões não
-// acusar mudança só porque a ordem é outra.
+// acusar mudança só porque a ordem é outra. A página é do módulo: a tag de uma
+// regra é para os casos e bugs que falam dela.
 func docTags(raw string) []string {
-	tags := domain.NormalizeTags(raw)
+	tags := domain.ModuleTags(domain.NormalizeTags(raw))
 	slices.Sort(tags)
 	return tags
 }
@@ -639,14 +640,6 @@ func (s *Services) DiscardDoc(ctx context.Context, actor domain.User, projectID,
 		id = pages[at].ParentID
 	}
 	return nil
-}
-
-// DocsForTags devolve as páginas do módulo de um caso ou de um bug.
-func (s *Services) DocsForTags(ctx context.Context, actor domain.User, projectID int64, tags []string) ([]domain.DocPage, error) {
-	if err := s.requireView(ctx, actor, projectID); err != nil {
-		return nil, err
-	}
-	return s.store.ListDocsByTags(ctx, projectID, tags)
 }
 
 // DocTagUsage diz quantos casos e bugs em aberto existem em cada tag da página.

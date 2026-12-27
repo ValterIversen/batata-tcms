@@ -17,8 +17,8 @@ type ExecutionData struct {
 	Version  *domain.CaseVersion
 	NextCase int64
 	People   []domain.Assignee
-	// Docs são as páginas de documentação do módulo do caso.
-	Docs []domain.DocPage
+	// Docs é o que a documentação diz sobre o módulo do caso.
+	Docs domain.RelatedDocs
 }
 
 templ ExecutionPage(p Page, data ExecutionData) {

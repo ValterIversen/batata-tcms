@@ -389,6 +389,67 @@ func (s *Server) handleDocPropose(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusCreated, map[string]any{"docs": items, "proposed": proposed, "unchanged": len(items) - proposed})
 }
 
+// handleDocRules diz quais regras de negócio têm caso de teste. É por onde o
+// agente descobre o que falta testar e com que tag criar cada caso.
+func (s *Server) handleDocRules(w http.ResponseWriter, r *http.Request) {
+	ctx, user := r.Context(), userFrom(r.Context())
+	project, err := s.svc.ProjectByKey(ctx, user, chi.URLParam(r, "projectKey"))
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	rules, unknown, err := s.svc.RuleCoverage(ctx, user, project.ID)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	pages, err := s.svc.ListDocs(ctx, user, project.ID, domain.DocFilter{})
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	paths := domain.DocPaths(pages)
+
+	query := r.URL.Query()
+	if tag := strings.ToLower(strings.TrimSpace(query.Get("tag"))); tag != "" {
+		rules = slices.DeleteFunc(rules, func(rule domain.RuleCoverage) bool { return !slices.Contains(rule.Page.Tags, tag) })
+		unknown = slices.DeleteFunc(unknown, func(rule domain.UnknownRule) bool { return !strings.HasPrefix(rule.Tag, tag+":") })
+	}
+	total, covered := len(rules), domain.CountCovered(rules)
+	if only := query.Get("covered"); only != "" {
+		rules = slices.DeleteFunc(rules, func(rule domain.RuleCoverage) bool { return rule.Covered() != (only == "true") })
+	}
+
+	items := make([]map[string]any, 0, len(rules))
+	for _, rule := range rules {
+		items = append(items, map[string]any{
+			"code": rule.Code,
+			"text": rule.Statement(),
+			"tag":  rule.Tag(),
+			"page": map[string]any{
+				"id": rule.Page.ID, "path": paths[rule.Page.ID], "url": s.docURL(r, project, rule.Page) + "#" + rule.ID,
+			},
+			"covered":   rule.Covered(),
+			"ambiguous": rule.Shared,
+			"cases":     caseKeys(project, rule.Cases),
+			"open_bugs": rule.OpenBugs,
+		})
+	}
+	lost := make([]map[string]any, 0, len(unknown))
+	for _, rule := range unknown {
+		lost = append(lost, map[string]any{"tag": rule.Tag, "cases": caseKeys(project, rule.Cases)})
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"rules": items, "total": total, "covered": covered, "unknown_tags": lost})
+}
+
+func caseKeys(project domain.Project, refs []domain.CaseRef) []string {
+	keys := make([]string, 0, len(refs))
+	for _, ref := range refs {
+		keys = append(keys, domain.CaseKey(project.Key, ref.Seq))
+	}
+	return keys
+}
+
 // handleDocAttachment recebe uma imagem para usar no texto das páginas.
 func (s *Server) handleDocAttachment(w http.ResponseWriter, r *http.Request) {
 	project, err := s.svc.ProjectByKey(r.Context(), userFrom(r.Context()), chi.URLParam(r, "projectKey"))

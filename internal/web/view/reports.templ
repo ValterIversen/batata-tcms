@@ -18,7 +18,10 @@ templ ProjectReportPage(p Page, data ProjectReportData) {
 				// No papel não há barra de filtros, então o recorte vai escrito.
 				<p class="mt-0.5 hidden text-xs text-muted print:block">{ filterSummary(p, data.Report.Filter) }</p>
 			</div>
-			<div class="flex gap-2 print:hidden">
+			<div class="flex flex-wrap gap-2 print:hidden">
+				<a href={ templ.SafeURL(docsURL(data.Report.Project.ID, "rules")) } class="btn-secondary btn-sm">
+					{ p.T.T("rules.title") }
+				</a>
 				<a href={ templ.SafeURL(reportCSVURL(data.Report)) } class="btn-secondary btn-sm">
 					{ p.T.T("reports.export_csv") }
 				</a>

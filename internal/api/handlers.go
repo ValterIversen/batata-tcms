@@ -135,14 +135,10 @@ func (s *Server) handleProject(w http.ResponseWriter, r *http.Request) {
 
 	// O registro inteiro, e não só as tags dos casos: o agente deve reaproveitar
 	// os nomes que os bugs e a documentação já usam.
-	registry, err := s.svc.TagSuggestions(ctx, user, project.ID)
+	tags, err := s.svc.ListTags(ctx, user, project.ID)
 	if err != nil {
 		s.fail(w, r, err)
 		return
-	}
-	tags := make([]string, 0, len(registry))
-	for _, tag := range registry {
-		tags = append(tags, tag.Name)
 	}
 	versions, err := s.svc.ListVersions(ctx, user, project.ID)
 	if err != nil {

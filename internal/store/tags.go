@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"iter"
 
 	"github.com/valteriversen/batata-tcms/internal/domain"
@@ -99,6 +100,59 @@ const taggedCases = `
 	CROSS JOIN case_versions v ON v.id = t.version_id
 	CROSS JOIN test_cases c ON c.id = v.case_id
 	WHERE t.tag = g.name AND c.project_id = g.project_id AND v.id = ` + latestVersion
+
+// ListTagLinks acha os casos ativos e os bugs em aberto de cada tag da lista. As
+// tags vão em JSON porque um projeto grande tem mais regras do que cabem em
+// parâmetros.
+func (s *Store) ListTagLinks(ctx context.Context, projectID int64, tags []string) (map[string]domain.TagLinks, error) {
+	links := map[string]domain.TagLinks{}
+	if len(tags) == 0 {
+		return links, nil
+	}
+	names, err := json.Marshal(tags)
+	if err != nil {
+		return nil, err
+	}
+
+	err = s.each(ctx, func(rows *sql.Rows) error {
+		var tag string
+		var ref domain.CaseRef
+		if err := rows.Scan(&tag, &ref.ID, &ref.Seq, &ref.Title); err != nil {
+			return err
+		}
+		link := links[tag]
+		link.Cases = append(link.Cases, ref)
+		links[tag] = link
+		return nil
+	}, `
+		SELECT g.value, c.id, c.seq, v.title
+		FROM json_each(?2) g
+		CROSS JOIN case_tags t ON t.tag = g.value
+		CROSS JOIN case_versions v ON v.id = t.version_id
+		CROSS JOIN test_cases c ON c.id = v.case_id
+		WHERE c.project_id = ?1 AND c.archived_at IS NULL AND v.id = `+latestVersion, projectID, string(names))
+	if err != nil {
+		return nil, err
+	}
+
+	err = s.each(ctx, func(rows *sql.Rows) error {
+		var tag string
+		var bugID int64
+		if err := rows.Scan(&tag, &bugID); err != nil {
+			return err
+		}
+		link := links[tag]
+		link.Bugs = append(link.Bugs, bugID)
+		links[tag] = link
+		return nil
+	}, `
+		SELECT g.value, b.id
+		FROM json_each(?2) g
+		CROSS JOIN bug_tags t ON t.tag = g.value
+		CROSS JOIN bugs b ON b.id = t.bug_id
+		WHERE b.project_id = ?1 AND b.status IN ('open', 'in_progress')`, projectID, string(names))
+	return links, err
+}
 
 // DeleteTag tira do registro uma tag que nada usa. Versões antigas de um caso
 // guardam a tag que tinham, porque são histórico.

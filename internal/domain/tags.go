@@ -12,6 +12,15 @@ type TagSuggestion struct {
 	Hint string `json:"hint,omitempty"`
 }
 
+// SuggestTags transforma tags em sugestões sem explicação.
+func SuggestTags(tags []string) []TagSuggestion {
+	suggestions := make([]TagSuggestion, 0, len(tags))
+	for _, tag := range tags {
+		suggestions = append(suggestions, TagSuggestion{Name: tag})
+	}
+	return suggestions
+}
+
 // TagUsage é uma tag do registro do projeto e onde ela aparece hoje. Cases e
 // Docs contam só o que não está arquivado; InUse considera os arquivados
 // também, que podem voltar.

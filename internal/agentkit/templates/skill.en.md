@@ -127,7 +127,14 @@ When asked to create, map or import test cases.
    explore: empty field, boundary value, duplicate data, invalid format, double
    click, going back and reloading, and profiles with different permissions.
 3. Check what already exists: `GET /projects/{{.Key}}/cases?tag=coupon`, or `?suite=`
-   and `?q=`.
+   and `?q=`. Also check which documented rules have no case yet:
+
+```bash
+curl -sS "{{.BaseURL}}/api/v1/projects/{{.Key}}/docs/rules?tag=coupon&covered=false" -H "Authorization: Bearer $BATATA_TOKEN"
+```
+
+   Each rule comes with its `tag`, such as `coupon:br-02`. Put that tag on the case
+   that tests the rule: it is what marks the rule as covered.
 4. Show the list of scenarios to the person, grouped by suite, and adjust it with
    them before sending.
 5. Send a single list:
@@ -143,7 +150,7 @@ curl -sS -X POST "{{.BaseURL}}/api/v1/projects/{{.Key}}/cases" \
   "preconditions": "Cart with one product.",
   "test_data": "Coupon SUMMER23, expired on 2023-12-31",
   "priority": "high",
-  "tags": ["coupon"],
+  "tags": ["coupon", "coupon:br-02"],
   "accounts": ["New customer"],
   "steps": [
     {"action": "Open the cart and apply the coupon SUMMER23", "expected": "The \"Coupon expired\" message appears"},
@@ -166,7 +173,8 @@ How to write a good case:
 - **expected**: what can be seen on the screen, not "works correctly".
 - **test_data**: the values used. Do not use data from real people.
 - **accounts**: names of the registered test accounts.
-- **tags**: the module name, used to filter, build runs and create reports.
+- **tags**: the module name, used to filter, build runs and create reports, and the
+  tag of the rule the case tests, if there is one.
 - **priority**: `critical` for what stops the business or involves money, data or
   access; `high` for the main path; `medium` for variations; `low` for details.
 - Do not make up rules. If the right behavior is not clear in the documentation, in

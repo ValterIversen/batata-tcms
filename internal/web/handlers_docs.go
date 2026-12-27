@@ -104,9 +104,39 @@ func (s *Server) handleDocDetail(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	rules, err := s.svc.DocRules(r.Context(), *p.User, page)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
 	s.render(w, r, view.DocDetailPage(p, view.DocDetailData{
-		DocsFrame: frame, Page: page, Content: docs.Render(page.Body), Usage: usage, Now: s.now(),
+		DocsFrame: frame, Page: page, Content: docs.Render(page.Body), Rules: rules, Usage: usage, Now: s.now(),
 	}))
+}
+
+// handleDocRules mostra quais regras de negócio têm caso de teste.
+func (s *Server) handleDocRules(w http.ResponseWriter, r *http.Request) {
+	p := s.page(w, r)
+
+	project, access, err := s.projectFromRoute(r, *p.User)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	data := view.RulesData{Tag: r.URL.Query().Get("tag")}
+	if data.DocsFrame, err = s.docsFrame(r, *p.User, project, access, 0); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if data.Rules, data.Unknown, err = s.svc.RuleCoverage(r.Context(), *p.User, project.ID); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if data.Tag != "" {
+		data.Rules = slices.DeleteFunc(data.Rules, func(rule domain.RuleCoverage) bool { return !slices.Contains(rule.Page.Tags, data.Tag) })
+		data.Unknown = slices.DeleteFunc(data.Unknown, func(rule domain.UnknownRule) bool { return !strings.HasPrefix(rule.Tag, data.Tag+":") })
+	}
+	s.render(w, r, view.RulesPage(p, data))
 }
 
 // handleDocNew abre o editor em branco ou com um dos modelos.
@@ -171,10 +201,12 @@ func (s *Server) renderDocForm(w http.ResponseWriter, r *http.Request, p view.Pa
 		s.fail(w, r, err)
 		return
 	}
-	if data.Tags, err = s.svc.TagSuggestions(r.Context(), *p.User, project.ID); err != nil {
+	registry, err := s.svc.ListTags(r.Context(), *p.User, project.ID)
+	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
+	data.Tags = domain.SuggestTags(domain.ModuleTags(registry))
 	if data.Versions, err = s.svc.ListVersions(r.Context(), *p.User, project.ID); err != nil {
 		s.fail(w, r, err)
 		return

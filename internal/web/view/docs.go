@@ -135,6 +135,7 @@ type DocDetailData struct {
 	DocsFrame
 	Page    domain.DocPage
 	Content docs.Page
+	Rules   []domain.RuleCoverage
 	Usage   []domain.DocTagUsage
 	Now     time.Time
 }

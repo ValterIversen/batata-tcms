@@ -182,8 +182,11 @@ func TestDocProposalNeedsAPerson(t *testing.T) {
 	}
 	// Antes da aprovação, nada disso vale como documentação.
 	for name, count := range map[string]func() int{
-		"busca":     func() int { found, _ := svc.SearchDocs(ctx, root, project.ID, "30%", ""); return len(found) },
-		"tags":      func() int { found, _ := svc.DocsForTags(ctx, root, project.ID, []string{"cupom"}); return len(found) },
+		"busca": func() int { found, _ := svc.SearchDocs(ctx, root, project.ID, "30%", ""); return len(found) },
+		"tags": func() int {
+			found, _ := svc.DocsForTags(ctx, root, project.ID, []string{"cupom"})
+			return len(found.Pages)
+		},
 		"histórico": func() int { _, versions, _ := svc.DocHistory(ctx, root, project.ID, coupon.ID); return len(versions) },
 	} {
 		if n := count(); n != 0 {
@@ -421,7 +424,7 @@ func TestDocChangesTimeline(t *testing.T) {
 	}
 	linked, err := svc.DocsForTags(ctx, root, project.ID, []string{"cupom"})
 	must(t, err)
-	if len(linked) != 1 || linked[0].LastChange.Number != 3 {
+	if len(linked.Pages) != 1 || linked.Pages[0].LastChange.Number != 3 {
 		t.Errorf("página ligada ao caso: %+v", linked)
 	}
 

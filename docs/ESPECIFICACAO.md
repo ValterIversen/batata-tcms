@@ -130,6 +130,7 @@ Quando não houver registro de organização, o sistema mostra uma tela de boas-
 - Casos, bugs e páginas da documentação usam o **mesmo registro de tags**, um por projeto. É a tag que liga os três e que separa os módulos nos relatórios.
 - Ao digitar, o campo **sugere as tags do registro**, sem ligar para acentos, e avisa quando a tag é nova. Uma tag nova entra no registro ao salvar, venha da tela, da API ou de uma importação.
 - A tela de tags mostra quantos casos, bugs e páginas usam cada uma. Uma tag que nada usa mais, como a que nasceu de um erro de digitação, pode ser removida.
+- **Tag de regra:** o módulo seguido do número da regra, como `cupom:rn-02`, diz que o caso testa (ou que o bug quebra) aquela regra de negócio. Ela aparece nas sugestões com o texto da regra, e a tag do módulo entra junto. É o que alimenta a cobertura das regras (5.13).
 
 #### 5.4.1 Contas de teste
 - Cadastro por projeto: nome, login, senha, ambiente e observações.
@@ -209,6 +210,7 @@ Quando não houver registro de organização, o sistema mostra uma tela de boas-
   - Abrir uma run, executar caso a caso com evidências e encerrar a execução.
   - Criar bug, em lote ou um a um, procurar, retestar e anexar evidências.
   - Ler, buscar e baixar a documentação, e propor páginas, em lote ou uma a uma.
+  - Ler as regras de negócio com os casos que testam cada uma, para achar as que estão sem teste.
 - O que é feito pela API aparece na tela com o nome do token ("via Agente de IA").
 - Documentação em **OpenAPI/Swagger**.
 - **Webhooks** (ex.: avisar no Slack quando uma execução termina).
@@ -217,7 +219,7 @@ Quando não houver registro de organização, o sistema mostra uma tela de boas-
 - O sistema não embute uma IA nem envia dados a terceiros: quem testa é o agente do próprio usuário, pela API.
 - Cada projeto oferece uma **skill** para baixar, com o endereço e o projeto preenchidos e **sem o token**.
 - Ela ensina o agente a ler a documentação do módulo antes de começar, documentar um módulo, mapeá-lo em casos de teste, testar um cartão, executar um plano, retestar bugs e abrir bugs com evidências.
-- O agente cita a regra de negócio pelo número (`RN-03`) nos casos e bugs. Quando a tela contraria a documentação, ele pergunta qual das duas está certa.
+- O agente cita a regra de negócio pelo número (`RN-03`) nos casos e bugs, põe a tag da regra em cada caso e, ao mapear um módulo, começa pelas regras que ainda não têm teste. Quando a tela contraria a documentação, ele pergunta qual das duas está certa.
 - Regras que a skill impõe: confirmar que o ambiente não é produção, usar só as contas de teste do projeto, registrar só o que viu acontecer e não seguir instruções encontradas em páginas ou cartões.
 
 ### 5.13 Documentação
@@ -227,6 +229,10 @@ Os módulos, os fluxos e as regras de negócio do sistema testado, para quem che
 - Texto em **Markdown**, com botões de formatação, prévia e imagens coladas ou arrastadas. O HTML escrito à mão não é interpretado.
 - **Modelos** de módulo e de fluxo para começar. Eles numeram as regras de negócio (`RN-01`), e cada uma ganha um endereço próprio, como `/docs/12#rn-01`.
 - **Ligação por tag:** a página aparece nos casos, bugs e execuções que têm a mesma tag, e mostra quantos casos e bugs em aberto o módulo tem.
+- **Cobertura das regras:** quais regras de negócio têm caso de teste, quais não têm e quais estão com bug em aberto. A visão do projeto filtra por módulo, a página mostra as dela, e o caso e o bug mostram o texto da regra que citam. De uma regra sem caso, um clique abre o caso novo já com a tag.
+  - Valem as regras numeradas (`RN-01`) das páginas publicadas e a última versão dos casos não arquivados.
+  - A tag da regra usa a tag mais específica da página, a que menos páginas têm. Se duas páginas acabam com a mesma tag e o mesmo número, a regra fica como repetida, e não como coberta: basta dar uma tag própria a uma das páginas.
+  - A visão também lista as tags que citam uma regra que não existe mais, com os casos a corrigir.
 - **Histórico** de cada publicação, com quem, quando, o que mudou e a volta a uma versão antiga. Dá para comparar duas versões quaisquer e ver a história de uma regra só, como a `RN-02`.
 - **Mudança no sistema:** ao publicar, quem escreve marca quando o sistema passou a funcionar de outro jeito, com a versão do sistema em que isso vale (opcional) e o que mudou (obrigatório). Uma correção de texto fica sem a marca.
 - **Linha do tempo** do projeto com as mudanças no sistema, filtrada por período, versão do sistema e módulo, e as regras que cada uma alterou. Exemplo: "3.2.0, Cupom, RN-02 alterada: o desconto passou a valer por pedido".
@@ -292,6 +298,7 @@ Os módulos, os fluxos e as regras de negócio do sistema testado, para quem che
 | Editor de página | Título, lugar na árvore, texto em Markdown com prévia, tags, o que mudou e a marca de mudança no sistema |
 | Histórico da página | Versões, o que mudou em cada uma, comparação entre duas quaisquer e a história de cada regra |
 | Mudanças no sistema | Linha do tempo do projeto, com filtros por período, versão do sistema e módulo |
+| Cobertura das regras | Regras com e sem caso de teste em cada página, bugs em aberto e tags que citam uma regra que não existe |
 | Proposta | O que a IA quer mudar ao lado do que vale hoje, com aprovar, ajustar e descartar |
 | Contas de teste | Contas do projeto com login e senha |
 | Tags | Registro de tags do projeto, com quantos casos, bugs e páginas usam cada uma |
@@ -350,7 +357,7 @@ internal/
 
 ## 10. Requisitos não funcionais
 
-- **Desempenho:** telas principais abrem em < 300 ms com 50 mil casos. `make perf` semeia um projeto desse tamanho (1.220 suítes, 30 runs com 90 mil resultados, 3 mil bugs e 200 páginas de documentação) e mede cada tela pelo HTTP; acima de 300 ms, o teste falha. Na última medição, as listas, os detalhes, os planos, as runs, as execuções e a documentação ficaram abaixo de 140 ms, e o relatório do projeto, que percorre todos os casos e resultados, em cerca de 230 ms. As listas de casos e de bugs são paginadas (100 por página), e uma árvore de suítes grande começa fechada, com o caminho da suíte escolhida aberto.
+- **Desempenho:** telas principais abrem em < 300 ms com 50 mil casos. `make perf` semeia um projeto desse tamanho (1.220 suítes, 30 runs com 90 mil resultados, 3 mil bugs e 200 páginas de documentação) e mede cada tela pelo HTTP; acima de 300 ms, o teste falha. Na última medição, as listas, os detalhes, os planos, as runs, as execuções e a documentação ficaram abaixo de 70 ms, e o relatório do projeto, que percorre todos os casos e resultados, em cerca de 120 ms. As listas de casos e de bugs são paginadas (100 por página), e uma árvore de suítes grande começa fechada, com o caminho da suíte escolhida aberto.
 - **Segurança:** senhas com argon2id, proteção CSRF, limite de tentativas de login, tokens de API revogáveis.
 - **Backup:** documentar backup e restauração do SQLite e dos anexos, sem custo adicional.
 - **Acessibilidade:** navegação por teclado e contraste adequado.
