@@ -97,16 +97,60 @@ location / {
 ## E-mail
 
 Opcional. Sem e-mail, o Root gera uma senha temporária para quem esqueceu a sua.
-Com e-mail, aparece o "Esqueci minha senha" na tela de login.
+Com e-mail:
+
+- aparece o "Esqueci minha senha" na tela de login. Ele também precisa de
+  `BATATA_URL`, porque a mensagem leva um link para o sistema;
+- cada pessoa pode ligar a [confirmação em duas etapas](#confirmação-em-duas-etapas).
 
 | Variável | Exemplo |
 |---|---|
 | `BATATA_SMTP_HOST` | `smtp.exemplo.com:587` |
 | `BATATA_SMTP_USER` | `tcms@suaempresa.com` |
-| `BATATA_SMTP_PASSWORD` | a senha ou chave do provedor |
+| `BATATA_SMTP_PASSWORD` | a senha, ou a chave do provedor |
 | `BATATA_SMTP_FROM` | `Batata TCMS <tcms@suaempresa.com>` |
 
-`BATATA_URL` também é necessária, porque o e-mail leva um link para o sistema.
+No Docker, elas vão no `.env`. No systemd, guarde-as em `/etc/batata.env`, legível
+só pelo root, com o remetente entre aspas, e aponte o arquivo no serviço com
+`EnvironmentFile=/etc/batata.env`.
+
+Qualquer servidor SMTP serve. Nos provedores mais comuns:
+
+| Provedor | `BATATA_SMTP_HOST` | `BATATA_SMTP_USER` | `BATATA_SMTP_PASSWORD` |
+|---|---|---|---|
+| [Resend](https://resend.com/docs/send-with-smtp) | `smtp.resend.com:587` | `resend` | a API key |
+| [SendGrid](https://www.twilio.com/docs/sendgrid/for-developers/sending-email/integrating-with-the-smtp-api) | `smtp.sendgrid.net:587` | `apikey` | a API key |
+| [Brevo](https://developers.brevo.com/docs/node-smtp-relay-example) | `smtp-relay.brevo.com:587` | o login da página SMTP & API | a chave SMTP |
+| [Gmail](https://support.google.com/accounts/answer/185833) | `smtp.gmail.com:587` | o seu endereço | uma [senha de app](https://myaccount.google.com/apppasswords) |
+
+Em Resend, SendGrid e Brevo, o endereço de `BATATA_SMTP_FROM` precisa ser de um
+domínio ou remetente verificado no provedor.
+
+Depois de configurar, envie uma mensagem de teste. Se o servidor recusar, o motivo
+aparece na hora:
+
+```bash
+# Docker
+docker compose up -d
+docker compose exec batata /batata test-email voce@suaempresa.com
+
+# Binário
+sudo sh -c 'set -a; . /etc/batata.env; batata test-email voce@suaempresa.com'
+```
+
+### Confirmação em duas etapas
+
+Depois da senha, o sistema pede um código de 6 números enviado para o e-mail da
+pessoa. Cada um liga a sua em **Minha conta**. O Root pode exigir de todos em
+**Organização**, depois de ligar a dele: assim ele confirma que os e-mails estão
+chegando.
+
+Se os e-mails pararem de chegar, quem usa a segunda etapa não entra. Tire
+`BATATA_SMTP_HOST` e suba o sistema de novo: enquanto isso, só a senha é pedida.
+Depois de acertar o envio, volte a variável, e a proteção volta junto.
+
+Os tokens de API continuam valendo sem o código. Revogue os que não usa em **Minha
+conta → Tokens de API**.
 
 ## Atualizar
 
@@ -169,7 +213,9 @@ garantia de nada.
 ## Perdi a senha do Root
 
 Sem argumento, o comando lista as contas. Com o e-mail, gera uma senha
-temporária, e a troca é obrigatória no próximo login.
+temporária, e a troca é obrigatória no próximo login. Se a conta também pede o
+código por e-mail e você não recebe mais nesse endereço, veja a
+[confirmação em duas etapas](#confirmação-em-duas-etapas).
 
 ```bash
 # Docker

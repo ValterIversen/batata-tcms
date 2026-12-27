@@ -84,6 +84,10 @@ func run(log *slog.Logger) error {
 		if cfg.BaseURL == "" {
 			log.Warn("SMTP configurado sem BATATA_URL: a recuperação de senha por e-mail fica desligada")
 		}
+	} else if inUse, err := st.TwoFactorInUse(context.Background()); err != nil {
+		return err
+	} else if inUse {
+		log.Warn("sem BATATA_SMTP_HOST, a confirmação em duas etapas fica suspensa: só a senha é pedida")
 	}
 
 	sessions := auth.NewManager(st, cfg.SessionTTL, cfg.SecureCookie)
@@ -146,6 +150,10 @@ func cleanupLoop(ctx context.Context, st *store.Store, log *slog.Logger) {
 		}
 		if err := st.DeleteExpiredPasswordResets(ctx, now); err != nil {
 			log.Warn("falha ao limpar pedidos de recuperação de senha", "erro", err)
+		}
+		// Uma hora cobre a validade do código e a contagem dos envios recentes.
+		if err := st.DeleteOldLoginCodes(ctx, now.Add(-time.Hour)); err != nil {
+			log.Warn("falha ao limpar códigos de entrada", "erro", err)
 		}
 	}
 

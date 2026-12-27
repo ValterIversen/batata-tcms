@@ -71,8 +71,11 @@ Quando não houver registro de organização, o sistema mostra uma tela de boas-
 
 - O Root, ou quem gerencia um projeto, **cria o usuário e o sistema gera uma senha temporária**, exibida na tela para ser repassada pelo canal que quiser. Pela tela do projeto, a pessoa já entra nele com o perfil escolhido.
 - No primeiro login, a troca de senha é obrigatória.
-- **SMTP é opcional.** Configurado, habilita recuperação de senha por e-mail; sem ele, o Root redefine a senha manualmente.
-- Login apenas por **e-mail e senha**, sem integração com outras plataformas.
+- **SMTP é opcional.** Configurado, habilita a recuperação de senha e a confirmação em duas etapas; sem ele, o Root redefine a senha manualmente.
+- Login por **e-mail e senha**, sem integração com outras plataformas.
+- **Confirmação em duas etapas por e-mail.** Depois da senha, o sistema pede um código de 6 números, que vale por 10 minutos e uma vez só. Cada um liga a sua, confirmando um código; o Root pode exigir de todos. Senha e código dividem o mesmo limite de 5 erros em 15 minutos, e uma conta recebe no máximo 5 códigos nesse tempo.
+- Sem SMTP, a segunda etapa fica suspensa e só a senha é pedida, com um aviso no log: é a saída quando o envio de e-mails para de funcionar.
+- Trocar o próprio e-mail pede a senha atual, porque ele recebe o link de recuperação e o código. Com a segunda etapa ligada, o endereço novo precisa ser confirmado com outro código.
 
 ---
 
@@ -309,7 +312,8 @@ Os módulos, os fluxos e as regras de negócio do sistema testado, para quem che
 | Tela | Conteúdo principal |
 |---|---|
 | Primeiro acesso | Configuração da organização e criação do Root |
-| Login | E-mail e senha; troca obrigatória da senha temporária |
+| Login | E-mail e senha, o código da segunda etapa e a troca obrigatória da senha temporária |
+| Minha conta | Dados da pessoa, senha, confirmação em duas etapas e tokens de API |
 | Dashboard | Execuções em andamento, bugs abertos recentes, atalhos |
 | Casos de teste | Árvore de suítes à esquerda; detalhes e passos ao centro e à direita |
 | Planos de teste | Lista e montagem do plano, com escolha das versões |
@@ -383,7 +387,7 @@ internal/
 ## 10. Requisitos não funcionais
 
 - **Desempenho:** telas principais abrem em < 300 ms com 50 mil casos. `make perf` semeia um projeto desse tamanho (1.220 suítes, 30 runs com 90 mil resultados, 3 mil bugs e 200 páginas de documentação) e mede cada tela pelo HTTP; acima de 300 ms, o teste falha. Na última medição, as listas, os detalhes, os planos, as runs, as execuções e a documentação ficaram abaixo de 70 ms, e o relatório do projeto, que percorre todos os casos e resultados, em cerca de 120 ms. As listas de casos e de bugs são paginadas (100 por página), e uma árvore de suítes grande começa fechada, com o caminho da suíte escolhida aberto.
-- **Segurança:** senhas com argon2id, proteção CSRF, limite de tentativas de login, tokens de API revogáveis.
+- **Segurança:** senhas com argon2id, confirmação em duas etapas por e-mail, proteção CSRF, limite de tentativas de login, tokens de API revogáveis.
 - **Backup:** documentar backup e restauração do SQLite e dos anexos, sem custo adicional.
 - **Acessibilidade:** navegação por teclado e contraste adequado.
 - **Testes:** unitários nos services e E2E (Playwright) nos fluxos principais.

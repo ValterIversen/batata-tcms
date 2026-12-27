@@ -193,17 +193,27 @@ type LoginAttempt struct {
 	At    int64
 }
 
+type LoginCode struct {
+	TokenHash string
+	UserID    int64
+	Purpose   string
+	CodeHash  string
+	ExpiresAt int64
+	CreatedAt int64
+}
+
 type Organization struct {
-	ID             int64
-	Name           string
-	Logo           []byte
-	LogoMime       sql.NullString
-	ColorPrimary   string
-	ColorSecondary string
-	ColorAccent    string
-	DefaultLocale  string
-	CreatedAt      int64
-	UpdatedAt      int64
+	ID               int64
+	Name             string
+	Logo             []byte
+	LogoMime         sql.NullString
+	ColorPrimary     string
+	ColorSecondary   string
+	ColorAccent      string
+	DefaultLocale    string
+	CreatedAt        int64
+	UpdatedAt        int64
+	RequireTwoFactor int64
 }
 
 type PasswordReset struct {
@@ -343,6 +353,7 @@ type User struct {
 	Active             int64
 	CreatedAt          int64
 	UpdatedAt          int64
+	TwoFactor          int64
 }
 
 type Webhook struct {

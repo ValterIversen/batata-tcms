@@ -16,7 +16,7 @@ INSERT INTO organization (
     color_primary, color_secondary, color_accent,
     default_locale, created_at, updated_at
 ) VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-RETURNING id, name, logo, logo_mime, color_primary, color_secondary, color_accent, default_locale, created_at, updated_at
+RETURNING id, name, logo, logo_mime, color_primary, color_secondary, color_accent, default_locale, created_at, updated_at, require_two_factor
 `
 
 type CreateOrganizationParams struct {
@@ -55,12 +55,13 @@ func (q *Queries) CreateOrganization(ctx context.Context, arg CreateOrganization
 		&i.DefaultLocale,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.RequireTwoFactor,
 	)
 	return i, err
 }
 
 const getOrganization = `-- name: GetOrganization :one
-SELECT id, name, logo, logo_mime, color_primary, color_secondary, color_accent, default_locale, created_at, updated_at FROM organization WHERE id = 1
+SELECT id, name, logo, logo_mime, color_primary, color_secondary, color_accent, default_locale, created_at, updated_at, require_two_factor FROM organization WHERE id = 1
 `
 
 func (q *Queries) GetOrganization(ctx context.Context) (Organization, error) {
@@ -77,6 +78,7 @@ func (q *Queries) GetOrganization(ctx context.Context) (Organization, error) {
 		&i.DefaultLocale,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.RequireTwoFactor,
 	)
 	return i, err
 }
@@ -92,6 +94,32 @@ func (q *Queries) OrganizationExists(ctx context.Context) (int64, error) {
 	return count, err
 }
 
+const setRequireTwoFactor = `-- name: SetRequireTwoFactor :exec
+UPDATE organization SET require_two_factor = ?, updated_at = ? WHERE id = 1
+`
+
+type SetRequireTwoFactorParams struct {
+	RequireTwoFactor int64
+	UpdatedAt        int64
+}
+
+func (q *Queries) SetRequireTwoFactor(ctx context.Context, arg SetRequireTwoFactorParams) error {
+	_, err := q.db.ExecContext(ctx, setRequireTwoFactor, arg.RequireTwoFactor, arg.UpdatedAt)
+	return err
+}
+
+const twoFactorInUse = `-- name: TwoFactorInUse :one
+SELECT CAST(EXISTS (SELECT 1 FROM users WHERE two_factor = 1)
+    OR EXISTS (SELECT 1 FROM organization WHERE require_two_factor = 1) AS INTEGER)
+`
+
+func (q *Queries) TwoFactorInUse(ctx context.Context) (int64, error) {
+	row := q.db.QueryRowContext(ctx, twoFactorInUse)
+	var column_1 int64
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const updateOrganization = `-- name: UpdateOrganization :one
 UPDATE organization SET
     name = ?,
@@ -101,7 +129,7 @@ UPDATE organization SET
     default_locale = ?,
     updated_at = ?
 WHERE id = 1
-RETURNING id, name, logo, logo_mime, color_primary, color_secondary, color_accent, default_locale, created_at, updated_at
+RETURNING id, name, logo, logo_mime, color_primary, color_secondary, color_accent, default_locale, created_at, updated_at, require_two_factor
 `
 
 type UpdateOrganizationParams struct {
@@ -134,6 +162,7 @@ func (q *Queries) UpdateOrganization(ctx context.Context, arg UpdateOrganization
 		&i.DefaultLocale,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.RequireTwoFactor,
 	)
 	return i, err
 }

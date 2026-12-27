@@ -10,7 +10,7 @@ services:
       BATATA_URL: ${BATATA_URL:-}
       # Fuso das datas exibidas.
       TZ: ${TZ:-America/Sao_Paulo}
-      # E-mail opcional, para quem esquece a senha.
+      # E-mail opcional, para recuperar a senha e confirmar a entrada.
       BATATA_SMTP_HOST: ${BATATA_SMTP_HOST:-}
       BATATA_SMTP_USER: ${BATATA_SMTP_USER:-}
       BATATA_SMTP_PASSWORD: ${BATATA_SMTP_PASSWORD:-}

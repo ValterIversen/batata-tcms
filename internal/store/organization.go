@@ -69,6 +69,19 @@ func (s *Store) UpdateOrganizationLogo(ctx context.Context, logo []byte, mime st
 	}))
 }
 
+func (s *Store) SetRequireTwoFactor(ctx context.Context, on bool, now time.Time) error {
+	return translate(s.q.SetRequireTwoFactor(ctx, sqlcgen.SetRequireTwoFactorParams{
+		RequireTwoFactor: boolToInt(on),
+		UpdatedAt:        now.Unix(),
+	}))
+}
+
+// TwoFactorInUse diz se alguma conta depende da confirmação em duas etapas.
+func (s *Store) TwoFactorInUse(ctx context.Context) (bool, error) {
+	inUse, err := s.q.TwoFactorInUse(ctx)
+	return intToBool(inUse), translate(err)
+}
+
 // OrganizationLogo devolve os bytes da logo para serem servidos diretamente.
 func (s *Store) OrganizationLogo(ctx context.Context) ([]byte, string, error) {
 	row, err := s.q.GetOrganization(ctx)
@@ -83,15 +96,16 @@ func (s *Store) OrganizationLogo(ctx context.Context) ([]byte, string, error) {
 
 func orgFromRow(row sqlcgen.Organization) domain.Organization {
 	return domain.Organization{
-		Name:           row.Name,
-		HasLogo:        len(row.Logo) > 0,
-		LogoMime:       row.LogoMime.String,
-		ColorPrimary:   row.ColorPrimary,
-		ColorSecondary: row.ColorSecondary,
-		ColorAccent:    row.ColorAccent,
-		DefaultLocale:  row.DefaultLocale,
-		CreatedAt:      toTime(row.CreatedAt),
-		UpdatedAt:      toTime(row.UpdatedAt),
+		Name:             row.Name,
+		HasLogo:          len(row.Logo) > 0,
+		LogoMime:         row.LogoMime.String,
+		ColorPrimary:     row.ColorPrimary,
+		ColorSecondary:   row.ColorSecondary,
+		ColorAccent:      row.ColorAccent,
+		DefaultLocale:    row.DefaultLocale,
+		RequireTwoFactor: intToBool(row.RequireTwoFactor),
+		CreatedAt:        toTime(row.CreatedAt),
+		UpdatedAt:        toTime(row.UpdatedAt),
 	}
 }
 

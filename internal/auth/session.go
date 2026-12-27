@@ -15,7 +15,13 @@ const (
 	SessionCookie = "batata_session"
 	CSRFCookie    = "batata_csrf"
 	CSRFField     = "_csrf"
+	// CodeCookie guarda o pedido de código de quem está confirmando o e-mail.
+	CodeCookie = "batata_code"
 )
+
+// codeCookieTTL passa da validade do código de propósito: quem demora precisa
+// ler que ele venceu, e não voltar ao começo sem explicação.
+const codeCookieTTL = time.Hour
 
 type ctxKey int
 
@@ -53,6 +59,21 @@ func (m *Manager) Start(ctx context.Context, w http.ResponseWriter, r *http.Requ
 	m.setCookie(w, SessionCookie, id, expires, true)
 	return nil
 }
+
+// SetCode guarda no navegador o pedido de código, até ele ser digitado.
+func (m *Manager) SetCode(w http.ResponseWriter, token string) {
+	m.setCookie(w, CodeCookie, token, time.Now().UTC().Add(codeCookieTTL), true)
+}
+
+// Code devolve o pedido de código deste navegador, ou vazio.
+func (m *Manager) Code(r *http.Request) string {
+	if c, err := r.Cookie(CodeCookie); err == nil {
+		return c.Value
+	}
+	return ""
+}
+
+func (m *Manager) ClearCode(w http.ResponseWriter) { m.clearCookie(w, CodeCookie) }
 
 // End encerra a sessão atual e limpa os cookies.
 func (m *Manager) End(ctx context.Context, w http.ResponseWriter, r *http.Request) error {
@@ -133,7 +154,7 @@ func (m *Manager) clearCookie(w http.ResponseWriter, name string) {
 		Value:    "",
 		Path:     "/",
 		MaxAge:   -1,
-		HttpOnly: name == SessionCookie,
+		HttpOnly: name != CSRFCookie,
 		Secure:   m.secure,
 		SameSite: http.SameSiteLaxMode,
 	})

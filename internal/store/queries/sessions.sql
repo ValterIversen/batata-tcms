@@ -17,12 +17,8 @@ DELETE FROM sessions WHERE user_id = ?;
 -- name: DeleteExpiredSessions :exec
 DELETE FROM sessions WHERE expires_at <= ?;
 
--- name: RecordLoginAttempt :exec
-INSERT INTO login_attempts (email, ip, at) VALUES (?, ?, ?);
-
--- name: CountRecentLoginAttempts :one
-SELECT COUNT(*) FROM login_attempts
-WHERE lower(email) = lower(?) AND at > ?;
+-- name: DeleteLoginAttempt :exec
+DELETE FROM login_attempts WHERE id = ?;
 
 -- name: ClearLoginAttempts :exec
 DELETE FROM login_attempts WHERE lower(email) = lower(?);
@@ -44,3 +40,21 @@ DELETE FROM password_resets WHERE user_id = ?;
 
 -- name: DeleteExpiredPasswordResets :exec
 DELETE FROM password_resets WHERE expires_at <= ?;
+
+-- name: CreateLoginCode :exec
+INSERT INTO login_codes (token_hash, user_id, purpose, code_hash, expires_at, created_at) VALUES (?, ?, ?, ?, ?, ?);
+
+-- name: GetLoginCode :one
+SELECT * FROM login_codes WHERE token_hash = ? AND expires_at > ?;
+
+-- name: CountRecentLoginCodes :one
+SELECT COUNT(*) FROM login_codes WHERE user_id = ? AND created_at > ?;
+
+-- name: DeleteLoginCode :exec
+DELETE FROM login_codes WHERE token_hash = ?;
+
+-- name: DeleteUserLoginCodes :exec
+DELETE FROM login_codes WHERE user_id = ?;
+
+-- name: DeleteOldLoginCodes :exec
+DELETE FROM login_codes WHERE created_at <= ?;

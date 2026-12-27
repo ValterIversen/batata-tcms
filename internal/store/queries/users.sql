@@ -34,6 +34,9 @@ UPDATE users SET
     updated_at = ?
 WHERE id = ?;
 
+-- name: SetUserTwoFactor :exec
+UPDATE users SET two_factor = ?, updated_at = ? WHERE id = ?;
+
 -- name: SetUserActive :exec
 UPDATE users SET active = ?, updated_at = ? WHERE id = ?;
 

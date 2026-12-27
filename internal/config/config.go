@@ -17,7 +17,8 @@ type Config struct {
 	SessionTTL   time.Duration
 	SecureCookie bool
 
-	// E-mail é opcional; serve para recuperar a senha.
+	// E-mail é opcional; serve para recuperar a senha e para a confirmação em duas
+	// etapas.
 	SMTPHost     string
 	SMTPUser     string
 	SMTPPassword string

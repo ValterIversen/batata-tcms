@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { openMailbox } from './correio.js';
 
 // A jornada inteira de um time, na ordem em que ela acontece: instalar, escrever
 // casos, executar, abrir bug e entregar o relatório.
@@ -8,9 +9,11 @@ const email = 'root@batata.test';
 const password = 'senha-super-secreta';
 
 let page;
+let mailbox;
 const problems = [];
 
 test.beforeAll(async ({ browser }) => {
+  mailbox = openMailbox(process.env.E2E_SMTP_PORT);
   page = await browser.newPage();
   page.on('pageerror', (error) => problems.push(`${page.url()}: ${error.message}`));
   page.on('response', (response) => {
@@ -20,6 +23,7 @@ test.beforeAll(async ({ browser }) => {
 });
 
 test.afterAll(() => {
+  mailbox.close();
   expect(problems, 'erros de JavaScript ou do servidor').toEqual([]);
 });
 
@@ -304,5 +308,30 @@ test('sai e entra de novo', async () => {
   await page.locator('[name=email]').fill(email);
   await page.locator('[name=password]').fill(password);
   await page.getByRole('button', { name: 'Entrar' }).click();
+  await expect(page.getByRole('heading', { name: 'Olá, Ana' })).toBeVisible();
+});
+
+test('liga a confirmação em duas etapas e entra com o código do e-mail', async () => {
+  const typeCode = async (button) => {
+    await expect(page.getByText('Enviamos um código de 6 números')).toBeVisible();
+    await page.getByLabel('Código').fill(mailbox.messages.at(-1).match(/^\d{6}$/m)[0]);
+    await page.getByRole('button', { name: button, exact: true }).click();
+  };
+
+  await page.goto('/account');
+  await page.getByRole('button', { name: 'Ligar', exact: true }).click();
+  await typeCode('Ligar');
+  await expect(page.getByText('Confirmação em duas etapas ligada.')).toBeVisible();
+
+  // Só quem muda o e-mail precisa confirmar a senha.
+  await expect(page.getByLabel('Senha atual')).toBeHidden();
+  await page.getByLabel('E-mail').fill('outro@batata.test');
+  await expect(page.getByLabel('Senha atual')).toBeVisible();
+
+  await page.getByRole('button', { name: 'Sair' }).click();
+  await page.locator('[name=email]').fill(email);
+  await page.locator('[name=password]').fill(password);
+  await page.getByRole('button', { name: 'Entrar' }).click();
+  await typeCode('Entrar');
   await expect(page.getByRole('heading', { name: 'Olá, Ana' })).toBeVisible();
 });

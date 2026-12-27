@@ -10,6 +10,7 @@ import (
 
 	"github.com/valteriversen/batata-tcms/internal/config"
 	"github.com/valteriversen/batata-tcms/internal/domain"
+	"github.com/valteriversen/batata-tcms/internal/mail"
 	"github.com/valteriversen/batata-tcms/internal/service"
 	"github.com/valteriversen/batata-tcms/internal/store"
 )
@@ -21,6 +22,7 @@ Uso:
   batata reset-password            Lista as contas desta instalação
   batata reset-password <e-mail>   Gera uma senha temporária para a conta
   batata backup <arquivo>          Salva o banco e os anexos em um .tar.gz ("-" para a saída padrão)
+  batata test-email <e-mail>       Envia uma mensagem de teste com o SMTP configurado
   batata version                   Mostra a versão
 
 O banco usado é o de BATATA_DATA_DIR (padrão: ./data).
@@ -58,6 +60,17 @@ func runCommand(args []string, stdout, stderr io.Writer) int {
 			fmt.Fprintln(stderr, "erro:", err)
 			return 1
 		}
+		return 0
+	case "test-email":
+		if len(args) != 2 {
+			fmt.Fprint(stderr, usage)
+			return 2
+		}
+		if err := testEmail(config.Load(), args[1]); err != nil {
+			fmt.Fprintln(stderr, "erro:", err)
+			return 1
+		}
+		fmt.Fprintf(stdout, "Mensagem enviada para %s. Confira se chegou, inclusive no spam.\n", args[1])
 		return 0
 	default:
 		fmt.Fprintf(stderr, "comando desconhecido: %s\n\n%s", args[0], usage)
@@ -97,7 +110,30 @@ func resetPassword(ctx context.Context, cfg config.Config, email string, out io.
 	if !user.Active {
 		fmt.Fprintln(out, "Atenção: a conta está desativada. O Root precisa reativá-la em Usuários.")
 	}
+
+	org, err := st.GetOrganization(ctx)
+	if err != nil {
+		return err
+	}
+	if cfg.SMTPHost != "" && (user.TwoFactor || org.RequireTwoFactor) {
+		fmt.Fprintln(out, "Depois da senha, o sistema pede o código enviado por e-mail. Se a pessoa não")
+		fmt.Fprintln(out, "recebe mais nesse endereço, suba o sistema sem BATATA_SMTP_HOST para trocá-lo:")
+		fmt.Fprintln(out, "enquanto isso, só a senha é pedida.")
+	}
 	return nil
+}
+
+// testEmail envia uma mensagem com o SMTP do ambiente. Assim o erro do servidor
+// aparece na hora de configurar, e não quando alguém espera pelo código.
+func testEmail(cfg config.Config, to string) error {
+	if cfg.SMTPHost == "" {
+		return errors.New("o envio de e-mails está desligado; configure BATATA_SMTP_HOST")
+	}
+	mailer, err := mail.New(cfg.SMTPHost, cfg.SMTPUser, cfg.SMTPPassword, cfg.SMTPFrom)
+	if err != nil {
+		return err
+	}
+	return mailer.Send(to, "Teste do Batata TCMS", "O envio de e-mails do Batata TCMS está funcionando.\n")
 }
 
 func listAccounts(ctx context.Context, st *store.Store, out io.Writer) error {

@@ -216,7 +216,7 @@ func demo(t *testing.T, svc *service.Services, root domain.User) (domain.Project
 }
 
 // Chave de tradução que escapou para a tela, como "cases.title".
-var rawKey = regexp.MustCompile(`>\s*(month|count|cases|suites|runs|plans|bugs|bugstatus|exec|docs|reports|common|nav|dashboard|err|login|account|accounts|agent|import|sheet|status|event|tags|rules|perm|profiles)\.[a-z_.]+\s*<`)
+var rawKey = regexp.MustCompile(`>\s*(month|count|cases|suites|runs|plans|bugs|bugstatus|exec|docs|reports|common|nav|dashboard|err|login|account|accounts|agent|import|sheet|status|event|tags|rules|perm|profiles|twofactor)\.[a-z_.]+\s*<`)
 
 func TestEveryPageRenders(t *testing.T) {
 	svc, root, b := newSite(t)

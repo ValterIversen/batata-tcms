@@ -3,12 +3,14 @@ package main
 import (
 	"bytes"
 	"context"
+	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/valteriversen/batata-tcms/internal/service"
 	"github.com/valteriversen/batata-tcms/internal/store"
@@ -134,5 +136,60 @@ func TestBackupCommand(t *testing.T) {
 	t.Setenv("BATATA_DATA_DIR", restored)
 	if code, out, stderr := execute("reset-password"); code != 0 || !strings.Contains(out, "root@batata.test") {
 		t.Errorf("o banco restaurado deveria abrir: %q %q", out, stderr)
+	}
+}
+
+func TestTestEmailCommand(t *testing.T) {
+	t.Setenv("BATATA_SMTP_HOST", "")
+	if code, _, stderr := execute("test-email", "eu@batata.test"); code != 1 || !strings.Contains(stderr, "BATATA_SMTP_HOST") {
+		t.Errorf("sem SMTP: código %d, stderr %q", code, stderr)
+	}
+	if code, _, stderr := execute("test-email"); code != 2 || !strings.Contains(stderr, "Uso:") {
+		t.Errorf("sem destinatário: código %d, stderr %q", code, stderr)
+	}
+
+	// Uma porta que acabou de fechar: o erro da conexão precisa aparecer.
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	listener.Close()
+	t.Setenv("BATATA_SMTP_HOST", listener.Addr().String())
+	t.Setenv("BATATA_SMTP_FROM", "tcms@batata.test")
+	if code, _, stderr := execute("test-email", "eu@batata.test"); code != 1 || !strings.Contains(stderr, "conectar ao SMTP") {
+		t.Errorf("servidor fora do ar: código %d, stderr %q", code, stderr)
+	}
+}
+
+// Quem recupera o acesso pelo servidor precisa saber que falta a segunda etapa.
+func TestResetPasswordMentionsTheCode(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	t.Setenv("BATATA_DATA_DIR", dir)
+	t.Setenv("BATATA_SMTP_HOST", "")
+
+	db, err := store.Open(filepath.Join(dir, "batata.db"))
+	if err != nil {
+		t.Fatalf("abrir banco: %v", err)
+	}
+	defer db.Close()
+	st := store.New(db)
+	root, err := service.New(st).Setup(ctx, service.SetupInput{
+		OrgName: "Batata QA", ColorPrimary: "#2563eb", ColorSecondary: "#0f172a", ColorAccent: "#16a34a",
+		Locale: "pt-BR", RootName: "Valter", RootEmail: "root@batata.test", RootPassword: "senha-super-secreta",
+	})
+	if err != nil {
+		t.Fatalf("Setup: %v", err)
+	}
+	if err := st.SetUserTwoFactor(ctx, root.ID, true, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, out, _ := execute("reset-password", root.Email); strings.Contains(out, "código") {
+		t.Errorf("sem SMTP, só a senha é pedida: %q", out)
+	}
+	t.Setenv("BATATA_SMTP_HOST", "smtp.batata.test")
+	if _, out, _ := execute("reset-password", root.Email); !strings.Contains(out, "código enviado por e-mail") {
+		t.Errorf("faltou avisar da segunda etapa: %q", out)
 	}
 }

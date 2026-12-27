@@ -4,6 +4,7 @@ package mail
 
 import (
 	"bytes"
+	"crypto/rand"
 	"crypto/tls"
 	"encoding/base64"
 	"fmt"
@@ -11,6 +12,7 @@ import (
 	"net"
 	"net/mail"
 	"net/smtp"
+	"strings"
 	"time"
 )
 
@@ -115,6 +117,12 @@ func (s *Sender) dial() (*smtp.Client, error) {
 		conn.Close()
 		return nil, fmt.Errorf("iniciar SMTP: %w", err)
 	}
+	// Sem isto, o cliente se apresenta como "localhost", que alguns servidores
+	// recusam.
+	if err := client.Hello(domainOf(s.from)); err != nil {
+		client.Close()
+		return nil, fmt.Errorf("iniciar SMTP: %w", err)
+	}
 	if ok, _ := client.Extension("STARTTLS"); ok {
 		if err := client.StartTLS(tlsConfig); err != nil {
 			client.Close()
@@ -122,6 +130,10 @@ func (s *Sender) dial() (*smtp.Client, error) {
 		}
 	}
 	return client, nil
+}
+
+func domainOf(address *mail.Address) string {
+	return address.Address[strings.LastIndexByte(address.Address, '@')+1:]
 }
 
 // message monta a mensagem. O corpo vai em base64, o que preserva os acentos e
@@ -132,6 +144,10 @@ func message(from, to *mail.Address, subject, body string, now time.Time) []byte
 	fmt.Fprintf(&buf, "To: %s\r\n", to)
 	fmt.Fprintf(&buf, "Subject: %s\r\n", mime.QEncoding.Encode("utf-8", subject))
 	fmt.Fprintf(&buf, "Date: %s\r\n", now.Format(time.RFC1123Z))
+	// Sem identificador, a mensagem cai mais fácil no spam. O outro cabeçalho
+	// evita respostas automáticas, como a de férias.
+	fmt.Fprintf(&buf, "Message-ID: <%s@%s>\r\n", rand.Text(), domainOf(from))
+	buf.WriteString("Auto-Submitted: auto-generated\r\n")
 	buf.WriteString("MIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: base64\r\n\r\n")
 
 	encoded := base64.StdEncoding.EncodeToString([]byte(body))

@@ -129,34 +129,58 @@ func (s *Services) ListAssignableUsers(ctx context.Context, actor domain.User, p
 	return active, nil
 }
 
-// UpdateUser altera nome, e-mail, idioma e tema. Cada um muda os próprios dados;
-// o Root, os de qualquer um.
-func (s *Services) UpdateUser(ctx context.Context, actor domain.User, userID int64, name, email, locale, theme string) (domain.User, error) {
-	if !actor.IsRoot && actor.ID != userID {
+// UserInput são os dados editáveis de uma conta.
+type UserInput struct {
+	Name   string
+	Email  string
+	Locale string
+	Theme  string
+	// Password é a senha atual, pedida a quem troca o próprio e-mail.
+	Password string
+}
+
+// UpdateUser altera os dados de uma conta. Cada um muda os próprios; o Root, os
+// de qualquer um.
+//
+// O e-mail é a chave da conta: recebe o link que redefine a senha e o código da
+// segunda etapa. Por isso, trocar o próprio exige a senha atual e desliga a
+// segunda etapa até o endereço novo ser confirmado: com um erro de digitação, a
+// pessoa ficaria do lado de fora.
+func (s *Services) UpdateUser(ctx context.Context, actor domain.User, userID int64, in UserInput) (domain.User, error) {
+	own := actor.ID == userID
+	if !actor.IsRoot && !own {
 		return domain.User{}, domain.ErrForbidden
 	}
 
-	name = strings.TrimSpace(name)
-	email = strings.TrimSpace(email)
+	in.Name = strings.TrimSpace(in.Name)
+	in.Email = strings.TrimSpace(in.Email)
 
 	v := &domain.ValidationError{}
-	if name == "" {
+	if in.Name == "" {
 		v.Add("name", "err.required")
 	}
-	if !domain.ValidEmail(email) {
+	if !domain.ValidEmail(in.Email) {
 		v.Add("email", "err.email")
 	}
-	if !domain.ValidLocale(locale) {
-		locale = "pt-BR"
+	if !domain.ValidLocale(in.Locale) {
+		in.Locale = "pt-BR"
 	}
-	if !domain.ValidTheme(theme) {
-		theme = "system"
+	if !domain.ValidTheme(in.Theme) {
+		in.Theme = "system"
 	}
 	if err := v.OrNil(); err != nil {
 		return domain.User{}, err
 	}
 
-	user, err := s.store.UpdateUser(ctx, userID, name, email, locale, theme, s.now())
+	newEmail := own && !strings.EqualFold(in.Email, actor.Email)
+	if newEmail {
+		if err := s.checkOwnPassword(ctx, userID, in.Password); err != nil {
+			return domain.User{}, err
+		}
+	}
+
+	now := s.now()
+	user, err := s.store.UpdateUser(ctx, userID, in.Name, in.Email, in.Locale, in.Theme, now)
 	if err != nil {
 		if errors.Is(err, domain.ErrConflict) {
 			v := &domain.ValidationError{}
@@ -164,6 +188,13 @@ func (s *Services) UpdateUser(ctx context.Context, actor domain.User, userID int
 			return domain.User{}, v
 		}
 		return domain.User{}, err
+	}
+
+	if newEmail && user.TwoFactor {
+		user.TwoFactor = false
+		if err := s.store.SetUserTwoFactor(ctx, userID, false, now); err != nil {
+			return domain.User{}, err
+		}
 	}
 	return user, nil
 }

@@ -55,7 +55,7 @@ Tudo por variáveis de ambiente, todas opcionais:
 | `BATATA_URL` | vazio | URL pública; com `https://`, ativa cookies seguros |
 | `BATATA_SESSION_TTL` | `168h` | Duração da sessão |
 | `BATATA_SECURE_COOKIE` | conforme a URL | Força (ou desliga) o atributo Secure nos cookies |
-| `BATATA_SMTP_HOST` | vazio | Servidor de e-mail; liga o "Esqueci minha senha" ([detalhes](docs/DEPLOY.md#e-mail)) |
+| `BATATA_SMTP_HOST` | vazio | Servidor de e-mail; liga o "Esqueci minha senha" e a confirmação em duas etapas ([detalhes](docs/DEPLOY.md#e-mail)) |
 | `TZ` | do sistema | Fuso das datas exibidas, como `America/Sao_Paulo` |
 
 ## Funcionalidades
@@ -64,6 +64,7 @@ Tudo por variáveis de ambiente, todas opcionais:
 
 - [x] Configuração inicial da organização: nome, logo e paleta de 3 cores
 - [x] Usuários com senha temporária gerada pelo sistema (SMTP não é obrigatório)
+- [x] Confirmação em duas etapas por e-mail, opcional ou exigida de todos
 - [x] Perfis editáveis **por projeto**: comece com Dev, PO, QA e Gestor, e mude ou crie os seus
 - [x] Projetos com prefixo para IDs, arquivamento e exclusão
 - [x] Temas claro e escuro, em português e inglês

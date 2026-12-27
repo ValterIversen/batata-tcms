@@ -94,6 +94,9 @@ func (s *Server) Routes() http.Handler {
 		r.Post("/setup", s.handleSetupSubmit)
 		r.Get("/login", s.handleLoginForm)
 		r.Post("/login", s.handleLoginSubmit)
+		r.Get(loginCode.path, s.handleLoginCodeForm)
+		r.Post(loginCode.path, s.handleLoginCodeSubmit)
+		r.Post(loginCode.path+"/resend", s.handleCodeResend(loginCode))
 		r.Post("/logout", s.handleLogout)
 		r.Get("/forgot-password", s.handleForgotForm)
 		r.Post("/forgot-password", s.handleForgotSubmit)
@@ -110,6 +113,11 @@ func (s *Server) Routes() http.Handler {
 			r.Post("/account", s.handleAccountSubmit)
 			r.Get(passwordPath, s.handlePasswordForm)
 			r.Post(passwordPath, s.handlePasswordSubmit)
+			r.Get(enableCode.path, s.handleTwoFactorForm)
+			r.Post(enableCode.path, s.handleTwoFactorStart)
+			r.Post(enableCode.path+"/resend", s.handleCodeResend(enableCode))
+			r.Post(enableCode.path+"/enable", s.handleTwoFactorEnable)
+			r.Post(enableCode.path+"/disable", s.handleTwoFactorDisable)
 
 			r.Get("/account/tokens", s.handleTokenList)
 			r.Post("/account/tokens", s.handleTokenCreate)
@@ -284,6 +292,7 @@ func (s *Server) Routes() http.Handler {
 
 			r.With(auth.RequireRoot).Get("/organization", s.handleOrganizationForm)
 			r.With(auth.RequireRoot).Post("/organization", s.handleOrganizationSubmit)
+			r.With(auth.RequireRoot).Post("/organization/two-factor", s.handleTwoFactorRequire)
 
 			// Anexos são acessados por id, com a permissão resolvida a partir do
 			// projeto dono.

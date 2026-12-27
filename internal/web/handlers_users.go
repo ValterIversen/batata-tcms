@@ -74,6 +74,13 @@ func (s *Server) handleUserEdit(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// Os próprios dados ficam em Minha conta, que sabe pedir a senha para trocar o
+	// e-mail.
+	if id == p.User.ID {
+		http.Redirect(w, r, "/account", http.StatusSeeOther)
+		return
+	}
+
 	user, err := s.svc.Store().GetUser(r.Context(), id)
 	if err != nil {
 		s.fail(w, r, err)
@@ -106,7 +113,12 @@ func (s *Server) handleUserUpdate(w http.ResponseWriter, r *http.Request) {
 
 	form := view.FormFrom(formValues(r, "name", "email", "locale"))
 
-	if _, err := s.svc.UpdateUser(r.Context(), *p.User, id, form.Value("name"), form.Value("email"), form.Value("locale"), current.Theme); err != nil {
+	if _, err := s.svc.UpdateUser(r.Context(), *p.User, id, service.UserInput{
+		Name:   form.Value("name"),
+		Email:  form.Value("email"),
+		Locale: form.Value("locale"),
+		Theme:  current.Theme,
+	}); err != nil {
 		var verr *domain.ValidationError
 		if errors.As(err, &verr) {
 			s.render(w, r, view.UserFormPage(p, form.WithValidation(err), &current, nil))

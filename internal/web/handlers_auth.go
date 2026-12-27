@@ -87,6 +87,16 @@ func (s *Server) handleLoginSubmit(w http.ResponseWriter, r *http.Request) {
 	form := view.FormFrom(formValues(r, "email"))
 
 	user, err := s.svc.Authenticate(r.Context(), form.Value("email"), r.FormValue("password"), r.RemoteAddr)
+	if errors.Is(err, service.ErrNeedsCode) {
+		token, err := s.svc.SendLoginCode(r.Context(), user)
+		if err != nil {
+			s.failCode(w, r, err, codeScreen{path: "/login", restart: "/login"})
+			return
+		}
+		s.sessions.SetCode(w, token)
+		http.Redirect(w, r, loginCode.path, http.StatusSeeOther)
+		return
+	}
 	if err != nil {
 		page := s.page(w, r)
 		switch {
@@ -105,11 +115,15 @@ func (s *Server) handleLoginSubmit(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	s.enter(w, r, user)
+}
+
+// enter abre a sessão de quem passou por todas as etapas.
+func (s *Server) enter(w http.ResponseWriter, r *http.Request, user domain.User) {
 	if err := s.sessions.Start(r.Context(), w, r, user); err != nil {
 		s.fail(w, r, err)
 		return
 	}
-
 	if user.MustChangePassword {
 		http.Redirect(w, r, passwordPath, http.StatusSeeOther)
 		return

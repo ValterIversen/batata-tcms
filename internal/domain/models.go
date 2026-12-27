@@ -11,8 +11,10 @@ type Organization struct {
 	ColorSecondary string
 	ColorAccent    string
 	DefaultLocale  string
-	CreatedAt      time.Time
-	UpdatedAt      time.Time
+	// RequireTwoFactor exige a confirmação em duas etapas de todas as contas.
+	RequireTwoFactor bool
+	CreatedAt        time.Time
+	UpdatedAt        time.Time
 }
 
 type User struct {
@@ -24,8 +26,10 @@ type User struct {
 	Locale             string
 	Theme              string
 	Active             bool
-	CreatedAt          time.Time
-	UpdatedAt          time.Time
+	// TwoFactor diz que a pessoa ligou a confirmação em duas etapas.
+	TwoFactor bool
+	CreatedAt time.Time
+	UpdatedAt time.Time
 
 	// Via é o nome do token quando o usuário age pela API. Fica registrado no
 	// que ele criar, para separar o trabalho do pipeline ou da IA do trabalho

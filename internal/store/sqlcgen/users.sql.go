@@ -25,7 +25,7 @@ INSERT INTO users (
     email, name, password_hash, is_root, must_change_password,
     locale, theme, active, created_at, updated_at
 ) VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?, ?)
-RETURNING id, email, name, password_hash, is_root, must_change_password, locale, theme, active, created_at, updated_at
+RETURNING id, email, name, password_hash, is_root, must_change_password, locale, theme, active, created_at, updated_at, two_factor
 `
 
 type CreateUserParams struct {
@@ -65,6 +65,7 @@ func (q *Queries) CreateUser(ctx context.Context, arg CreateUserParams) (User, e
 		&i.Active,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.TwoFactor,
 	)
 	return i, err
 }
@@ -79,7 +80,7 @@ func (q *Queries) DeleteUser(ctx context.Context, id int64) error {
 }
 
 const getUser = `-- name: GetUser :one
-SELECT id, email, name, password_hash, is_root, must_change_password, locale, theme, active, created_at, updated_at FROM users WHERE id = ?
+SELECT id, email, name, password_hash, is_root, must_change_password, locale, theme, active, created_at, updated_at, two_factor FROM users WHERE id = ?
 `
 
 func (q *Queries) GetUser(ctx context.Context, id int64) (User, error) {
@@ -97,12 +98,13 @@ func (q *Queries) GetUser(ctx context.Context, id int64) (User, error) {
 		&i.Active,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.TwoFactor,
 	)
 	return i, err
 }
 
 const getUserByEmail = `-- name: GetUserByEmail :one
-SELECT id, email, name, password_hash, is_root, must_change_password, locale, theme, active, created_at, updated_at FROM users WHERE lower(email) = lower(?)
+SELECT id, email, name, password_hash, is_root, must_change_password, locale, theme, active, created_at, updated_at, two_factor FROM users WHERE lower(email) = lower(?)
 `
 
 func (q *Queries) GetUserByEmail(ctx context.Context, lower string) (User, error) {
@@ -120,12 +122,13 @@ func (q *Queries) GetUserByEmail(ctx context.Context, lower string) (User, error
 		&i.Active,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.TwoFactor,
 	)
 	return i, err
 }
 
 const listUsers = `-- name: ListUsers :many
-SELECT id, email, name, password_hash, is_root, must_change_password, locale, theme, active, created_at, updated_at FROM users ORDER BY name COLLATE NOCASE
+SELECT id, email, name, password_hash, is_root, must_change_password, locale, theme, active, created_at, updated_at, two_factor FROM users ORDER BY name COLLATE NOCASE
 `
 
 func (q *Queries) ListUsers(ctx context.Context) ([]User, error) {
@@ -149,6 +152,7 @@ func (q *Queries) ListUsers(ctx context.Context) ([]User, error) {
 			&i.Active,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.TwoFactor,
 		); err != nil {
 			return nil, err
 		}
@@ -178,6 +182,21 @@ func (q *Queries) SetUserActive(ctx context.Context, arg SetUserActiveParams) er
 	return err
 }
 
+const setUserTwoFactor = `-- name: SetUserTwoFactor :exec
+UPDATE users SET two_factor = ?, updated_at = ? WHERE id = ?
+`
+
+type SetUserTwoFactorParams struct {
+	TwoFactor int64
+	UpdatedAt int64
+	ID        int64
+}
+
+func (q *Queries) SetUserTwoFactor(ctx context.Context, arg SetUserTwoFactorParams) error {
+	_, err := q.db.ExecContext(ctx, setUserTwoFactor, arg.TwoFactor, arg.UpdatedAt, arg.ID)
+	return err
+}
+
 const updateUser = `-- name: UpdateUser :one
 UPDATE users SET
     name = ?,
@@ -186,7 +205,7 @@ UPDATE users SET
     theme = ?,
     updated_at = ?
 WHERE id = ?
-RETURNING id, email, name, password_hash, is_root, must_change_password, locale, theme, active, created_at, updated_at
+RETURNING id, email, name, password_hash, is_root, must_change_password, locale, theme, active, created_at, updated_at, two_factor
 `
 
 type UpdateUserParams struct {
@@ -220,6 +239,7 @@ func (q *Queries) UpdateUser(ctx context.Context, arg UpdateUserParams) (User, e
 		&i.Active,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.TwoFactor,
 	)
 	return i, err
 }

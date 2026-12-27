@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/pressly/goose/v3"
 
@@ -254,4 +255,36 @@ func TestProfilesMigrationConvertsRoles(t *testing.T) {
 	// Em inglês muda o nome do gestor, e sem leitores o quinto perfil não aparece.
 	db, _ = upgrade("en", `(1, 1, 'admin', 5)`)
 	check(db, names, "Dev,PO,QA,Manager")
+}
+
+// Quem atualiza continua entrando só com a senha até ligar a segunda etapa.
+func TestTwoFactorMigrationStartsOff(t *testing.T) {
+	ctx := context.Background()
+	db, provider := migratedDB(t)
+	if _, err := provider.DownTo(ctx, 13); err != nil {
+		t.Fatalf("voltar para a versão 13: %v", err)
+	}
+	if _, err := db.ExecContext(ctx, `
+		INSERT INTO organization (id, name, created_at, updated_at) VALUES (1, 'Batata QA', 1, 1);
+		INSERT INTO users (id, name, email, password_hash, created_at, updated_at) VALUES (1, 'Ana', 'ana@batata.test', 'x', 1, 1);
+	`); err != nil {
+		t.Fatalf("dados da versão 13: %v", err)
+	}
+	if _, err := provider.Up(ctx); err != nil {
+		t.Fatalf("Up: %v", err)
+	}
+
+	st := New(db)
+	if user, err := st.GetUser(ctx, 1); err != nil || user.TwoFactor {
+		t.Errorf("a conta não deveria mudar: %+v, %v", user, err)
+	}
+	if inUse, err := st.TwoFactorInUse(ctx); err != nil || inUse {
+		t.Errorf("ninguém ligou ainda: %v, %v", inUse, err)
+	}
+	if err := st.SetUserTwoFactor(ctx, 1, true, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if inUse, err := st.TwoFactorInUse(ctx); err != nil || !inUse {
+		t.Errorf("uma conta ligada já conta: %v, %v", inUse, err)
+	}
 }

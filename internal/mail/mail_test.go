@@ -19,6 +19,7 @@ func TestSend(t *testing.T) {
 	defer listener.Close()
 
 	delivered := make(chan string, 1)
+	greeting := make(chan string, 1)
 	go func() {
 		conn, err := listener.Accept()
 		if err != nil {
@@ -35,6 +36,9 @@ func TestSend(t *testing.T) {
 				return
 			}
 			switch {
+			case strings.HasPrefix(line, "EHLO"):
+				greeting <- strings.TrimSpace(line)
+				reply("250 ok")
 			case strings.HasPrefix(line, "DATA"):
 				reply("354 pode mandar")
 				var data strings.Builder
@@ -65,12 +69,18 @@ func TestSend(t *testing.T) {
 		t.Fatalf("Send: %v", err)
 	}
 
+	if got := <-greeting; got != "EHLO exemplo.com" {
+		t.Errorf("apresentação inesperada: %q", got)
+	}
 	message, err := mail.ReadMessage(strings.NewReader(<-delivered))
 	if err != nil {
 		t.Fatalf("mensagem inválida: %v", err)
 	}
 	if got := message.Header.Get("To"); got != "<joao@exemplo.com>" {
 		t.Errorf("destinatário inesperado: %q", got)
+	}
+	if got := message.Header.Get("Message-Id"); !strings.HasSuffix(got, "@exemplo.com>") {
+		t.Errorf("identificador inesperado: %q", got)
 	}
 	decoded, err := io.ReadAll(base64.NewDecoder(base64.StdEncoding, message.Body))
 	if err != nil || string(decoded) != body {

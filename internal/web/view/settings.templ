@@ -1,9 +1,9 @@
 package view
 
 // OrganizationPage permite ao Root ajustar nome, paleta, logo e idioma padrão.
-templ OrganizationPage(p Page, form Form) {
+templ OrganizationPage(p Page, form Form, canSendCodes bool) {
 	@AppLayout(p, p.T.T("org.title")) {
-		<div class="max-w-lg">
+		<div class="max-w-lg space-y-5">
 			<form method="post" action="/organization" enctype="multipart/form-data" class="card p-6">
 				<input type="hidden" name="_csrf" value={ p.CSRF }/>
 				<div class="space-y-4">
@@ -50,12 +50,13 @@ templ OrganizationPage(p Page, form Form) {
 				</div>
 				<button type="submit" class="btn-primary mt-6">{ p.T.T("common.save") }</button>
 			</form>
+			@requireTwoFactorCard(p, canSendCodes)
 		</div>
 	}
 }
 
 // AccountPage é o perfil do próprio usuário.
-templ AccountPage(p Page, form Form) {
+templ AccountPage(p Page, form Form, canSendCodes bool) {
 	@AppLayout(p, p.T.T("account.title")) {
 		<div class="max-w-lg space-y-5">
 			<form method="post" action="/account" class="card p-6">
@@ -73,18 +74,7 @@ templ AccountPage(p Page, form Form) {
 						/>
 						@FieldError(p.T, form, "name")
 					</div>
-					<div>
-						<label class="label" for="email">{ p.T.T("common.email") }</label>
-						<input
-							id="email"
-							name="email"
-							type="email"
-							class={ form.InputClass("email") }
-							value={ form.Value("email") }
-							required
-						/>
-						@FieldError(p.T, form, "email")
-					</div>
+					@accountEmail(p, form)
 					<div class="grid gap-4 sm:grid-cols-2">
 						<div>
 							<label class="label" for="locale">{ p.T.T("common.language") }</label>
@@ -98,22 +88,58 @@ templ AccountPage(p Page, form Form) {
 				</div>
 				<button type="submit" class="btn-primary mt-6">{ p.T.T("common.save") }</button>
 			</form>
-			<div class="card flex items-center justify-between p-6">
-				<div>
+			<div class="card flex items-center justify-between gap-4 p-6">
+				<div class="min-w-0">
 					<p class="font-medium">{ p.T.T("password.title") }</p>
-					<p class="mt-0.5 text-sm text-muted">{ p.User.Email }</p>
+					<p class="mt-0.5 truncate text-sm text-muted">{ p.User.Email }</p>
 				</div>
-				<a href="/account/password" class="btn-secondary">{ p.T.T("password.submit") }</a>
+				<a href="/account/password" class="btn-secondary shrink-0">{ p.T.T("password.submit") }</a>
 			</div>
-			<div class="card flex items-center justify-between p-6">
+			if canSendCodes || p.User.TwoFactor {
+				@twoFactorCard(p, canSendCodes)
+			}
+			<div class="card flex items-center justify-between gap-4 p-6">
 				<div>
 					<p class="font-medium">{ p.T.T("tokens.title") }</p>
 					<p class="mt-0.5 text-sm text-muted">{ p.T.T("api.intro") }</p>
 				</div>
-				<a href="/account/tokens" class="btn-secondary">{ p.T.T("common.edit") }</a>
+				<a href="/account/tokens" class="btn-secondary shrink-0">{ p.T.T("common.edit") }</a>
 			</div>
 		</div>
 	}
+}
+
+// accountEmail pede a senha atual só a quem mudou o e-mail.
+templ accountEmail(p Page, form Form) {
+	<div class="space-y-4" x-data={ toJSON(map[string]string{"saved": p.User.Email, "email": form.Value("email")}) }>
+		<div>
+			<label class="label" for="email">{ p.T.T("common.email") }</label>
+			<input
+				id="email"
+				name="email"
+				type="email"
+				autocomplete="username"
+				class={ form.InputClass("email") }
+				value={ form.Value("email") }
+				x-model="email"
+				required
+			/>
+			@FieldError(p.T, form, "email")
+		</div>
+		<div x-show="email.trim().toLowerCase() !== saved.toLowerCase()" x-cloak>
+			<label class="label" for="current_password">{ p.T.T("password.current") }</label>
+			<input
+				id="current_password"
+				name="current_password"
+				type="password"
+				autocomplete="current-password"
+				class={ form.InputClass("current_password") }
+				x-bind:required="email.trim().toLowerCase() !== saved.toLowerCase()"
+			/>
+			<p class="hint">{ p.T.T("account.email_password") }</p>
+			@FieldError(p.T, form, "current_password")
+		</div>
+	</div>
 }
 
 // ErrorPage cobre 403, 404 e 500 com a mesma moldura.
