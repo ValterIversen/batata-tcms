@@ -522,6 +522,9 @@ func (s *Server) fail(w http.ResponseWriter, r *http.Request, err error) {
 		s.renderStatus(w, r, http.StatusNotFound)
 	case errors.Is(err, domain.ErrForbidden):
 		s.renderStatus(w, r, http.StatusForbidden)
+	case errors.Is(err, http.ErrNotMultipart):
+		// Um arquivo que não veio como arquivo é erro de quem enviou.
+		s.renderStatus(w, r, http.StatusBadRequest)
 	default:
 		s.log.ErrorContext(r.Context(), "erro interno", "erro", err, "rota", r.URL.Path)
 		s.renderStatus(w, r, http.StatusInternalServerError)

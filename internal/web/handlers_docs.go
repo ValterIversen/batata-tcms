@@ -192,6 +192,10 @@ func (s *Server) handleDocEdit(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) renderDocForm(w http.ResponseWriter, r *http.Request, p view.Page, project domain.Project, access domain.Access, data view.DocFormData) {
+	if !access.Can(domain.WriteDocs) {
+		s.renderStatus(w, r, http.StatusForbidden)
+		return
+	}
 	var current int64
 	if data.Page != nil {
 		current = data.Page.ID
@@ -287,8 +291,14 @@ func (s *Server) handleDocUpdate(w http.ResponseWriter, r *http.Request) {
 // handleDocPreview devolve o texto como ele vai ficar, para o editor.
 func (s *Server) handleDocPreview(w http.ResponseWriter, r *http.Request) {
 	p := s.page(w, r)
-	if _, _, err := s.projectFromRoute(r, *p.User); err != nil {
+
+	_, access, err := s.projectFromRoute(r, *p.User)
+	if err != nil {
 		s.fail(w, r, err)
+		return
+	}
+	if !access.Can(domain.WriteDocs) {
+		s.renderStatus(w, r, http.StatusForbidden)
 		return
 	}
 	s.render(w, r, view.DocBody(docs.Render(r.FormValue("body"))))

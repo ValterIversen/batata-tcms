@@ -131,6 +131,8 @@
   "err.archive_first": "Arquive antes de excluir.",
   "err.not_found": "Registro não encontrado.",
   "err.generic": "Algo deu errado. Tente de novo.",
+  "error.400.title": "Pedido incompleto",
+  "error.400.text": "Faltou alguma informação. Volte à tela anterior e tente de novo.",
   "error.404.title": "Página não encontrada",
   "error.404.text": "O endereço acessado não existe ou foi movido.",
   "error.403.title": "Sem permissão",

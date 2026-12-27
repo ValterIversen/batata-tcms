@@ -133,6 +133,17 @@ func TestImportTestLinkVariations(t *testing.T) {
 		t.Errorf("só obsoletos: %+v (%v)", sheet, err)
 	}
 
+	// Um título repetido não se perde, nem quando o número dele já tem dono.
+	sheet, err = svc.PreviewCaseSheet(ctx, root, project.ID, []byte(`<testcases><testcase name="A"/><testcase name="A"/><testcase name="A (2)"/><testcase name="a"/></testcases>`), "Importados")
+	must(t, err)
+	titles := []string{}
+	for _, row := range sheet.Cases {
+		titles = append(titles, row.Title)
+	}
+	if !slices.Equal(titles, []string{"A", "A (2)", "A (2) (2)", "a (3)"}) || sheet.NewCases() != 4 {
+		t.Errorf("títulos repetidos: %q, %d novos", titles, sheet.NewCases())
+	}
+
 	deep := strings.Repeat(`<testsuite name="a">`, 31) + `<testcase name="b"/>` + strings.Repeat(`</testsuite>`, 31)
 	for name, test := range map[string]struct{ content, key string }{
 		"cortado":          {`<testsuite name="Checkout"><testcase name="A">`, "err.testlink_unreadable"},

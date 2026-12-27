@@ -131,6 +131,8 @@
   "err.archive_first": "Archive it before deleting.",
   "err.not_found": "Record not found.",
   "err.generic": "Something went wrong. Please try again.",
+  "error.400.title": "Incomplete request",
+  "error.400.text": "Some information is missing. Go back and try again.",
   "error.404.title": "Page not found",
   "error.404.text": "This address does not exist or has moved.",
   "error.403.title": "No permission",

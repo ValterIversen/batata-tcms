@@ -1,6 +1,6 @@
 # Batata TCMS — Especificação do Projeto
 
-Versão consolidada em 20/09/2026. Este documento é a fonte da verdade para o desenvolvimento.
+Versão consolidada em 27/12/2026. Este documento é a fonte da verdade para o desenvolvimento.
 
 ---
 
@@ -347,10 +347,10 @@ Os módulos, os fluxos e as regras de negócio do sistema testado, para quem che
 
 | Camada | Escolha | Por quê |
 |---|---|---|
-| Linguagem | **Go 1.23+** | Binário único, rápido, sem runtime para instalar |
+| Linguagem | **Go 1.27+** | Binário único, rápido, sem runtime para instalar |
 | HTTP | `net/http` padrão + `chi` para middlewares | O roteador padrão já resolve; menos dependência |
 | HTML | **templ** | Templates compilados e tipados |
-| Interatividade | **HTMX + Alpine.js** | Telas dinâmicas sem SPA, com ~15 KB de JS |
+| Interatividade | **HTMX + Alpine.js** | Telas dinâmicas sem SPA, com menos de 40 KB de JS por tela, já comprimido |
 | CSS | **Tailwind (CLI standalone)** | Sem necessidade de Node no build |
 | Banco | **SQLite** (`modernc.org/sqlite`, Go puro) | Mantém o binário único, sem dependências |
 | SQL | **sqlc** | SQL escrito à mão, com código Go tipado gerado |
@@ -417,5 +417,7 @@ internal/
 6. **Relatórios:** gráficos e exportação.
 7. **API e CI:** tokens, `/api/v1`, OpenAPI e webhooks.
 8. **Acabamento:** README, guias de deploy, temas, i18n e polimento visual.
+
+Depois delas vieram a importação de planilha e do TestLink, a skill para agentes de IA, a documentação do projeto com a cobertura das regras de negócio, os perfis editáveis e a confirmação em duas etapas.
 
 Ao final de cada fase: funcionando, testado e com commit.

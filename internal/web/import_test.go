@@ -132,6 +132,9 @@ func TestViewerCannotImport(t *testing.T) {
 	if status, _ := b.get(path); status != 403 {
 		t.Errorf("tela: status %d", status)
 	}
+	if status, _ := b.upload("/account", path, url.Values{}, "file", map[string][]byte{"casos.csv": []byte("titulo;passos\nA;B\n")}); status != 403 {
+		t.Errorf("prévia: status %d", status)
+	}
 	if status, _ := b.upload("/account", path, url.Values{"content": {"titulo;passos\nA;B\n"}}, "file", nil); status != 403 {
 		t.Errorf("envio: status %d", status)
 	}

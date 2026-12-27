@@ -178,11 +178,16 @@ func readTestLink(text string) (CaseSheet, error) {
 			// A raiz do projeto é uma suíte sem nome.
 			draft.Suite = slices.DeleteFunc(slices.Clone(suites), func(name string) bool { return name == "" })
 			// O TestLink deixa repetir o título na mesma suíte. Aqui o segundo
-			// passaria por um caso que já existe.
-			key := strings.ToLower(strings.Join(append(slices.Clone(draft.Suite), draft.Title), "\n"))
-			if titles[key]++; titles[key] > 1 {
-				draft.Title = fmt.Sprintf("%s (%d)", draft.Title, titles[key])
+			// passaria por um caso que já existe, então ganha o próximo número livre.
+			key := func(title string) string {
+				return strings.ToLower(strings.Join(append(slices.Clone(draft.Suite), title), "\n"))
 			}
+			title := draft.Title
+			for n := titles[key(title)] + 1; titles[key(draft.Title)] > 0; n++ {
+				draft.Title = fmt.Sprintf("%s (%d)", title, n)
+				titles[key(title)] = n
+			}
+			titles[key(draft.Title)]++
 			sheet.Cases = append(sheet.Cases, SheetCase{Line: line, CaseDraft: draft})
 		}
 	}

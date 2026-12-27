@@ -92,7 +92,7 @@ func errorText(p Page, status int) string {
 
 func statusKey(status int) string {
 	switch status {
-	case 403, 404:
+	case 400, 403, 404:
 		return statusText(status)
 	default:
 		return "500"

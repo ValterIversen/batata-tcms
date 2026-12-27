@@ -23,7 +23,7 @@ O Batata TCMS é a alternativa open-source: leve, bonita e fácil de hospedar.
 
 - **Um binário só.** Sem Node, sem servidor de banco, sem dependências externas.
 - **Instalação em minutos.** Um comando e a tela de boas-vindas já pede o nome da sua empresa.
-- **Barato.** Roda folgado em uma VPS de US$ 5/mês, usando cerca de 30 MB de memória.
+- **Barato.** Roda folgado em uma VPS de US$ 5/mês, em geral com menos de 100 MB de memória.
 - **Seu.** Os dados ficam em um arquivo SQLite no seu servidor, e a API é aberta.
 
 <table>
@@ -204,7 +204,7 @@ um bug é registrado. Qualquer outra URL recebe um JSON assinado com HMAC-SHA256
 | Camada | Tecnologia |
 |---|---|
 | Linguagem | Go 1.27 |
-| Telas | templ + HTMX + Alpine.js (cerca de 15 KB de JS) |
+| Telas | templ + HTMX + Alpine.js (menos de 40 KB de JS por tela) |
 | Estilo | Tailwind CSS 4 |
 | Banco | SQLite em Go puro (`modernc.org/sqlite`), sem CGO |
 | SQL | sqlc, com as consultas escritas à mão |

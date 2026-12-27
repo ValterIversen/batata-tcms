@@ -41,9 +41,10 @@ const (
 
 // browser é um cliente com cookies, como o navegador de alguém.
 type browser struct {
-	t    *testing.T
-	base string
-	http *http.Client
+	t      *testing.T
+	base   string
+	http   *http.Client
+	routes chi.Routes
 }
 
 // newSite sobe a aplicação inteira com uma organização já configurada.
@@ -81,9 +82,9 @@ func newSiteDB(t *testing.T) (*service.Services, domain.User, *browser, *sql.DB)
 
 	log := slog.New(slog.DiscardHandler)
 	svc := service.New(st).WithFiles(storage)
-	server := NewServer(svc, bundle, auth.NewManager(st, time.Hour, false), static, log, config.Config{}).
-		WithAPI(api.New(svc, log).Routes())
-	site := httptest.NewServer(server.Routes())
+	routes := NewServer(svc, bundle, auth.NewManager(st, time.Hour, false), static, log, config.Config{}).
+		WithAPI(api.New(svc, log).Routes()).Routes()
+	site := httptest.NewServer(routes)
 	t.Cleanup(site.Close)
 
 	root, err := svc.Setup(context.Background(), service.SetupInput{
@@ -95,7 +96,7 @@ func newSiteDB(t *testing.T) (*service.Services, domain.User, *browser, *sql.DB)
 	}
 
 	jar, _ := cookiejar.New(nil)
-	return svc, root, &browser{t: t, base: site.URL, http: &http.Client{Jar: jar}}, db
+	return svc, root, &browser{t: t, base: site.URL, http: &http.Client{Jar: jar}, routes: routes.(chi.Routes)}, db
 }
 
 func (b *browser) get(path string) (int, string) {
@@ -403,13 +404,33 @@ func TestOpenAPIMatchesRoutes(t *testing.T) {
 	_, _, b := newSite(t)
 	_, body := b.get("/api/v1/openapi.json")
 	var spec struct {
-		Paths map[string]map[string]any `json:"paths"`
+		Paths map[string]map[string]struct {
+			Responses map[string]struct {
+				Content map[string]any `json:"content"`
+			} `json:"responses"`
+		} `json:"paths"`
+		Components map[string]map[string]any `json:"components"`
 	}
 	if err := json.Unmarshal([]byte(body), &spec); err != nil {
 		t.Fatal(err)
 	}
 	if len(spec.Paths) == 0 {
 		t.Fatal("OpenAPI sem endpoints")
+	}
+	for _, ref := range regexp.MustCompile(`"\$ref": "#/components/(\w+)/(\w+)"`).FindAllStringSubmatch(body, -1) {
+		if spec.Components[ref[1]][ref[2]] == nil {
+			t.Errorf("a referência %s/%s não existe", ref[1], ref[2])
+		}
+	}
+	// Sem o formato da resposta, quem lê a documentação adivinha os campos.
+	for path, methods := range spec.Paths {
+		for method, operation := range methods {
+			for code, response := range operation.Responses {
+				if strings.HasPrefix(code, "2") && len(response.Content) == 0 {
+					t.Errorf("%s %s: a resposta %s não diz o que devolve", method, path, code)
+				}
+			}
+		}
 	}
 
 	routes := map[string]bool{}
