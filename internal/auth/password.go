@@ -12,15 +12,23 @@ import (
 	"golang.org/x/crypto/argon2"
 )
 
-// Parâmetros do argon2id. São os valores recomendados pelo OWASP para uso
-// interativo: 19 MiB de memória e 2 iterações.
+// Custo do argon2id. São os valores recomendados pelo OWASP para uso interativo:
+// 19 MiB de memória e 2 iterações.
+var (
+	argonTime   uint32 = 2
+	argonMemory uint32 = 19 * 1024
+)
+
 const (
-	argonTime    = 2
-	argonMemory  = 19 * 1024
 	argonThreads = 1
 	argonKeyLen  = 32
 	saltLen      = 16
 )
+
+// LowerCostForTests troca o custo do hash pelo mínimo. Quase todo teste cria
+// contas e entra com elas, e o hash de verdade tomava a maior parte do tempo.
+// Só um TestMain deve chamar: no sistema, deixaria as senhas fáceis de quebrar.
+func LowerCostForTests() { argonTime, argonMemory = 1, 64 }
 
 var ErrInvalidHash = errors.New("hash de senha inválido")
 
