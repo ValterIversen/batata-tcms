@@ -7,6 +7,11 @@
 Um TCMS moderno para times de QA que não querem pagar caro nem manter servidor complicado.
 Um binário, um `docker compose up -d`, e está no ar.
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/execucao-escuro.png">
+  <img src="docs/screenshots/execucao.png" alt="Execução de uma run: o progresso no alto, os casos à esquerda e, à direita, os passos do caso atual com os botões de resultado">
+</picture>
+
 </div>
 
 ---
@@ -20,6 +25,31 @@ O Batata TCMS é a alternativa open-source: leve, bonita e fácil de hospedar.
 - **Instalação em minutos.** Um comando e a tela de boas-vindas já pede o nome da sua empresa.
 - **Barato.** Roda folgado em uma VPS de US$ 5/mês, usando cerca de 30 MB de memória.
 - **Seu.** Os dados ficam em um arquivo SQLite no seu servidor, e a API é aberta.
+
+<table>
+  <tr>
+    <td width="50%">
+      <img src="docs/screenshots/casos.png" alt="Casos de teste, com a árvore de suítes à esquerda e a lista com filtros à direita">
+      <br><b>Casos de teste</b> em suítes, com versões, busca e filtros
+    </td>
+    <td width="50%">
+      <img src="docs/screenshots/relatorio.png" alt="Relatório do projeto, com cobertura, taxa de aprovação, bugs por mês e tempo de correção">
+      <br><b>Relatórios</b> por período, versão e módulo
+    </td>
+  </tr>
+  <tr>
+    <td width="50%">
+      <img src="docs/screenshots/documentacao.png" alt="Página de documentação de um módulo, com as regras de negócio numeradas e um exemplo">
+      <br><b>Documentação</b> do módulo, com as regras de negócio numeradas
+    </td>
+    <td width="50%">
+      <img src="docs/screenshots/regras.png" alt="Cobertura das regras de negócio: quantas têm caso de teste, quais faltam e quais estão com bug">
+      <br><b>Cobertura</b> das regras: o que tem teste, o que falta e o que está com bug
+    </td>
+  </tr>
+</table>
+
+As imagens são da loja fictícia que o `make demo` cria.
 
 ## Instalação
 
@@ -188,14 +218,15 @@ Tudo — HTML, CSS, JS, traduções e migrations — vai embutido no binário.
 Requisitos: Go 1.27 ou mais novo. O resto o Makefile baixa.
 
 ```bash
-make run    # sobe em http://localhost:8080 (BATATA_PORT=9000 troca a porta)
-make demo   # sobe uma loja fictícia, com os dados em data-demo/
-make dev    # com recarga automática de templates e CSS
-make test   # testes
-make e2e    # jornada completa no navegador (precisa de Node)
-make perf   # mede as telas com 50 mil casos (a meta é abrir em menos de 300 ms)
-make lint   # gofmt + go vet
-make build  # binário em bin/batata
+make run          # sobe em http://localhost:8080 (BATATA_PORT=9000 troca a porta)
+make demo         # sobe uma loja fictícia, com os dados em data-demo/
+make dev          # com recarga automática de templates e CSS
+make test         # testes
+make e2e          # jornada completa no navegador (precisa de Node)
+make perf         # mede as telas com 50 mil casos (a meta é abrir em menos de 300 ms)
+make screenshots  # refaz as imagens deste README com a loja fictícia
+make lint         # gofmt + go vet
+make build        # binário em bin/batata
 ```
 
 Estrutura:
@@ -222,6 +253,7 @@ Sem argumentos, o binário sobe o servidor. Ele também traz:
 batata backup backup.tar.gz          # banco e anexos, com o sistema no ar
 batata reset-password                # lista as contas
 batata reset-password voce@time.com  # gera uma senha temporária
+batata test-email voce@time.com      # testa o envio de e-mails
 batata version
 ```
 

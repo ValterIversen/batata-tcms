@@ -86,6 +86,10 @@ perf: generate ## Mede as telas principais num projeto com 50 mil casos (BATATA_
 e2e: build ## Roda a jornada completa no navegador (E2E_CHANNEL=chrome usa o Chrome instalado)
 	cd e2e && npm ci --no-fund --no-audit && npx playwright test
 
+.PHONY: screenshots
+screenshots: build ## Refaz as imagens do README com a loja fictícia
+	cd e2e && npm ci --no-fund --no-audit && node capturas.js
+
 .PHONY: lint
 lint: ## Verifica formatação e problemas comuns
 	gofmt -l .

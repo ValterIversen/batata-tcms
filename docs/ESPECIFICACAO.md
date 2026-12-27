@@ -391,6 +391,7 @@ internal/
 - **Backup:** documentar backup e restauração do SQLite e dos anexos, sem custo adicional.
 - **Acessibilidade:** navegação por teclado e contraste adequado.
 - **Testes:** unitários nos services e E2E (Playwright) nos fluxos principais.
+- **Imagens do README:** `make screenshots` as refaz a partir da demonstração, criada em uma pasta temporária. Nenhuma sai de um banco de verdade.
 
 ---
 
