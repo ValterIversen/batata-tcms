@@ -37,8 +37,12 @@ names that already exist instead of creating similar ones.
 
 - `401`: the `BATATA_TOKEN` variable is empty or the token was revoked. Ask for a
   new one at {{.BaseURL}}/account/tokens.
-- `"can_write": false`: the person is a Viewer in the project. You can read, propose
-  documentation and mark a bug assigned to them as resolved. Nothing else.
+- `permissions` lists what the person can do in the project, and the token goes no
+  further: `cases.manage` to create and edit cases, `runs.execute` to record
+  results, `bugs.create` to open bugs, `bugs.manage` to retest and `docs.write` to
+  propose documentation. Reading everything and marking a bug assigned to them as
+  resolved need no permission. If one is missing, say which and stop: whoever
+  manages the project can change the profile.
 
 ## Understand a module
 

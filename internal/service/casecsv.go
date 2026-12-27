@@ -91,7 +91,7 @@ func (sheet CaseSheet) NewCases() int {
 // PreviewCaseSheet lê a planilha e diz o que a importação faria, sem gravar
 // nada. Casos sem suíte vão para defaultSuite.
 func (s *Services) PreviewCaseSheet(ctx context.Context, actor domain.User, projectID int64, content []byte, defaultSuite string) (CaseSheet, error) {
-	if err := s.requireEdit(ctx, actor, projectID); err != nil {
+	if err := s.require(ctx, actor, projectID, domain.ManageCases); err != nil {
 		return CaseSheet{}, err
 	}
 	sheet, err := readCaseSheet(content)

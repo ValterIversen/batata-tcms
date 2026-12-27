@@ -42,8 +42,25 @@ func (s *Services) GetTestPlan(ctx context.Context, actor domain.User, planID in
 	return plan, items, access, nil
 }
 
+// editablePlan carrega o plano conferindo se a pessoa pode mudá-lo: qualquer um,
+// para quem gerencia planos, ou os próprios, para quem só os cria.
+func (s *Services) editablePlan(ctx context.Context, actor domain.User, planID int64) (domain.TestPlan, error) {
+	plan, err := s.store.GetTestPlan(ctx, planID)
+	if err != nil {
+		return domain.TestPlan{}, err
+	}
+	access, err := s.AccessFor(ctx, actor, plan.ProjectID)
+	if err != nil {
+		return domain.TestPlan{}, err
+	}
+	if !access.CanEditPlan(plan, actor.ID) {
+		return domain.TestPlan{}, domain.ErrForbidden
+	}
+	return plan, nil
+}
+
 func (s *Services) CreateTestPlan(ctx context.Context, actor domain.User, projectID int64, name, description string) (domain.TestPlan, error) {
-	if err := s.requireEdit(ctx, actor, projectID); err != nil {
+	if err := s.require(ctx, actor, projectID, domain.CreatePlans); err != nil {
 		return domain.TestPlan{}, err
 	}
 
@@ -54,7 +71,7 @@ func (s *Services) CreateTestPlan(ctx context.Context, actor domain.User, projec
 		return domain.TestPlan{}, v
 	}
 
-	plan, err := s.store.CreateTestPlan(ctx, projectID, name, strings.TrimSpace(description), s.now())
+	plan, err := s.store.CreateTestPlan(ctx, projectID, name, strings.TrimSpace(description), actor.ID, s.now())
 	if errors.Is(err, domain.ErrConflict) {
 		v := &domain.ValidationError{}
 		v.Add("name", "err.plan_name_taken")
@@ -65,11 +82,7 @@ func (s *Services) CreateTestPlan(ctx context.Context, actor domain.User, projec
 
 // UpdateTestPlan altera nome, descrição e o estado de ativo.
 func (s *Services) UpdateTestPlan(ctx context.Context, actor domain.User, planID int64, name, description string, active bool) (domain.TestPlan, error) {
-	plan, err := s.store.GetTestPlan(ctx, planID)
-	if err != nil {
-		return domain.TestPlan{}, err
-	}
-	if err := s.requireEdit(ctx, actor, plan.ProjectID); err != nil {
+	if _, err := s.editablePlan(ctx, actor, planID); err != nil {
 		return domain.TestPlan{}, err
 	}
 
@@ -89,18 +102,15 @@ func (s *Services) UpdateTestPlan(ctx context.Context, actor domain.User, planID
 	return updated, err
 }
 
+// DeleteTestPlan apaga de vez. No dia a dia, basta inativar.
 func (s *Services) DeleteTestPlan(ctx context.Context, actor domain.User, planID int64) error {
 	plan, err := s.store.GetTestPlan(ctx, planID)
 	if err != nil {
 		return err
 	}
 
-	access, err := s.AccessFor(ctx, actor, plan.ProjectID)
-	if err != nil {
+	if err := s.require(ctx, actor, plan.ProjectID, domain.ManageProject); err != nil {
 		return err
-	}
-	if !access.CanAdmin() {
-		return domain.ErrForbidden
 	}
 
 	return s.store.DeleteTestPlan(ctx, planID)
@@ -109,11 +119,8 @@ func (s *Services) DeleteTestPlan(ctx context.Context, actor domain.User, planID
 // AddCaseToPlan inclui o caso fixando uma versão. Sem versão informada, usa a
 // última pronta.
 func (s *Services) AddCaseToPlan(ctx context.Context, actor domain.User, planID, caseID, versionID int64) error {
-	plan, err := s.store.GetTestPlan(ctx, planID)
+	plan, err := s.editablePlan(ctx, actor, planID)
 	if err != nil {
-		return err
-	}
-	if err := s.requireEdit(ctx, actor, plan.ProjectID); err != nil {
 		return err
 	}
 
@@ -160,14 +167,9 @@ func (s *Services) planVersion(ctx context.Context, caseID, versionID int64) (do
 }
 
 func (s *Services) RemoveCaseFromPlan(ctx context.Context, actor domain.User, planID, caseID int64) error {
-	plan, err := s.store.GetTestPlan(ctx, planID)
-	if err != nil {
+	if _, err := s.editablePlan(ctx, actor, planID); err != nil {
 		return err
 	}
-	if err := s.requireEdit(ctx, actor, plan.ProjectID); err != nil {
-		return err
-	}
-
 	return s.store.RemovePlanItem(ctx, planID, caseID)
 }
 
@@ -227,11 +229,8 @@ func (s *Services) pinnedCases(ctx context.Context, projectID int64, filter doma
 // AddCasesToPlan inclui todos os casos prontos que combinam com o filtro e
 // devolve quantos entraram.
 func (s *Services) AddCasesToPlan(ctx context.Context, actor domain.User, planID int64, filter domain.CaseFilter) (int, error) {
-	plan, err := s.store.GetTestPlan(ctx, planID)
+	plan, err := s.editablePlan(ctx, actor, planID)
 	if err != nil {
-		return 0, err
-	}
-	if err := s.requireEdit(ctx, actor, plan.ProjectID); err != nil {
 		return 0, err
 	}
 

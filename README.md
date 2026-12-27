@@ -64,7 +64,7 @@ Tudo por variáveis de ambiente, todas opcionais:
 
 - [x] Configuração inicial da organização: nome, logo e paleta de 3 cores
 - [x] Usuários com senha temporária gerada pelo sistema (SMTP não é obrigatório)
-- [x] Permissões **por projeto**: Admin, Membro e Leitor, além do Root global
+- [x] Perfis editáveis **por projeto**: comece com Dev, PO, QA e Gestor, e mude ou crie os seus
 - [x] Projetos com prefixo para IDs, arquivamento e exclusão
 - [x] Temas claro e escuro, em português e inglês
 - [x] Suítes em árvore, sem limite de profundidade, com arrastar e soltar
@@ -144,7 +144,8 @@ curl -X POST https://tcms.suaempresa.com/api/v1/projects/APP/results \
 A run é reaproveitada pelo nome e a execução aberta continua de onde parou, então
 o pipeline manda sempre o mesmo corpo. Os casos enviados entram na run sozinhos;
 para seguir um plano de teste, acrescente `"plan": "Regressivo"`. Casos
-desconhecidos voltam em `ignored` em vez de derrubar a rodada.
+desconhecidos voltam em `ignored` em vez de derrubar a rodada. O token pode o que
+o perfil de quem o criou permite: aqui, **Executar testes**.
 
 A documentação fica em `/api/docs` e a especificação em `/api/v1/openapi.json`.
 

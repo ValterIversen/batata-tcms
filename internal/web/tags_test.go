@@ -62,7 +62,7 @@ func TestTagRegistry(t *testing.T) {
 func TestViewerCannotRemoveTags(t *testing.T) {
 	svc, root, b := newSite(t)
 	project, _ := demo(t, svc, root)
-	b.enter(svc, root, project.ID, domain.RoleViewer)
+	b.enter(svc, root, project.ID, "Leitor")
 	p := fmt.Sprintf("/projects/%d/tags", project.ID)
 
 	if status, body := b.get(p); status != 200 || strings.Contains(body, "/tags/delete") {

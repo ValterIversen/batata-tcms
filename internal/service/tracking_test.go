@@ -21,7 +21,7 @@ func must(t *testing.T, err error) {
 func newViewer(t *testing.T, svc *service.Services, root domain.User, projectID int64) domain.User {
 	t.Helper()
 	viewer := newMember(t, svc, root, "Dev Leitor", "dev@batata.test")
-	must(t, svc.SetProjectMember(context.Background(), root, projectID, viewer.ID, domain.RoleViewer))
+	must(t, svc.SetProjectMember(context.Background(), root, projectID, viewer.ID, profileID(t, svc, "Leitor")))
 	return viewer
 }
 
@@ -280,8 +280,9 @@ func TestOpenRunContinuesUntilTheBuildChanges(t *testing.T) {
 	}
 }
 
-// O desenvolvedor entra como Leitor: avisa que corrigiu o bug dele, e só.
-func TestViewerResolvesOnlyOwnBug(t *testing.T) {
+// Quem não gerencia bugs cuida só do que está com ele: avisa que começou e que
+// corrigiu.
+func TestAssigneeMovesOnlyOwnBug(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	svc, root := setupWithRoot(t)
@@ -310,7 +311,7 @@ func TestViewerResolvesOnlyOwnBug(t *testing.T) {
 
 	forbidden("resolver o bug de outro", move(dev, other.ID, domain.BugResolved))
 	forbidden("resolver sem participar do projeto", move(outsider, bug.ID, domain.BugResolved))
-	for _, status := range []domain.BugStatus{domain.BugInProgress, domain.BugClosed, domain.BugNotABug} {
+	for _, status := range []domain.BugStatus{domain.BugClosed, domain.BugNotABug} {
 		forbidden("ir para "+string(status), move(dev, bug.ID, status))
 	}
 	// Nem levando outra mudança junto com a situação.
@@ -319,6 +320,7 @@ func TestViewerResolvesOnlyOwnBug(t *testing.T) {
 	_, err = svc.UpdateBug(ctx, dev, bug.ID, edited)
 	forbidden("mudar a gravidade", err)
 
+	must(t, move(dev, bug.ID, domain.BugInProgress))
 	bug, err = svc.ChangeBugStatus(ctx, dev, bug.ID, domain.BugResolved, "3.2.1", "Corrigido")
 	must(t, err)
 	if bug.Status != domain.BugResolved || bug.FixedVersion != "3.2.1" {

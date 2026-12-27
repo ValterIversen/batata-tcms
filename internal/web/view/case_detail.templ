@@ -65,7 +65,7 @@ templ caseHeader(p Page, data CaseDetailData) {
 				@tagBadges(data.Version.Tags)
 			</div>
 		}
-		if data.Access.CanEdit() {
+		if data.Access.Can(domain.ManageCases) {
 			@docsFor(p, data.Project.ID, data.Docs, editedAt(&data.Version), caseDocsCheckURL(data.Project.ID, data.Version))
 		} else {
 			@docsFor(p, data.Project.ID, data.Docs, editedAt(&data.Version), "")
@@ -124,7 +124,7 @@ templ caseContent(p Page, data CaseDetailData) {
 }
 
 templ caseActions(p Page, data CaseDetailData) {
-	if data.Access.CanEdit() {
+	if data.Access.Can(domain.ManageCases) {
 		<div class="card flex flex-col gap-2 p-4">
 			if data.Version.Status.Editable() {
 				<a href={ templ.SafeURL(caseURL(data.Project.ID, data.Case.ID, "versions", idString(data.Version.ID), "edit")) } class="btn-primary">
@@ -174,7 +174,7 @@ templ caseArchiveForms(p Page, data CaseDetailData) {
 				<input type="hidden" name="_csrf" value={ p.CSRF }/>
 				<button type="submit" class="btn-secondary btn-sm w-full">{ p.T.T("common.restore") }</button>
 			</form>
-			if data.Access.CanAdmin() {
+			if data.Access.Can(domain.ManageProject) {
 				<form
 					method="post"
 					action={ templ.SafeURL(caseURL(data.Project.ID, data.Case.ID, "delete")) }

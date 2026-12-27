@@ -49,7 +49,7 @@ templ suitePanel(p Page, data CasesData) {
 			<h3 class="text-xs font-semibold uppercase tracking-wide text-muted">
 				{ p.T.T("suites.title") }
 			</h3>
-			if data.Access.CanEdit() {
+			if data.Access.Can(domain.ManageCases) {
 				<button
 					type="button"
 					class="btn-secondary btn-sm"
@@ -61,7 +61,7 @@ templ suitePanel(p Page, data CasesData) {
 				</button>
 			}
 		</div>
-		if data.Access.CanEdit() {
+		if data.Access.Can(domain.ManageCases) {
 			<form
 				x-ref="newSuite"
 				method="post"
@@ -96,7 +96,7 @@ templ suitePanel(p Page, data CasesData) {
 		if len(data.Tree) == 0 {
 			<p class="px-2 py-3 text-xs text-muted">{ p.T.T("suites.empty_hint") }</p>
 		}
-		if data.Access.CanEdit() {
+		if data.Access.Can(domain.ManageCases) {
 			@suiteMenu(p, data)
 		}
 	</aside>
@@ -140,7 +140,7 @@ templ suiteLink(p Page, data CasesData, node *domain.SuiteNode) {
 		if !suite.Archived {
 			data-drop-target={ idString(suite.ID) }
 		}
-		if suite.ID != 0 && !suite.Archived && data.Access.CanEdit() {
+		if suite.ID != 0 && !suite.Archived && data.Access.Can(domain.ManageCases) {
 			draggable="true"
 			data-drag-kind="suite"
 			data-drag-id={ idString(suite.ID) }
@@ -166,7 +166,7 @@ templ suiteLink(p Page, data CasesData, node *domain.SuiteNode) {
 			<span class="truncate">{ suite.Name }</span>
 			<span class="ml-auto shrink-0 text-xs text-muted">{ countLabel(count) }</span>
 		</a>
-		if node != nil && data.Access.CanEdit() {
+		if node != nil && data.Access.Can(domain.ManageCases) {
 			<button
 				type="button"
 				class="rounded px-1.5 py-1 text-muted hover:bg-surface hover:text-body"
@@ -317,7 +317,7 @@ templ caseFilters(p Page, data CasesData) {
 templ caseList(p Page, data CasesData) {
 	<div class="mb-3 flex items-center justify-between">
 		<p class="text-sm text-muted">{ countCases(p, data.Pager.Total) }</p>
-		if data.Access.CanEdit() {
+		if data.Access.Can(domain.ManageCases) {
 			<div class="flex gap-2">
 				<a href={ templ.SafeURL(importURL(data.Project.ID)) } class="btn-secondary btn-sm">{ p.T.T("import.button") }</a>
 				<a href={ templ.SafeURL(newCaseURL(data.Project.ID, data.Filter.SuiteID)) } class="btn-primary btn-sm">
@@ -329,7 +329,7 @@ templ caseList(p Page, data CasesData) {
 	</div>
 	if len(data.Cases) == 0 {
 		@EmptyState(p.T.T("cases.empty"), p.T.T("cases.empty_hint")) {
-			if data.Access.CanEdit() {
+			if data.Access.Can(domain.ManageCases) {
 				<a href={ templ.SafeURL(newCaseURL(data.Project.ID, data.Filter.SuiteID)) } class="btn-primary mt-3">
 					@iconPlus()
 					{ p.T.T("cases.new") }
@@ -338,7 +338,7 @@ templ caseList(p Page, data CasesData) {
 		}
 	} else {
 		<div x-data="{ ids: [] }">
-			if data.Access.CanEdit() {
+			if data.Access.Can(domain.ManageCases) {
 				@bulkBar(p, data)
 			}
 			<div class="card overflow-hidden">
@@ -359,13 +359,13 @@ templ caseRow(p Page, data CasesData, summary domain.CaseSummary) {
 	{{ key := domain.CaseKey(data.Project.Key, summary.Case.Seq) }}
 	<tr
 		class="hover:bg-surface-2"
-		if data.Access.CanEdit() {
+		if data.Access.Can(domain.ManageCases) {
 			draggable="true"
 			data-drag-kind="case"
 			data-drag-id={ idString(summary.Case.ID) }
 		}
 	>
-		if data.Access.CanEdit() {
+		if data.Access.Can(domain.ManageCases) {
 			<td class="w-10 pl-4">
 				<input
 					type="checkbox"

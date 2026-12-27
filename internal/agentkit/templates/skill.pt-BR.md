@@ -37,9 +37,12 @@ nomes que já existem em vez de criar parecidos.
 
 - `401`: a variável `BATATA_TOKEN` está vazia ou o token foi revogado. Peça para
   criarem um em {{.BaseURL}}/account/tokens.
-- `"can_write": false`: a pessoa é Leitor no projeto. Dá para consultar, propor
-  textos para a documentação e marcar como resolvido um bug em que ela é a
-  responsável. Nada além disso.
+- `permissions` diz o que a pessoa pode fazer no projeto, e o token não passa
+  disso: `cases.manage` para criar e editar casos, `runs.execute` para registrar
+  resultados, `bugs.create` para abrir bugs, `bugs.manage` para retestar e
+  `docs.write` para propor textos. Consultar tudo e marcar como resolvido um bug em
+  que ela é a responsável não dependem de permissão. Se faltar uma, diga qual e
+  pare: quem gerencia o projeto troca o perfil.
 
 ## Entender um módulo
 

@@ -38,8 +38,8 @@ func (s *Store) ListProjects(ctx context.Context, includeArchived bool) ([]domai
 	return projects, nil
 }
 
-// ListProjectsForUser devolve apenas os projetos em que o usuário tem papel,
-// junto do papel em cada um.
+// ListProjectsForUser devolve apenas os projetos de que o usuário participa,
+// junto do perfil em cada um.
 func (s *Store) ListProjectsForUser(ctx context.Context, userID int64, includeArchived bool) ([]domain.ProjectMembership, error) {
 	rows, err := s.q.ListProjectsForUser(ctx, sqlcgen.ListProjectsForUserParams{
 		UserID:          userID,
@@ -60,7 +60,7 @@ func (s *Store) ListProjectsForUser(ctx context.Context, userID int64, includeAr
 				CreatedAt:   row.CreatedAt,
 				UpdatedAt:   row.UpdatedAt,
 			}),
-			Role: domain.Role(row.Role),
+			Access: domain.MemberAccess(profileFrom(row.ProfileID, row.ProfileName, row.Permissions)),
 		})
 	}
 	return memberships, nil
@@ -111,17 +111,17 @@ func (s *Store) DeleteProject(ctx context.Context, id int64) error {
 	return translate(s.q.DeleteProject(ctx, id))
 }
 
-// GetMemberRole devolve o papel do usuário no projeto, ou ErrNotFound quando
+// GetMemberProfile devolve o perfil do usuário no projeto, ou ErrNotFound quando
 // ele não participa.
-func (s *Store) GetMemberRole(ctx context.Context, projectID, userID int64) (domain.Role, error) {
-	role, err := s.q.GetMemberRole(ctx, sqlcgen.GetMemberRoleParams{
+func (s *Store) GetMemberProfile(ctx context.Context, projectID, userID int64) (domain.Profile, error) {
+	row, err := s.q.GetMemberProfile(ctx, sqlcgen.GetMemberProfileParams{
 		ProjectID: projectID,
 		UserID:    userID,
 	})
 	if err != nil {
-		return "", translate(err)
+		return domain.Profile{}, translate(err)
 	}
-	return domain.Role(role), nil
+	return profileFrom(row.ID, row.Name, row.Permissions), nil
 }
 
 func (s *Store) ListProjectMembers(ctx context.Context, projectID int64) ([]domain.Member, error) {
@@ -136,20 +136,22 @@ func (s *Store) ListProjectMembers(ctx context.Context, projectID int64) ([]doma
 			UserName:   row.UserName,
 			UserEmail:  row.UserEmail,
 			UserActive: intToBool(row.UserActive),
-			Role:       domain.Role(row.Role),
+			Profile:    profileFrom(row.ProfileID, row.ProfileName, row.Permissions),
 			CreatedAt:  toTime(row.CreatedAt),
 		})
 	}
 	return members, nil
 }
 
-// ListAssignees lista quem pode ser responsável por algo no projeto. O Root
-// entra mesmo sem ser membro, porque enxerga e executa tudo.
-func (s *Store) ListAssignees(ctx context.Context, projectID int64, includeViewers bool) ([]domain.Assignee, error) {
-	rows, err := s.q.ListAssignees(ctx, sqlcgen.ListAssigneesParams{
-		ProjectID:      projectID,
-		IncludeViewers: boolToInt(includeViewers),
-	})
+// ListAssignees lista quem pode ser responsável por algo no projeto: todos que
+// participam ou, com uma permissão, só quem a tem. O Root entra mesmo sem
+// participar, porque enxerga e executa tudo.
+func (s *Store) ListAssignees(ctx context.Context, projectID int64, permission domain.Permission) ([]domain.Assignee, error) {
+	inList := ""
+	if permission != "" {
+		inList = "," + string(permission) + ","
+	}
+	rows, err := s.q.ListAssignees(ctx, sqlcgen.ListAssigneesParams{ProjectID: projectID, Permission: inList})
 	if err != nil {
 		return nil, translate(err)
 	}
@@ -160,11 +162,11 @@ func (s *Store) ListAssignees(ctx context.Context, projectID int64, includeViewe
 	return people, nil
 }
 
-func (s *Store) SetProjectMember(ctx context.Context, projectID, userID int64, role domain.Role, now time.Time) error {
+func (s *Store) SetProjectMember(ctx context.Context, projectID, userID, profileID int64, now time.Time) error {
 	return translate(s.q.SetProjectMember(ctx, sqlcgen.SetProjectMemberParams{
 		ProjectID: projectID,
 		UserID:    userID,
-		Role:      string(role),
+		ProfileID: profileID,
 		CreatedAt: now.Unix(),
 	}))
 }
@@ -174,11 +176,6 @@ func (s *Store) RemoveProjectMember(ctx context.Context, projectID, userID int64
 		ProjectID: projectID,
 		UserID:    userID,
 	}))
-}
-
-func (s *Store) CountProjectAdmins(ctx context.Context, projectID int64) (int64, error) {
-	n, err := s.q.CountProjectAdmins(ctx, projectID)
-	return n, translate(err)
 }
 
 func projectFromRow(row sqlcgen.Project) domain.Project {

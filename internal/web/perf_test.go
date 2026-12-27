@@ -18,14 +18,17 @@ import (
 const perfBudget = 300 * time.Millisecond
 
 // TestPerformance semeia um projeto grande (50 mil casos, por padrão) e mede
-// as telas principais pelo HTTP, como o navegador faria. É lento, por isso só
-// roda com BATATA_PERF=1: use make perf. BATATA_PERF_CASES troca o tamanho, e
-// BATATA_PERF_ONLY mede só as telas com esse texto no nome.
+// as telas principais pelo HTTP, como o navegador faria. BATATA_PERF_CASES troca
+// o tamanho, e BATATA_PERF_ONLY mede só as telas com esse texto no nome.
+//
+// Medir é lento, por isso só acontece com BATATA_PERF=1: use make perf. Sem ela,
+// o teste semeia poucos casos e só confere se cada tela abre, para uma mudança
+// no banco não quebrar a medição sem ninguém ver.
 func TestPerformance(t *testing.T) {
-	if os.Getenv("BATATA_PERF") == "" {
-		t.Skip("defina BATATA_PERF=1 para medir o desempenho (make perf)")
+	total, rounds := 100, 0
+	if os.Getenv("BATATA_PERF") != "" {
+		total, rounds = 50000, 5
 	}
-	total := 50000
 	if n, err := strconv.Atoi(os.Getenv("BATATA_PERF_CASES")); err == nil && n > 0 {
 		total = n
 	}
@@ -100,7 +103,7 @@ func TestPerformance(t *testing.T) {
 		if !strings.Contains(page.name, os.Getenv("BATATA_PERF_ONLY")) {
 			continue
 		}
-		median, worst, size := measure(t, b, page.path)
+		median, worst, size := measure(t, b, page.path, rounds)
 		mark := ""
 		if median > perfBudget {
 			mark = "  <- acima de " + perfBudget.String()
@@ -108,14 +111,16 @@ func TestPerformance(t *testing.T) {
 		}
 		fmt.Fprintf(&report, "%-32s %9s %9s %8d%s\n", page.name, ms(median), ms(worst), size/1024, mark)
 	}
-	t.Log(report.String())
+	if rounds > 0 {
+		t.Log(report.String())
+	}
 }
 
-// measure abre a tela uma vez para aquecer e depois cinco vezes, devolvendo a
-// mediana, o pior tempo e o tamanho da resposta.
-func measure(t *testing.T, b *browser, path string) (median, worst time.Duration, size int) {
+// measure abre a tela uma vez para aquecer e depois o número de vezes pedido,
+// devolvendo a mediana, o pior tempo e o tamanho da resposta. Com zero, só
+// confere se a tela abre.
+func measure(t *testing.T, b *browser, path string, rounds int) (median, worst time.Duration, size int) {
 	t.Helper()
-	const rounds = 5
 	times := make([]time.Duration, 0, rounds)
 	for i := range rounds + 1 {
 		started := time.Now()
@@ -133,6 +138,9 @@ func measure(t *testing.T, b *browser, path string) (median, worst time.Duration
 		if i > 0 {
 			times = append(times, elapsed)
 		}
+	}
+	if len(times) == 0 {
+		return 0, 0, size
 	}
 	slices.Sort(times)
 	return times[len(times)/2], times[len(times)-1], size
@@ -200,12 +208,13 @@ func seedLarge(t *testing.T, db *sql.DB, projectID, rootID int64, total int) lar
 
 	var seed largeSeed
 
-	// Pessoas da equipe, todas membros do projeto.
+	// Pessoas da equipe, todas com o perfil de QA no projeto.
 	users := []int64{rootID}
 	for i := range 10 {
 		user := exec(`INSERT INTO users (email, name, password_hash, created_at, updated_at) VALUES (?, ?, 'x', ?, ?)`,
 			fmt.Sprintf("pessoa%d@loja.test", i), fmt.Sprintf("Pessoa %d", i), now, now)
-		exec(`INSERT INTO project_members (project_id, user_id, role, created_at) VALUES (?, ?, 'member', ?)`, projectID, user, now)
+		exec(`INSERT INTO project_members (project_id, user_id, profile_id, created_at)
+			VALUES (?, ?, (SELECT id FROM profiles WHERE name = 'QA'), ?)`, projectID, user, now)
 		users = append(users, user)
 	}
 	someone := func() int64 { return users[rnd.IntN(len(users))] }
@@ -219,7 +228,12 @@ func seedLarge(t *testing.T, db *sql.DB, projectID, rootID int64, total int) lar
 		types = append(types, typeID)
 	}
 
-	// Suítes: 20 áreas, 10 módulos em cada e 5 fluxos em cada módulo.
+	// Suítes: 20 áreas, 10 módulos em cada e 5 fluxos em cada módulo. Com poucos
+	// casos, bastam um módulo e um fluxo.
+	modules, flows := 10, 5
+	if total < 1000 {
+		modules, flows = 1, 1
+	}
 	areas := []string{"Checkout", "Carrinho", "Catálogo", "Conta", "Pagamentos", "Frete", "Cupons", "Busca",
 		"Pedidos", "Devoluções", "Estoque", "Avaliações", "Favoritos", "Notificações", "Login", "Cadastro",
 		"Administração", "Relatórios", "Integrações", "Aplicativo"}
@@ -227,9 +241,9 @@ func seedLarge(t *testing.T, db *sql.DB, projectID, rootID int64, total int) lar
 	var leaves []int64
 	for a, area := range areas {
 		top := suite(projectID, nil, area, a, now, now)
-		for m := range 10 {
+		for m := range modules {
 			module := suite(projectID, top, fmt.Sprintf("%s · módulo %d", area, m+1), m, now, now)
-			for f := range 5 {
+			for f := range flows {
 				leaves = append(leaves, suite(projectID, module, fmt.Sprintf("Fluxo %d", f+1), f, now, now))
 			}
 		}
@@ -331,8 +345,9 @@ func seedLarge(t *testing.T, db *sql.DB, projectID, rootID int64, total int) lar
 	results := 0
 	var closedExecutions []int64
 	executionCases := map[int64][]pinned{}
-	for r := range 30 {
-		created := now - int64(30-r)*7*24*3600
+	runs := min(30, total/20)
+	for r := range runs {
+		created := now - int64(runs-r)*7*24*3600
 		run := exec(`INSERT INTO runs (project_id, name, environment, build, created_by, created_at, updated_at) VALUES (?, ?, 'homologação', ?, ?, ?, ?)`,
 			projectID, fmt.Sprintf("Regressão semana %d", r+1), fmt.Sprintf("1.%d.0", r), rootID, created, created)
 		size := min(1000, len(ready))
@@ -375,7 +390,7 @@ func seedLarge(t *testing.T, db *sql.DB, projectID, rootID int64, total int) lar
 		VALUES (?, ?, ?, 'Aconteceu durante a regressão.', '1. Abrir o carrinho', 'Erro 500', 'Pedido criado', ?, ?, 'homologação', ?, ?, ?, ?, ?, ?, ?, ?)`)
 	bugTag := prepare(`INSERT OR IGNORE INTO bug_tags (bug_id, tag) VALUES (?, ?)`)
 	bugEvent := prepare(`INSERT INTO bug_events (bug_id, user_id, from_status, to_status, created_at) VALUES (?, ?, ?, ?, ?)`)
-	bugs := 3000
+	bugs := min(3000, total)
 	for i := range bugs {
 		created := ago()
 		status := pick("open", "open", "in_progress", "resolved", "closed", "closed", "not_a_bug")
@@ -435,7 +450,7 @@ func seedLarge(t *testing.T, db *sql.DB, projectID, rootID int64, total int) lar
 	}
 
 	seed.counts = fmt.Sprintf("%d casos, %d versões, %d suítes, %d resultados, %d bugs, %d páginas",
-		total, versions, 20+200+len(leaves), results, bugs, pages)
+		total, versions, len(areas)*(1+modules)+len(leaves), results, bugs, pages)
 	return seed
 }
 

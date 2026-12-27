@@ -54,14 +54,14 @@ templ docTree(p Page, frame DocsFrame) {
 			<a
 				href={ templ.SafeURL(docsURL(frame.Project.ID)) }
 				class="text-xs font-semibold uppercase tracking-wide text-muted hover:text-body"
-				if frame.Access.CanDocument() {
+				if frame.Access.Can(domain.WriteDocs) {
 					data-drop-target="0"
 					data-drop-doc-url={ docsURL(frame.Project.ID, "__id__", "move") }
 				}
 			>
 				{ p.T.T("docs.pages") }
 			</a>
-			if frame.Access.CanDocument() {
+			if frame.Access.Can(domain.WriteDocs) {
 				<a
 					href={ templ.SafeURL(newDocURL(frame.Project.ID, 0, "")) }
 					class="btn-secondary btn-sm"
@@ -88,7 +88,7 @@ templ docNode(p Page, frame DocsFrame, node *domain.DocNode) {
 	<li x-data={ docNodeState(frame, node) }>
 		<div
 			class={ "group flex items-center rounded-lg hover:bg-surface-3", templ.KV("bg-surface-3", node.Page.ID == frame.Current) }
-			if frame.Access.CanDocument() {
+			if frame.Access.Can(domain.WriteDocs) {
 				draggable="true"
 				data-drag-kind="doc"
 				data-drag-id={ idString(node.Page.ID) }
@@ -463,7 +463,7 @@ templ DocDetailPage(p Page, data DocDetailData) {
 					if data.Page.HasText {
 						<span aria-hidden="true">·</span>
 						<span>{ reviewedLabel(p, data.Page) }</span>
-						if data.Access.CanDocument() && !data.Page.Archived && !data.Page.Stale(data.Now) {
+						if data.Access.Can(domain.WriteDocs) && !data.Page.Archived && !data.Page.Stale(data.Now) {
 							@docReviewButton(p, data, "text-brand-text hover:underline print:hidden")
 						}
 					}
@@ -486,13 +486,13 @@ templ docNotices(p Page, data DocDetailData) {
 	if data.Page.Archived {
 		<div class="mb-5 flex flex-wrap items-center gap-3 rounded-lg bg-surface-2 px-4 py-3 text-sm">
 			<span class="flex-1">{ p.T.T("docs.is_archived") }</span>
-			if data.Access.CanEdit() {
+			if data.Access.Can(domain.WriteDocs) {
 				<form method="post" action={ templ.SafeURL(docURL(data.Project.ID, data.Page.ID, "restore")) }>
 					<input type="hidden" name="_csrf" value={ p.CSRF }/>
 					<button type="submit" class="btn-secondary btn-sm">{ p.T.T("common.restore") }</button>
 				</form>
 			}
-			if data.Access.CanAdmin() {
+			if data.Access.Can(domain.ManageProject) {
 				<form
 					method="post"
 					action={ templ.SafeURL(docURL(data.Project.ID, data.Page.ID, "delete")) }
@@ -522,7 +522,7 @@ templ docNotices(p Page, data DocDetailData) {
 		if data.Page.Stale(data.Now) {
 			<div class="mb-5 flex flex-wrap items-center gap-3 rounded-lg bg-danger/10 px-4 py-3 text-sm print:hidden">
 				<span class="flex-1">{ p.T.T("docs.stale", longDate(data.Page.ReviewedAt)) }</span>
-				if data.Access.CanDocument() {
+				if data.Access.Can(domain.WriteDocs) {
 					@docReviewButton(p, data, "btn-secondary btn-sm")
 				}
 			</div>
@@ -542,7 +542,7 @@ templ docTrail(frame DocsFrame) {
 }
 
 templ docActions(p Page, data DocDetailData) {
-	if data.Access.CanDocument() && !data.Page.Archived {
+	if data.Access.Can(domain.WriteDocs) && !data.Page.Archived {
 		{{ url := docURL(data.Project.ID, data.Page.ID) }}
 		<div class="flex shrink-0 items-center gap-2 print:hidden">
 			<a href={ templ.SafeURL(url + "/edit") } class="btn-secondary btn-sm">{ p.T.T("common.edit") }</a>
@@ -569,18 +569,16 @@ templ docActions(p Page, data DocDetailData) {
 						<button type="submit" name="direction" value="up" class="rounded-lg px-3 py-2 text-left hover:bg-surface-3">{ p.T.T("docs.move_up") }</button>
 						<button type="submit" name="direction" value="down" class="rounded-lg px-3 py-2 text-left hover:bg-surface-3">{ p.T.T("docs.move_down") }</button>
 					</form>
-					if data.Access.CanEdit() {
-						<form
-							method="post"
-							action={ templ.SafeURL(url + "/archive") }
-							onsubmit="return confirm(this.dataset.confirm)"
-							data-confirm={ p.T.T("docs.confirm_archive") }
-							class="border-line mt-1 border-t pt-1"
-						>
-							<input type="hidden" name="_csrf" value={ p.CSRF }/>
-							<button type="submit" class="w-full rounded-lg px-3 py-2 text-left text-danger hover:bg-danger/10">{ p.T.T("common.archive") }</button>
-						</form>
-					}
+					<form
+						method="post"
+						action={ templ.SafeURL(url + "/archive") }
+						onsubmit="return confirm(this.dataset.confirm)"
+						data-confirm={ p.T.T("docs.confirm_archive") }
+						class="border-line mt-1 border-t pt-1"
+					>
+						<input type="hidden" name="_csrf" value={ p.CSRF }/>
+						<button type="submit" class="w-full rounded-lg px-3 py-2 text-left text-danger hover:bg-danger/10">{ p.T.T("common.archive") }</button>
+					</form>
 				</div>
 			</div>
 		</div>
@@ -1023,7 +1021,7 @@ templ docVersionChanges(p Page, data DocHistoryData) {
 					<noscript><button type="submit" class="btn-secondary btn-sm">{ p.T.T("reports.apply") }</button></noscript>
 				</form>
 			}
-			if data.Access.CanDocument() && !data.Page.Archived && data.Selected.Number != data.Page.Version {
+			if data.Access.Can(domain.WriteDocs) && !data.Page.Archived && data.Selected.Number != data.Page.Version {
 				<form method="post" action={ templ.SafeURL(docURL(data.Project.ID, data.Page.ID, "history", idString(data.Selected.Number), "restore")) }>
 					<input type="hidden" name="_csrf" value={ p.CSRF }/>
 					<button type="submit" class="btn-secondary btn-sm">{ p.T.T("docs.restore_version") }</button>
@@ -1108,7 +1106,7 @@ templ DocProposalPage(p Page, data DocProposalData) {
 			if data.Page.Published() && data.Proposal.Base != data.Page.Version {
 				<p class="mt-3 rounded-lg bg-danger/10 px-4 py-3 text-sm">{ p.T.T("docs.outdated") }</p>
 			}
-			if data.Access.CanDocument() && !data.Page.Archived {
+			if data.Access.Can(domain.WriteDocs) && !data.Page.Archived {
 				<div class="mt-4 flex flex-wrap gap-2">
 					<form method="post" action={ templ.SafeURL(url + "/proposal/approve") }>
 						<input type="hidden" name="_csrf" value={ p.CSRF }/>

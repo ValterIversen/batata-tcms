@@ -59,7 +59,7 @@ func (s *Services) TagUsage(ctx context.Context, actor domain.User, projectID in
 // DeleteTag tira do registro uma tag que nada usa mais, como a que nasceu de um
 // erro de digitação.
 func (s *Services) DeleteTag(ctx context.Context, actor domain.User, projectID int64, name string) error {
-	if err := s.requireEdit(ctx, actor, projectID); err != nil {
+	if err := s.require(ctx, actor, projectID, domain.ManageCases); err != nil {
 		return err
 	}
 	return s.store.DeleteTag(ctx, projectID, name)

@@ -27,26 +27,28 @@ templ themeSelect(p Page, name, selected string) {
 	</select>
 }
 
-// roleSelect lista os papéis atribuíveis dentro de um projeto.
-templ roleSelect(p Page, name string, selected domain.Role) {
-	<select id={ name } name={ name } class="input">
-		for _, role := range []domain.Role{domain.RoleAdmin, domain.RoleMember, domain.RoleViewer} {
-			<option value={ string(role) } selected?={ selected == role }>
-				{ p.T.T(roleKey(role)) }
-			</option>
+// profileSelect lista os perfis que a pessoa pode ter no projeto.
+templ profileSelect(p Page, id, class string, profiles []domain.Profile, selected int64) {
+	<select id={ id } name="profile_id" class={ "input", class } aria-label={ p.T.T("profiles.one") }>
+		for _, profile := range profiles {
+			<option value={ idString(profile.ID) } selected?={ selected == profile.ID }>{ profile.Name }</option>
 		}
 	</select>
 }
 
-// RoleBadge mostra o papel com a cor correspondente.
-templ RoleBadge(p Page, role domain.Role) {
+// ProfileBadge mostra o perfil da pessoa no projeto, com destaque para quem o
+// gerencia.
+templ ProfileBadge(p Page, access domain.Access) {
 	<span
 		class={ "badge",
-			templ.KV("bg-brand/15 text-brand-text", role == domain.RoleAdmin),
-			templ.KV("bg-accent/15 text-accent-text", role == domain.RoleMember),
-			templ.KV("bg-surface-3 text-muted", role == domain.RoleViewer) }
+			templ.KV("bg-brand/15 text-brand-text", access.Can(domain.ManageProject)),
+			templ.KV("bg-accent/15 text-accent-text", !access.Can(domain.ManageProject)) }
 	>
-		{ p.T.T(roleKey(role)) }
+		if access.IsRoot {
+			{ p.T.T("role.root") }
+		} else {
+			{ access.Profile.Name }
+		}
 	</span>
 }
 

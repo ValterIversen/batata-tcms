@@ -17,7 +17,7 @@ templ AccountsPage(p Page, data AccountsData) {
 	@AppLayout(p, p.T.T("accounts.title")) {
 		<div class="max-w-4xl space-y-4">
 			<p class="text-sm text-muted">{ p.T.T("accounts.intro") }</p>
-			if data.Access.CanEdit() {
+			if data.Access.Can(domain.ManageCases) {
 				<details class="card p-4" open?={ len(data.Accounts) == 0 || (data.EditingID == 0 && len(data.Form.Errors) > 0) }>
 					<summary class="cursor-pointer text-sm font-semibold">{ p.T.T("accounts.new") }</summary>
 					<p class="mt-2 text-xs text-muted">{ p.T.T("accounts.warning") }</p>
@@ -38,7 +38,7 @@ templ AccountsPage(p Page, data AccountsData) {
 						<span class="ml-auto text-xs text-muted">{ countCases(p, account.CaseCount) }</span>
 					</div>
 					@accountCredentials(p, account)
-					if data.Access.CanEdit() {
+					if data.Access.Can(domain.ManageCases) {
 						<details class="border-line mt-3 border-t pt-3" open?={ data.EditingID == account.ID }>
 							<summary class="cursor-pointer text-sm text-muted hover:text-body">{ p.T.T("common.edit") }</summary>
 							@accountForm(p, accountURL(data.Project.ID, account.ID), accountFormFor(data, account.ID), idString(account.ID))

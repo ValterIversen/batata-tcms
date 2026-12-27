@@ -44,10 +44,10 @@ type Project struct {
 	UpdatedAt   time.Time
 }
 
-// ProjectMembership é um projeto acompanhado do papel do usuário nele.
+// ProjectMembership é um projeto acompanhado do que o usuário pode fazer nele.
 type ProjectMembership struct {
 	Project Project
-	Role    Role
+	Access  Access
 }
 
 // Member é a participação de um usuário em um projeto, com os dados do usuário
@@ -57,6 +57,6 @@ type Member struct {
 	UserName   string
 	UserEmail  string
 	UserActive bool
-	Role       Role
+	Profile    Profile
 	CreatedAt  time.Time
 }

@@ -241,7 +241,7 @@ func TestViewerCannotEditCases(t *testing.T) {
 	project, suite := projectWithSuite(t, svc, root)
 
 	leitor := newMember(t, svc, root, "Leitor", "leitor@batata.test")
-	if err := svc.SetProjectMember(ctx, root, project.ID, leitor.ID, domain.RoleViewer); err != nil {
+	if err := svc.SetProjectMember(ctx, root, project.ID, leitor.ID, profileID(t, svc, "Leitor")); err != nil {
 		t.Fatalf("SetProjectMember: %v", err)
 	}
 

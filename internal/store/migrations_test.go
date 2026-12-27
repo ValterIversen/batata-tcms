@@ -8,6 +8,8 @@ import (
 	"testing"
 
 	"github.com/pressly/goose/v3"
+
+	"github.com/valteriversen/batata-tcms/internal/domain"
 )
 
 // migratedDB abre um banco novo na última versão e o provider que anda entre elas.
@@ -195,4 +197,61 @@ func TestTagRegistryMigrationCollectsUsedTags(t *testing.T) {
 	if got := registry(); got != "1:checkout,1:cupom,1:login,1:smoke,2:login,2:painel" {
 		t.Errorf("registro depois de tags novas: %q", got)
 	}
+}
+
+// Quem já usa o Batata tem Admin, Membro e Leitor no banco: cada um vira o perfil
+// mais parecido com o que a pessoa podia fazer. Desfazer devolve os papéis.
+func TestProfilesMigrationConvertsRoles(t *testing.T) {
+	ctx := context.Background()
+
+	// upgrade cria uma organização na versão 12, com os membros dados, e atualiza.
+	upgrade := func(locale, members string) (*sql.DB, *goose.Provider) {
+		t.Helper()
+		db, provider := migratedDB(t)
+		if _, err := provider.DownTo(ctx, 12); err != nil {
+			t.Fatalf("voltar para a versão 12: %v", err)
+		}
+		if _, err := db.ExecContext(ctx, `
+			INSERT INTO organization (id, name, default_locale, created_at, updated_at) VALUES (1, 'Loja', '`+locale+`', 1, 1);
+			INSERT INTO users (id, name, email, password_hash, created_at, updated_at) VALUES
+				(1, 'Ana', 'ana@batata.test', 'x', 1, 1), (2, 'Bia', 'bia@batata.test', 'x', 1, 1), (3, 'Caio', 'caio@batata.test', 'x', 1, 1);
+			INSERT INTO projects (id, key, name, created_at, updated_at) VALUES (1, 'APP', 'Aplicativo', 1, 1);
+			INSERT INTO test_plans (id, project_id, name, created_at, updated_at) VALUES (1, 1, 'Regressivo', 1, 1);
+			INSERT INTO project_members (project_id, user_id, role, created_at) VALUES `+members); err != nil {
+			t.Fatalf("dados da versão 12: %v", err)
+		}
+		if _, err := provider.Up(ctx); err != nil {
+			t.Fatalf("atualizar: %v", err)
+		}
+		return db, provider
+	}
+	check := func(db *sql.DB, query, want string) {
+		t.Helper()
+		var got string
+		if err := db.QueryRowContext(ctx, query).Scan(&got); err != nil || got != want {
+			t.Errorf("%s: esperado %q, obtido %q (%v)", query, want, got, err)
+		}
+	}
+	const names = `SELECT group_concat(name) FROM (SELECT name FROM profiles ORDER BY id)`
+
+	db, provider := upgrade("pt-BR", `(1, 1, 'admin', 5), (1, 2, 'member', 6), (1, 3, 'viewer', 7)`)
+	check(db, names, "Dev,PO,QA,Gestor,Leitor")
+	check(db, `SELECT group_concat(line) FROM (
+		SELECT m.user_id || ':' || p.name || '@' || m.created_at AS line
+		FROM project_members m JOIN profiles p ON p.id = m.profile_id ORDER BY m.user_id)`, "1:Gestor@5,2:QA@6,3:Leitor@7")
+	check(db, `SELECT count(*) FROM test_plans WHERE name = 'Regressivo' AND created_by IS NULL`, "1")
+	// Quem atualiza recebe os mesmos perfis de uma instalação nova.
+	for _, profile := range domain.InitialProfiles("Gestor") {
+		check(db, `SELECT permissions FROM profiles WHERE name = '`+profile.Name+`'`, domain.EncodePermissions(profile.Permissions))
+	}
+
+	if _, err := provider.DownTo(ctx, 12); err != nil {
+		t.Fatalf("desfazer: %v", err)
+	}
+	check(db, `SELECT group_concat(line) FROM (
+		SELECT user_id || ':' || role || '@' || created_at AS line FROM project_members ORDER BY user_id)`, "1:admin@5,2:member@6,3:viewer@7")
+
+	// Em inglês muda o nome do gestor, e sem leitores o quinto perfil não aparece.
+	db, _ = upgrade("en", `(1, 1, 'admin', 5)`)
+	check(db, names, "Dev,PO,QA,Manager")
 }

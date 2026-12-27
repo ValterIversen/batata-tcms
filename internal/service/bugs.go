@@ -98,12 +98,20 @@ func (s *Services) GetBug(ctx context.Context, actor domain.User, bugID int64) (
 // CreateBug abre um bug no projeto. Quando vem de uma execução, as ligações com
 // o caso e a execução são validadas.
 func (s *Services) CreateBug(ctx context.Context, actor domain.User, projectID int64, in BugInput) (domain.Bug, error) {
-	if err := s.requireEdit(ctx, actor, projectID); err != nil {
+	access, err := s.AccessFor(ctx, actor, projectID)
+	if err != nil {
 		return domain.Bug{}, err
+	}
+	if !access.Can(domain.CreateBugs) {
+		return domain.Bug{}, domain.ErrForbidden
 	}
 
 	if err := in.validate(); err != nil {
 		return domain.Bug{}, err
+	}
+	// Quem só registra não decide a situação: o bug nasce aberto.
+	if in.Status != domain.BugOpen && !access.Can(domain.ManageBugs) {
+		return domain.Bug{}, domain.ErrForbidden
 	}
 
 	newBug, err := s.bugFields(ctx, projectID, in)
@@ -160,24 +168,45 @@ func (s *Services) UpdateBug(ctx context.Context, actor domain.User, bugID int64
 	return s.store.UpdateBug(ctx, bugID, fields, bugChange(actor, in.Note), s.now())
 }
 
-// requireBugUpdate deixa quem edita o projeto mudar qualquer campo. Os demais só
-// mudam a situação, com a versão da correção e a observação, e só para onde
-// BugMoves permite.
+// requireBugUpdate deixa quem gerencia bugs mudar qualquer campo. Quem registrou o
+// bug muda o que escreveu, e quem é responsável por ele muda a situação, com a
+// versão da correção e a observação, só para onde BugMoves permite.
 func (s *Services) requireBugUpdate(ctx context.Context, actor domain.User, bug domain.Bug, in BugInput) error {
 	access, err := s.AccessFor(ctx, actor, bug.ProjectID)
 	if err != nil {
 		return err
 	}
-	if access.CanEdit() {
+	if access.Can(domain.ManageBugs) {
 		return nil
 	}
 
 	onlyStatus := InputFromBug(bug)
 	onlyStatus.Status, onlyStatus.FixedVersion, onlyStatus.Note = in.Status, in.FixedVersion, in.Note
-	if in != onlyStatus || !slices.Contains(access.BugMoves(bug, actor.ID), in.Status) {
+	moved := in.Status != bug.Status
+	if moved && !slices.Contains(access.BugMoves(bug, actor.ID), in.Status) {
+		return domain.ErrForbidden
+	}
+	if (in != onlyStatus || !moved) && !access.CanEditBug(bug, actor.ID) {
 		return domain.ErrForbidden
 	}
 	return nil
+}
+
+// editableBug carrega o bug conferindo se a pessoa pode mudar os campos e as
+// evidências dele.
+func (s *Services) editableBug(ctx context.Context, actor domain.User, bugID int64) (domain.Bug, error) {
+	bug, err := s.store.GetBug(ctx, bugID)
+	if err != nil {
+		return domain.Bug{}, err
+	}
+	access, err := s.AccessFor(ctx, actor, bug.ProjectID)
+	if err != nil {
+		return domain.Bug{}, err
+	}
+	if !access.CanEditBug(bug, actor.ID) {
+		return domain.Bug{}, domain.ErrForbidden
+	}
+	return bug, nil
 }
 
 // ChangeBugStatus muda só a situação do bug, que é o dia a dia da correção e do
@@ -271,12 +300,8 @@ func (s *Services) DeleteBug(ctx context.Context, actor domain.User, bugID int64
 		return err
 	}
 
-	access, err := s.AccessFor(ctx, actor, bug.ProjectID)
-	if err != nil {
+	if err := s.require(ctx, actor, bug.ProjectID, domain.ManageProject); err != nil {
 		return err
-	}
-	if !access.CanAdmin() {
-		return domain.ErrForbidden
 	}
 
 	// Apaga também os arquivos anexados, para não deixar lixo no disco.
@@ -355,13 +380,13 @@ func (s *Services) bugFields(ctx context.Context, projectID int64, in BugInput) 
 	return fields, nil
 }
 
-// BugAssignees lista quem pode ser responsável por um bug. Leitores entram: é
-// comum o desenvolvedor só acompanhar o projeto.
+// BugAssignees lista quem pode ser responsável por um bug: todos que participam
+// do projeto, seja qual for o perfil.
 func (s *Services) BugAssignees(ctx context.Context, actor domain.User, projectID int64) ([]domain.Assignee, error) {
 	if err := s.requireView(ctx, actor, projectID); err != nil {
 		return nil, err
 	}
-	return s.store.ListAssignees(ctx, projectID, true)
+	return s.store.ListAssignees(ctx, projectID, "")
 }
 
 // BugDraftFromResult monta um bug pré-preenchido a partir de um caso que
@@ -371,7 +396,7 @@ func (s *Services) BugDraftFromResult(ctx context.Context, actor domain.User, ex
 	if err != nil {
 		return BugInput{}, domain.Project{}, err
 	}
-	if !access.CanEdit() {
+	if !access.Can(domain.CreateBugs) {
 		return BugInput{}, domain.Project{}, domain.ErrForbidden
 	}
 
@@ -435,14 +460,9 @@ func (s *Services) AttachToBugByKey(ctx context.Context, actor domain.User, proj
 
 // AttachToBug guarda um anexo do bug (print, vídeo, log).
 func (s *Services) AttachToBug(ctx context.Context, actor domain.User, bugID int64, r io.Reader, filename, mime string) (domain.Attachment, error) {
-	bug, err := s.store.GetBug(ctx, bugID)
-	if err != nil {
+	if _, err := s.editableBug(ctx, actor, bugID); err != nil {
 		return domain.Attachment{}, err
 	}
-	if err := s.requireEdit(ctx, actor, bug.ProjectID); err != nil {
-		return domain.Attachment{}, err
-	}
-
 	return s.saveAttachment(ctx, actor, "bug", bugID, r, filename, mime)
 }
 

@@ -73,7 +73,7 @@ func TestRuleCoverageScreens(t *testing.T) {
 	excludes(t, "visão por tag", body, "Cinco tentativas", "Esta página não tem tag")
 
 	// Quem só lê vê o que falta, sem o atalho para criar.
-	dev := b.enter(svc, root, project.ID, domain.RoleViewer)
+	dev := b.enter(svc, root, project.ID, "Leitor")
 	_, body = b.get(page)
 	contains(t, "página para o leitor", body, "1 de 2 com caso de teste", "Sem caso")
 	excludes(t, "página para o leitor", body, "Criar caso")

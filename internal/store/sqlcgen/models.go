@@ -213,6 +213,14 @@ type PasswordReset struct {
 	CreatedAt int64
 }
 
+type Profile struct {
+	ID          int64
+	Name        string
+	Permissions string
+	CreatedAt   int64
+	UpdatedAt   int64
+}
+
 type Project struct {
 	ID          int64
 	Key         string
@@ -226,7 +234,7 @@ type Project struct {
 type ProjectMember struct {
 	ProjectID int64
 	UserID    int64
-	Role      string
+	ProfileID int64
 	CreatedAt int64
 }
 
@@ -313,6 +321,7 @@ type TestPlan struct {
 	Active      int64
 	CreatedAt   int64
 	UpdatedAt   int64
+	CreatedBy   sql.NullInt64
 }
 
 type TestPlanItem struct {

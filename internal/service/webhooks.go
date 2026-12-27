@@ -23,20 +23,15 @@ import (
 const webhookTimeout = 10 * time.Second
 
 func (s *Services) ListWebhooks(ctx context.Context, actor domain.User, projectID int64) ([]domain.Webhook, error) {
-	access, err := s.AccessFor(ctx, actor, projectID)
-	if err != nil {
+	// O segredo aparece na tela, então só quem gerencia o projeto vê a lista.
+	if err := s.require(ctx, actor, projectID, domain.ManageProject); err != nil {
 		return nil, err
 	}
-	// O segredo aparece na tela, então só quem administra o projeto vê a lista.
-	if !access.CanAdmin() {
-		return nil, domain.ErrForbidden
-	}
-
 	return s.store.ListWebhooks(ctx, projectID, false)
 }
 
 func (s *Services) CreateWebhook(ctx context.Context, actor domain.User, projectID int64, url, secret string, events []domain.WebhookEvent) (domain.Webhook, error) {
-	if err := s.requireAdmin(ctx, actor, projectID); err != nil {
+	if err := s.require(ctx, actor, projectID, domain.ManageProject); err != nil {
 		return domain.Webhook{}, err
 	}
 
@@ -55,7 +50,7 @@ func (s *Services) UpdateWebhook(ctx context.Context, actor domain.User, webhook
 	if err != nil {
 		return domain.Webhook{}, err
 	}
-	if err := s.requireAdmin(ctx, actor, hook.ProjectID); err != nil {
+	if err := s.require(ctx, actor, hook.ProjectID, domain.ManageProject); err != nil {
 		return domain.Webhook{}, err
 	}
 
@@ -74,22 +69,11 @@ func (s *Services) DeleteWebhook(ctx context.Context, actor domain.User, webhook
 	if err != nil {
 		return err
 	}
-	if err := s.requireAdmin(ctx, actor, hook.ProjectID); err != nil {
+	if err := s.require(ctx, actor, hook.ProjectID, domain.ManageProject); err != nil {
 		return err
 	}
 
 	return s.store.DeleteWebhook(ctx, webhookID)
-}
-
-func (s *Services) requireAdmin(ctx context.Context, actor domain.User, projectID int64) error {
-	access, err := s.AccessFor(ctx, actor, projectID)
-	if err != nil {
-		return err
-	}
-	if !access.CanAdmin() {
-		return domain.ErrForbidden
-	}
-	return nil
 }
 
 // WithWebhooks liga o disparo de webhooks. Sem isso, os eventos são ignorados,

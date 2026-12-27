@@ -119,13 +119,14 @@ func (s *Server) Routes() http.Handler {
 
 			r.Route("/projects", func(r chi.Router) {
 				r.Get("/", s.handleProjectList)
-				r.With(auth.RequireRoot).Get("/new", s.handleProjectNew)
-				r.With(auth.RequireRoot).Post("/", s.handleProjectCreate)
+				r.Get("/new", s.handleProjectNew)
+				r.Post("/", s.handleProjectCreate)
 				r.Route("/{projectID}", func(r chi.Router) {
 					r.Get("/", s.handleProjectDetail)
 					r.Get("/edit", s.handleProjectEdit)
 					r.Post("/edit", s.handleProjectUpdate)
 					r.Post("/members", s.handleProjectMemberSet)
+					r.Post("/members/new", s.handleProjectPersonCreate)
 					r.Post("/members/remove", s.handleProjectMemberRemove)
 
 					// Suítes e casos de teste vivem dentro do projeto.
@@ -253,8 +254,8 @@ func (s *Server) Routes() http.Handler {
 						r.Post("/{caseID}/versions/{versionID}/draft", s.handleCaseNewDraft)
 						r.Post("/{caseID}/versions/{versionID}/docs-checked", s.handleCaseDocsChecked)
 					})
-					r.With(auth.RequireRoot).Post("/archive", s.handleProjectArchive)
-					r.With(auth.RequireRoot).Post("/restore", s.handleProjectRestore)
+					r.Post("/archive", s.handleProjectArchive)
+					r.Post("/restore", s.handleProjectRestore)
 					r.With(auth.RequireRoot).Post("/delete", s.handleProjectDelete)
 				})
 			})
@@ -269,6 +270,16 @@ func (s *Server) Routes() http.Handler {
 				r.Post("/{userID}/active", s.handleUserSetActive)
 				r.Post("/{userID}/delete", s.handleUserDelete)
 				r.Post("/{userID}/reset-password", s.handleUserResetPassword)
+			})
+
+			r.Route("/profiles", func(r chi.Router) {
+				r.Use(auth.RequireRoot)
+				r.Get("/", s.handleProfileList)
+				r.Get("/new", s.handleProfileNew)
+				r.Post("/", s.handleProfileCreate)
+				r.Get("/{profileID}/edit", s.handleProfileEdit)
+				r.Post("/{profileID}", s.handleProfileUpdate)
+				r.Post("/{profileID}/delete", s.handleProfileDelete)
 			})
 
 			r.With(auth.RequireRoot).Get("/organization", s.handleOrganizationForm)
@@ -359,10 +370,20 @@ func (s *Server) page(w http.ResponseWriter, r *http.Request) view.Page {
 func (s *Server) attachProject(w http.ResponseWriter, r *http.Request, page *view.Page, user domain.User) {
 	ctx := r.Context()
 
-	memberships, err := s.svc.ListProjects(ctx, user, false)
+	all, err := s.svc.ListProjects(ctx, user, true)
 	if err != nil {
 		s.log.WarnContext(ctx, "falha ao listar projetos para a navegação", "erro", err)
 		return
+	}
+	// Os arquivados ficam fora da navegação, mas quem gerencia só um deles ainda
+	// pode criar outro projeto.
+	page.CanCreateProjects = user.IsRoot
+	memberships := make([]domain.ProjectMembership, 0, len(all))
+	for _, membership := range all {
+		page.CanCreateProjects = page.CanCreateProjects || membership.Access.Can(domain.ManageProject)
+		if !membership.Project.Archived {
+			memberships = append(memberships, membership)
+		}
 	}
 	page.Projects = memberships
 	page.Section = sectionFromPath(r.URL.Path)

@@ -21,7 +21,7 @@ func (s *Server) handleImportForm(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	if !access.CanEdit() {
+	if !access.Can(domain.ManageCases) {
 		s.renderStatus(w, r, http.StatusForbidden)
 		return
 	}

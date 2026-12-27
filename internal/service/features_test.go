@@ -102,7 +102,7 @@ func TestBulkCaseActions(t *testing.T) {
 	}
 
 	viewer := newMember(t, svc, root, "Leitor", "leitor@batata.test")
-	if err := svc.SetProjectMember(ctx, root, project.ID, viewer.ID, domain.RoleViewer); err != nil {
+	if err := svc.SetProjectMember(ctx, root, project.ID, viewer.ID, profileID(t, svc, "Leitor")); err != nil {
 		t.Fatalf("SetProjectMember: %v", err)
 	}
 	if _, err := svc.ArchiveCases(ctx, viewer, ids); !errors.Is(err, domain.ErrForbidden) {
@@ -162,15 +162,15 @@ func TestRunAssigneesShareTheCases(t *testing.T) {
 	ana := newMember(t, svc, root, "Ana", "ana@batata.test")
 	bia := newMember(t, svc, root, "Bia", "bia@batata.test")
 	viewer := newMember(t, svc, root, "Leitor", "leitor@batata.test")
-	for user, role := range map[int64]domain.Role{ana.ID: domain.RoleMember, bia.ID: domain.RoleMember, viewer.ID: domain.RoleViewer} {
-		if err := svc.SetProjectMember(ctx, root, project.ID, user, role); err != nil {
+	for user, profile := range map[int64]string{ana.ID: "QA", bia.ID: "QA", viewer.ID: "Leitor"} {
+		if err := svc.SetProjectMember(ctx, root, project.ID, user, profileID(t, svc, profile)); err != nil {
 			t.Fatalf("SetProjectMember: %v", err)
 		}
 	}
 
 	in := service.RunInput{Name: run.Name, AssigneeIDs: []int64{viewer.ID}}
 	_, err := svc.UpdateRun(ctx, root, run.ID, in)
-	wantField(t, err, "assignee_id", "err.not_project_member")
+	wantField(t, err, "assignee_id", "err.assignee_cannot_run")
 
 	in.AssigneeIDs = []int64{ana.ID, bia.ID}
 	if _, err := svc.UpdateRun(ctx, root, run.ID, in); err != nil {
@@ -449,7 +449,7 @@ func TestAssigneesIncludeRoot(t *testing.T) {
 	svc, root := setupWithRoot(t)
 	project, _ := projectWithSuite(t, svc, root)
 	viewer := newMember(t, svc, root, "Desenvolvedor", "dev@batata.test")
-	if err := svc.SetProjectMember(ctx, root, project.ID, viewer.ID, domain.RoleViewer); err != nil {
+	if err := svc.SetProjectMember(ctx, root, project.ID, viewer.ID, profileID(t, svc, "Leitor")); err != nil {
 		t.Fatalf("SetProjectMember: %v", err)
 	}
 	newMember(t, svc, root, "De fora", "fora@batata.test")

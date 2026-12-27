@@ -32,19 +32,31 @@ Versão consolidada em 20/09/2026. Este documento é a fonte da verdade para o d
 
 Cada instalação atende **uma organização** (self-hosted), com vários projetos.
 
-### 3.1 Papéis
+### 3.1 Perfis
 
-| Papel | Escopo | Pode fazer |
-|---|---|---|
-| **Root** | Global | Gerir a organização (nome, paleta de cores, logo, configurações globais), criar e arquivar projetos, gerenciar todos os usuários. Existe apenas um. |
-| **Admin** | Por projeto | Tudo dentro do projeto: configurações, membros e papéis do projeto, exclusão definitiva de registros arquivados |
-| **Membro (QA)** | Por projeto | Criar e editar casos, planos e runs; executar; registrar bugs |
-| **Leitor** | Por projeto | Ver tudo, inclusive relatórios, evidências e contas de teste. Escreve na **documentação**, que guarda o histórico, e pode ser responsável por um bug, em que só marca a correção como **Resolvido**. No resto, não altera nada: é o papel sugerido para desenvolvedores |
+O que cada pessoa pode fazer vem do **perfil** dela em cada projeto. O **Root** é a única conta fora dos perfis: existe apenas um, ele enxerga e pode tudo, cuida da organização e dos usuários e é quem monta os perfis.
+
+A instalação começa com quatro perfis, e o Root pode editar, criar e excluir:
+
+| Permissão | Dev | PO | QA | Gestor |
+|---|:-:|:-:|:-:|:-:|
+| **Gerenciar casos de teste:** criar, editar, mover, importar e arquivar casos, suítes e contas de teste | ✓ | ✓ | ✓ | ✓ |
+| **Criar planos de teste:** montar planos e editar os que criou | ✓ | ✓ | ✓ | ✓ |
+| **Gerenciar planos de teste:** editar e inativar qualquer plano | – | ✓ | ✓ | ✓ |
+| **Executar testes:** criar runs, registrar resultados e encerrar execuções | ✓ | – | ✓ | ✓ |
+| **Registrar bugs:** abrir bugs e editar os que abriu | ✓ | ✓ | ✓ | ✓ |
+| **Gerenciar bugs:** editar qualquer bug, retestar, fechar e reabrir | – | – | ✓ | ✓ |
+| **Escrever na documentação:** criar, editar e arquivar páginas, e aprovar as propostas da IA | ✓ | ✓ | ✓ | ✓ |
+| **Ver relatórios** do projeto | – | – | – | ✓ |
+| **Gerenciar projetos:** criar projetos e cuidar dos que participa (configurações, pessoas, webhooks e exclusão definitiva do que foi arquivado) | – | – | – | ✓ |
 
 **Regras:**
-- Todas as permissões, inclusive Admin, são atribuídas **projeto a projeto**. Um usuário pode ser Admin no "App Mobile" e Leitor no "Portal Web".
-- Um usuário sem papel em um projeto não vê esse projeto em lugar nenhum.
-- O **Root** é o único papel global e enxerga tudo.
+- Cada pessoa tem **um perfil por projeto**, e pode ser QA em um e Gestor em outro. O perfil em si é o mesmo em todos: mudar uma permissão vale na hora para todo mundo que o usa.
+- Quem participa do projeto **vê** casos, planos, runs, bugs, documentação e contas de teste, seja qual for o perfil. Quem não participa não vê o projeto em lugar nenhum.
+- "Gerenciar" planos ou bugs já inclui "criar".
+- Quem é **responsável** por um bug avisa que começou (**Em correção**) e que corrigiu (**Resolvido**), mesmo sem gerenciar bugs.
+- Ninguém muda o próprio perfil nem sai do projeto por conta própria: só outra pessoa que gerencia o projeto, ou o Root. Assim, nenhum projeto fica sem gestor por engano.
+- Um perfil em uso não pode ser excluído.
 
 ### 3.2 Primeiro acesso
 
@@ -57,7 +69,7 @@ Quando não houver registro de organização, o sistema mostra uma tela de boas-
 
 ### 3.3 Cadastro de usuários
 
-- O Root (ou um Admin, dentro do seu projeto) **cria o usuário e o sistema gera uma senha temporária**, exibida na tela para ser repassada pelo canal que quiser.
+- O Root, ou quem gerencia um projeto, **cria o usuário e o sistema gera uma senha temporária**, exibida na tela para ser repassada pelo canal que quiser. Pela tela do projeto, a pessoa já entra nele com o perfil escolhido.
 - No primeiro login, a troca de senha é obrigatória.
 - **SMTP é opcional.** Configurado, habilita recuperação de senha por e-mail; sem ele, o Root redefine a senha manualmente.
 - Login apenas por **e-mail e senha**, sem integração com outras plataformas.
@@ -70,6 +82,7 @@ Quando não houver registro de organização, o sistema mostra uma tela de boas-
 |---|---|
 | **Organização** | Registro único com nome, paleta de cores, logo e configurações globais |
 | **Projeto** | Um produto ou sistema testado (ex.: "App Mobile", "Portal Web") |
+| **Perfil** | Conjunto de permissões com nome (ex.: Dev, PO, QA, Gestor). Cada pessoa tem um por projeto |
 | **Suíte** | Pasta para organizar casos de teste, com subpastas em qualquer profundidade |
 | **Caso de teste** | Descrição de um teste, sempre com uma ou mais **versões** |
 | **Versão do caso** | O conteúdo do caso em um momento (pré-condições, passos etc.). Uma vez **Pronta**, é imutável |
@@ -94,9 +107,10 @@ Quando não houver registro de organização, o sistema mostra uma tela de boas-
 - A paleta é aplicada por variáveis CSS e vale para os temas claro e escuro.
 
 ### 5.2 Projetos [MVP]
-- Criar, editar e arquivar projetos (Root).
+- Criar, editar e arquivar projetos: o Root e quem tem a permissão de gerenciar projetos. Quem cria um projeto entra nele com o perfil que já tem.
 - Campos: nome, descrição e **prefixo** para IDs (ex.: `APP` → casos `APP-123`).
-- Gerenciar membros do projeto e seus papéis (Root ou Admin do projeto).
+- Cuidar das pessoas do projeto e do perfil de cada uma, e cadastrar uma pessoa nova sem sair da tela.
+- Excluir um projeto de vez é só do Root, e só depois de arquivado.
 
 ### 5.3 Suítes [MVP]
 - Árvore de pastas com subpastas **sem limite de profundidade**.
@@ -134,7 +148,7 @@ Quando não houver registro de organização, o sistema mostra uma tela de boas-
 
 #### 5.4.1 Contas de teste
 - Cadastro por projeto: nome, login, senha, ambiente e observações.
-- Login e senha aparecem no caso e na tela de execução, para qualquer pessoa do projeto, inclusive Leitor.
+- Login e senha aparecem no caso e na tela de execução, para qualquer pessoa do projeto, seja qual for o perfil.
 - A conta é ligada ao caso, e não copiada: trocar a senha no cadastro vale para todos os casos, até para versões prontas.
 - As senhas ficam legíveis no banco e nos backups. Só se cadastram contas de um ambiente de teste isolado ([guia](DEPLOY.md#ambiente-de-teste-isolado)).
 - Elas não aparecem no bug report, nos relatórios nem nos arquivos exportados.
@@ -177,7 +191,7 @@ Quando não houver registro de organização, o sistema mostra uma tela de boas-
 - **Tags** do módulo afetado e **versão** em que o bug apareceu e em que foi corrigido. Ao abrir o bug a partir de uma execução, tags e versão já vêm preenchidas.
 - **Evidências** anexadas já no registro: imagem, vídeo (com player na tela), PDF, CSV ou log, até 100 MB.
 - **Reteste:** bugs resolvidos têm um atalho na lista. Na tela do bug, um clique fecha (passou) ou reabre (falhou).
-- O Leitor responsável pelo bug marca a correção como **Resolvido**. Retestar, fechar e reabrir é de quem edita o projeto.
+- Quem é responsável pelo bug marca **Em correção** e **Resolvido**. Retestar, fechar, reabrir e dizer que não é bug é de quem gerencia bugs (3.1).
 - **Histórico** de cada mudança de situação, com quem, quando, observação e o token, se veio pela API.
 - Ligação opcional com o caso e com a **execução** em que foi encontrado.
 - Campo de **link externo** (Jira, GitHub Issue etc.).
@@ -242,7 +256,7 @@ Os módulos, os fluxos e as regras de negócio do sistema testado, para quem che
 - **Conferência:** depois de 180 dias sem ninguém conferir, a página avisa que pode estar velha. Um clique em "Continua certa" renova.
 - **Busca** no título, nas tags e no texto, sem ligar para acentos.
 - **Exportação** em `.zip`, com um arquivo `.md` por página, pastas iguais às da árvore, imagens e links funcionando fora do sistema.
-- Quem vê o projeto escreve. Arquivar é de quem edita o projeto, e excluir de vez uma página arquivada, do Admin.
+- Escrever, aprovar propostas e arquivar pedem a permissão da documentação, que todos os perfis iniciais têm: o histórico guarda tudo, e uma página arquivada volta com um clique. Excluir de vez uma página arquivada é de quem gerencia o projeto.
 - **Fora do escopo:** comentários, edição simultânea, editor visual e permissão por página.
 
 ---
@@ -268,7 +282,7 @@ Os módulos, os fluxos e as regras de negócio do sistema testado, para quem che
 - Só versões em **Rascunho** podem ser editadas.
 - **Execução encerrada** não pode mais ser alterada.
 - O resultado guarda a versão do caso usada, então editar o caso depois **não altera** execuções passadas.
-- Excluir é **arquivar** (recuperável) para projetos, suítes, casos e runs. A exclusão definitiva é do Root ou do Admin do projeto.
+- Excluir é **arquivar** (recuperável) para projetos, suítes, casos e runs. A exclusão definitiva é do Root ou de quem gerencia o projeto, e a de um projeto inteiro, só do Root.
 - Caso que **já foi executado** e suíte que ainda guarda casos, mesmo arquivados, não podem ser excluídos: os resultados são permanentes.
 - Arquivar uma suíte arquiva tudo o que está dentro dela; restaurar traz de volta só o que foi junto.
 - Resultados enviados pelo CI **sem plano** montam a run com os próprios casos enviados.
@@ -306,7 +320,9 @@ Os módulos, os fluxos e as regras de negócio do sistema testado, para quem che
 | Importar casos | Envio da planilha, prévia com os problemas por linha e pedido pronto para IA |
 | Agente de IA | Passos para ligar o agente, download da skill e exemplos de pedido |
 | Relatórios | Filtros, números do período, bugs por mês, evolução da aprovação e tabelas por módulo, versão e responsável |
-| Configurações | Organização, usuários, projetos, tipos de caso, tokens de API |
+| Pessoas do projeto | Quem participa e com que perfil, cadastro de uma pessoa nova e o que cada perfil pode fazer |
+| Perfis | Os perfis lado a lado, com o que cada um pode fazer, e a edição de cada um |
+| Configurações | Organização, usuários, perfis, projetos, tipos de caso, tokens de API |
 
 - **Temas:** claro e escuro, ambos usando a paleta da organização.
 - **Idiomas:** português e inglês desde o início (i18n), com preferência por usuário.

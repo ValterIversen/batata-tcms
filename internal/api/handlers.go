@@ -38,11 +38,20 @@ func (s *Server) handleProjects(w http.ResponseWriter, r *http.Request) {
 			"key":         membership.Project.Key,
 			"name":        membership.Project.Name,
 			"description": membership.Project.Description,
-			"role":        string(membership.Role),
+			"profile":     profileName(membership.Access),
+			"permissions": membership.Access.Permissions(),
 		})
 	}
 
 	writeJSON(w, http.StatusOK, map[string]any{"projects": projects})
+}
+
+// profileName é o perfil de quem pediu. O Root não tem um: ele pode tudo.
+func profileName(access domain.Access) string {
+	if access.IsRoot {
+		return "Root"
+	}
+	return access.Profile.Name
 }
 
 // resultsRequest é o corpo do envio de resultados.
@@ -178,7 +187,8 @@ func (s *Server) handleProject(w http.ResponseWriter, r *http.Request) {
 		"name":        project.Name,
 		"description": project.Description,
 		"url":         s.link(r, "/projects/%d", project.ID),
-		"can_write":   access.CanEdit(),
+		"profile":     profileName(access),
+		"permissions": access.Permissions(),
 		"suites":      suites,
 		"tags":        tags,
 		"case_types":  typeNames,

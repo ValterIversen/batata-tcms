@@ -83,7 +83,7 @@ templ executionHeader(p Page, data ExecutionData) {
 					>
 						{ p.T.T("report.open_report") }
 					</a>
-					if data.Execution.Open() && data.Access.CanEdit() {
+					if data.Execution.Open() && data.Access.Can(domain.RunTests) {
 						<form
 							method="post"
 							action={ templ.SafeURL(executionURL(data.Project.ID, data.Run.ID, data.Execution.ID, "close")) }
@@ -106,7 +106,7 @@ templ executionHeader(p Page, data ExecutionData) {
 }
 
 templ executionCaseList(p Page, data ExecutionData) {
-	<aside class="h-fit space-y-4">
+	<aside class="h-fit min-w-0 space-y-4">
 		<div class="card overflow-hidden">
 			<ul class="divide-line max-h-[36rem] divide-y overflow-y-auto">
 				for _, result := range data.Results {
@@ -159,7 +159,7 @@ templ executionCasePanel(p Page, data ExecutionData) {
 	<div
 		class="space-y-4"
 		x-data="{}"
-		if data.Execution.Open() && data.Access.CanEdit() {
+		if data.Execution.Open() && data.Access.Can(domain.RunTests) {
 			x-on:keydown.window="
 				if (['INPUT','TEXTAREA','SELECT'].includes(document.activeElement?.tagName)) return;
 				const key = $event.key.toLowerCase();
@@ -180,7 +180,7 @@ templ executionCasePanel(p Page, data ExecutionData) {
 // executionActions fica sempre à vista no pé da tela: marcar o resultado é a
 // ação principal, e casos compridos obrigariam a rolar a cada um.
 templ executionActions(p Page, data ExecutionData) {
-	if data.Execution.Open() && data.Access.CanEdit() {
+	if data.Execution.Open() && data.Access.Can(domain.RunTests) {
 		<div class="card sticky bottom-3 flex flex-wrap gap-2 p-3 shadow-lg">
 			for _, status := range domain.ResultStatuses {
 				<button
@@ -195,12 +195,14 @@ templ executionActions(p Page, data ExecutionData) {
 					<span class="font-mono text-xs opacity-70">{ shortcutKey(status) }</span>
 				</button>
 			}
-			<a
-				href={ templ.SafeURL(newBugFromResultURL(data.Project.ID, data.Execution.ID, data.Current.CaseID)) }
-				class="btn-secondary"
-			>
-				{ p.T.T("exec.create_bug") }
-			</a>
+			if data.Access.Can(domain.CreateBugs) {
+				<a
+					href={ templ.SafeURL(newBugFromResultURL(data.Project.ID, data.Execution.ID, data.Current.CaseID)) }
+					class="btn-secondary"
+				>
+					{ p.T.T("exec.create_bug") }
+				</a>
+			}
 			if data.NextCase != 0 {
 				<a
 					id="next-case"
@@ -259,7 +261,7 @@ templ executionCaseHeader(p Page, data ExecutionData) {
 				@caseAccounts(p, data.Version.Accounts)
 			</div>
 		}
-		if data.Execution.Open() && data.Access.CanEdit() {
+		if data.Execution.Open() && data.Access.Can(domain.RunTests) {
 			<form
 				method="post"
 				action={ templ.SafeURL(executionURL(data.Project.ID, data.Run.ID, data.Execution.ID, "cases/"+idString(data.Current.CaseID)+"/assign")) }
@@ -308,7 +310,7 @@ templ executionSteps(p Page, data ExecutionData) {
 							<td class="table-cell whitespace-pre-wrap">{ step.Action }</td>
 							<td class="table-cell whitespace-pre-wrap text-muted">{ step.Expected }</td>
 							<td class="table-cell">
-								if data.Execution.Open() && data.Access.CanEdit() {
+								if data.Execution.Open() && data.Access.Can(domain.RunTests) {
 									<select name="step_status" class="input py-1 text-xs" form="result-form">
 										for _, status := range stepStatusOptions() {
 											<option value={ string(status) } selected?={ stepStatusAt(data.Current.Steps, i) == status }>
@@ -331,7 +333,7 @@ templ executionSteps(p Page, data ExecutionData) {
 }
 
 templ executionResultForm(p Page, data ExecutionData) {
-	if data.Execution.Open() && data.Access.CanEdit() {
+	if data.Execution.Open() && data.Access.Can(domain.RunTests) {
 		<form
 			id="result-form"
 			method="post"
@@ -354,13 +356,13 @@ templ executionResultForm(p Page, data ExecutionData) {
 }
 
 templ executionAttachments(p Page, data ExecutionData) {
-	if len(data.Current.Attachments) > 0 || (data.Execution.Open() && data.Access.CanEdit()) {
+	if len(data.Current.Attachments) > 0 || (data.Execution.Open() && data.Access.Can(domain.RunTests)) {
 		<div class="card p-5">
 			<h4 class="text-xs font-semibold uppercase tracking-wide text-muted">
 				{ p.T.T("exec.attachments") }
 			</h4>
-			@attachmentList(p, data.Current.Attachments, data.Execution.Open() && data.Access.CanEdit())
-			if data.Execution.Open() && data.Access.CanEdit() {
+			@attachmentList(p, data.Current.Attachments, data.Execution.Open() && data.Access.Can(domain.RunTests))
+			if data.Execution.Open() && data.Access.Can(domain.RunTests) {
 				@attachForm(p, executionURL(data.Project.ID, data.Run.ID, data.Execution.ID, "cases/"+idString(data.Current.CaseID)+"/attachments"))
 			}
 		</div>

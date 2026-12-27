@@ -43,7 +43,7 @@ func (s *Server) handleRunNew(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	if !access.CanEdit() {
+	if !access.Can(domain.RunTests) {
 		s.renderStatus(w, r, http.StatusForbidden)
 		return
 	}
@@ -113,7 +113,7 @@ func (s *Server) handleRunDetail(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// As formas de montar o conjunto de casos só aparecem para quem edita.
-	if access.CanEdit() {
+	if access.Can(domain.RunTests) {
 		options, err := s.svc.ReadyCasesForRun(r.Context(), *p.User, runID)
 		if err != nil {
 			s.fail(w, r, err)
@@ -156,7 +156,7 @@ func (s *Server) handleRunEdit(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	if !access.CanEdit() {
+	if !access.Can(domain.RunTests) {
 		s.renderStatus(w, r, http.StatusForbidden)
 		return
 	}

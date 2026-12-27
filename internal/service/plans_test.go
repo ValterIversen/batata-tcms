@@ -234,11 +234,11 @@ func TestPlanPermissions(t *testing.T) {
 	project, suite := projectWithSuite(t, svc, root)
 
 	leitor := newMember(t, svc, root, "Leitor", "leitor@batata.test")
-	if err := svc.SetProjectMember(ctx, root, project.ID, leitor.ID, domain.RoleViewer); err != nil {
+	if err := svc.SetProjectMember(ctx, root, project.ID, leitor.ID, profileID(t, svc, "Leitor")); err != nil {
 		t.Fatalf("SetProjectMember: %v", err)
 	}
 	membro := newMember(t, svc, root, "Membro", "membro@batata.test")
-	if err := svc.SetProjectMember(ctx, root, project.ID, membro.ID, domain.RoleMember); err != nil {
+	if err := svc.SetProjectMember(ctx, root, project.ID, membro.ID, profileID(t, svc, "QA")); err != nil {
 		t.Fatalf("SetProjectMember: %v", err)
 	}
 

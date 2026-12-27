@@ -104,7 +104,7 @@ func (lookup *caseLookup) resolve(draft CaseDraft) (CaseInput, error) {
 // tiver problema, nenhum entra. Repetir o envio não duplica, porque um título
 // que já está na suíte é só devolvido.
 func (s *Services) CreateCases(ctx context.Context, actor domain.User, projectID int64, drafts []CaseDraft) ([]CaseDraftResult, error) {
-	if err := s.requireEdit(ctx, actor, projectID); err != nil {
+	if err := s.require(ctx, actor, projectID, domain.ManageCases); err != nil {
 		return nil, err
 	}
 
@@ -169,7 +169,7 @@ func (s *Services) SaveCaseDraft(ctx context.Context, actor domain.User, project
 	if err != nil {
 		return domain.TestCase{}, domain.CaseVersion{}, err
 	}
-	if err := s.requireEdit(ctx, actor, project.ID); err != nil {
+	if err := s.require(ctx, actor, project.ID, domain.ManageCases); err != nil {
 		return domain.TestCase{}, domain.CaseVersion{}, err
 	}
 

@@ -39,7 +39,7 @@ func (in AccountInput) toAccount() (domain.TestAccount, error) {
 }
 
 // ListTestAccounts devolve as contas de teste com as senhas. Todos do projeto
-// veem, inclusive Leitores: quem confere um cenário precisa conseguir entrar.
+// veem: quem confere um cenário precisa conseguir entrar.
 func (s *Services) ListTestAccounts(ctx context.Context, actor domain.User, projectID int64) ([]domain.TestAccount, error) {
 	if err := s.requireView(ctx, actor, projectID); err != nil {
 		return nil, err
@@ -48,7 +48,7 @@ func (s *Services) ListTestAccounts(ctx context.Context, actor domain.User, proj
 }
 
 func (s *Services) CreateTestAccount(ctx context.Context, actor domain.User, projectID int64, in AccountInput) (domain.TestAccount, error) {
-	if err := s.requireEdit(ctx, actor, projectID); err != nil {
+	if err := s.require(ctx, actor, projectID, domain.ManageCases); err != nil {
 		return domain.TestAccount{}, err
 	}
 
@@ -87,7 +87,7 @@ func (s *Services) DeleteTestAccount(ctx context.Context, actor domain.User, pro
 }
 
 func (s *Services) editableAccount(ctx context.Context, actor domain.User, projectID, accountID int64) error {
-	if err := s.requireEdit(ctx, actor, projectID); err != nil {
+	if err := s.require(ctx, actor, projectID, domain.ManageCases); err != nil {
 		return err
 	}
 	account, err := s.store.GetTestAccount(ctx, accountID)

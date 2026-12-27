@@ -314,7 +314,7 @@ func TestReportsRespectProjectAccess(t *testing.T) {
 	execution, _ := svc.StartExecution(ctx, root, run.ID, "")
 
 	leitor := newMember(t, svc, root, "Leitor", "leitor@batata.test")
-	if err := svc.SetProjectMember(ctx, root, project.ID, leitor.ID, domain.RoleViewer); err != nil {
+	if err := svc.SetProjectMember(ctx, root, project.ID, leitor.ID, profileID(t, svc, "Leitor")); err != nil {
 		t.Fatalf("SetProjectMember: %v", err)
 	}
 	deFora := newMember(t, svc, root, "De fora", "fora@batata.test")

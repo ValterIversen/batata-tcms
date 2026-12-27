@@ -51,13 +51,15 @@ func fail(err error) {
 // para a frente: cada coisa nasce no dia em que teria acontecido.
 type demo struct {
 	context.Context
-	svc     *service.Services
-	now     time.Time
-	clock   time.Time
-	users   map[string]domain.User
-	project domain.Project
-	cases   map[string]domain.TestCase
-	random  *rand.Rand
+	svc   *service.Services
+	now   time.Time
+	clock time.Time
+	users map[string]domain.User
+	// profiles guarda os perfis iniciais pelo nome.
+	profiles map[string]int64
+	project  domain.Project
+	cases    map[string]domain.TestCase
+	random   *rand.Rand
 }
 
 func create(cfg config.Config, now time.Time) error {
@@ -72,7 +74,7 @@ func create(cfg config.Config, now time.Time) error {
 	}
 
 	d := &demo{
-		Context: context.Background(), now: now, users: map[string]domain.User{}, cases: map[string]domain.TestCase{},
+		Context: context.Background(), now: now, users: map[string]domain.User{}, profiles: map[string]int64{}, cases: map[string]domain.TestCase{},
 		random: rand.New(rand.NewPCG(7, 2026)),
 	}
 	d.svc = service.New(store.New(db)).WithFiles(storage).WithClock(func() time.Time { return d.clock })
@@ -106,12 +108,19 @@ func (d *demo) team() error {
 		return err
 	}
 	d.users[people[0].name] = root
+	profiles, err := d.svc.ListProfiles(d)
+	if err != nil {
+		return err
+	}
+	for _, profile := range profiles {
+		d.profiles[profile.Name] = profile.ID
+	}
 	if d.project, err = d.svc.CreateProject(d, root, "LOJA", "Loja virtual", "Site da Loja Batata: catálogo, checkout e pedidos."); err != nil {
 		return err
 	}
 	for _, person := range people[1:] {
 		user, temporary, err := d.svc.CreateUser(d, root, service.CreateUserInput{
-			Name: person.name, Email: person.email, Locale: "pt-BR", ProjectID: d.project.ID, Role: person.role,
+			Name: person.name, Email: person.email, Locale: "pt-BR", ProjectID: d.project.ID, ProfileID: d.profiles[person.profile],
 		})
 		if err != nil {
 			return err
@@ -325,11 +334,16 @@ func (d *demo) bugs() error {
 				return err
 			}
 		}
+		// PO registra bugs, mas quem confere a correção é QA.
+		tester := d.users[item.reporter]
+		if item.reporter == "Duda Lopes" {
+			tester = d.users["Bia Martins"]
+		}
 		for i, move := range item.moves {
 			d.at(move.daysAgo, 40+i)
-			actor := d.users[item.assignee]
-			if move.status == domain.BugClosed || (move.status == domain.BugOpen && i > 0) {
-				actor = d.users[item.reporter]
+			actor := tester
+			if move.status == domain.BugInProgress || move.status == domain.BugResolved {
+				actor = d.users[item.assignee]
 			}
 			if _, err := d.svc.ChangeBugStatus(d, actor, bug.ID, move.status, move.fixed, move.note); err != nil {
 				return fmt.Errorf("%s: %w", item.title, err)
@@ -348,7 +362,7 @@ func (d *demo) app() error {
 		return err
 	}
 	for _, person := range people[1:] {
-		if err := d.svc.SetProjectMember(d, root, project.ID, d.users[person.name].ID, person.role); err != nil {
+		if err := d.svc.SetProjectMember(d, root, project.ID, d.users[person.name].ID, d.profiles[person.profile]); err != nil {
 			return err
 		}
 	}

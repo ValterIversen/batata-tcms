@@ -4,14 +4,12 @@ import (
 	"fmt"
 	"strings"
 	"testing"
-
-	"github.com/valteriversen/batata-tcms/internal/domain"
 )
 
 func TestProjectReportFollowsFilters(t *testing.T) {
 	svc, root, b := newSite(t)
 	project, _ := demo(t, svc, root)
-	b.enter(svc, root, project.ID, domain.RoleViewer)
+	b.enter(svc, root, project.ID, "Leitor")
 	path := fmt.Sprintf("/projects/%d/reports", project.ID)
 
 	_, page := b.get(path)

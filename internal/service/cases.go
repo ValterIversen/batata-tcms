@@ -73,7 +73,7 @@ func (s *Services) caseVersion(ctx context.Context, actor domain.User, projectID
 
 // CreateCase cria o caso com a primeira versão em rascunho.
 func (s *Services) CreateCase(ctx context.Context, actor domain.User, projectID, suiteID int64, in CaseInput) (domain.TestCase, domain.CaseVersion, error) {
-	if err := s.requireEdit(ctx, actor, projectID); err != nil {
+	if err := s.require(ctx, actor, projectID, domain.ManageCases); err != nil {
 		return domain.TestCase{}, domain.CaseVersion{}, err
 	}
 
@@ -100,7 +100,7 @@ func (s *Services) UpdateCaseVersion(ctx context.Context, actor domain.User, cas
 	if err != nil {
 		return domain.CaseVersion{}, err
 	}
-	if err := s.requireEdit(ctx, actor, testCase.ProjectID); err != nil {
+	if err := s.require(ctx, actor, testCase.ProjectID, domain.ManageCases); err != nil {
 		return domain.CaseVersion{}, err
 	}
 
@@ -127,7 +127,7 @@ func (s *Services) MarkVersionReady(ctx context.Context, actor domain.User, case
 	if err != nil {
 		return err
 	}
-	if err := s.requireEdit(ctx, actor, testCase.ProjectID); err != nil {
+	if err := s.require(ctx, actor, testCase.ProjectID, domain.ManageCases); err != nil {
 		return err
 	}
 	if version.Status != domain.StatusDraft {
@@ -156,7 +156,7 @@ func (s *Services) ConfirmCaseDocs(ctx context.Context, actor domain.User, caseI
 	if err != nil {
 		return err
 	}
-	if err := s.requireEdit(ctx, actor, testCase.ProjectID); err != nil {
+	if err := s.require(ctx, actor, testCase.ProjectID, domain.ManageCases); err != nil {
 		return err
 	}
 	return s.store.CheckCaseVersionDocs(ctx, versionID, s.now())
@@ -169,7 +169,7 @@ func (s *Services) NewDraftFrom(ctx context.Context, actor domain.User, caseID, 
 	if err != nil {
 		return domain.CaseVersion{}, err
 	}
-	if err := s.requireEdit(ctx, actor, testCase.ProjectID); err != nil {
+	if err := s.require(ctx, actor, testCase.ProjectID, domain.ManageCases); err != nil {
 		return domain.CaseVersion{}, err
 	}
 
@@ -236,7 +236,7 @@ func (s *Services) MoveCase(ctx context.Context, actor domain.User, caseID, suit
 	if err != nil {
 		return err
 	}
-	if err := s.requireEdit(ctx, actor, testCase.ProjectID); err != nil {
+	if err := s.require(ctx, actor, testCase.ProjectID, domain.ManageCases); err != nil {
 		return err
 	}
 
@@ -258,7 +258,7 @@ func (s *Services) DuplicateCase(ctx context.Context, actor domain.User, caseID 
 	if err != nil {
 		return domain.TestCase{}, err
 	}
-	if err := s.requireEdit(ctx, actor, testCase.ProjectID); err != nil {
+	if err := s.require(ctx, actor, testCase.ProjectID, domain.ManageCases); err != nil {
 		return domain.TestCase{}, err
 	}
 
@@ -287,7 +287,7 @@ func (s *Services) SetCaseArchived(ctx context.Context, actor domain.User, caseI
 	if err != nil {
 		return err
 	}
-	if err := s.requireEdit(ctx, actor, testCase.ProjectID); err != nil {
+	if err := s.require(ctx, actor, testCase.ProjectID, domain.ManageCases); err != nil {
 		return err
 	}
 
@@ -301,8 +301,8 @@ func (s *Services) SetCaseArchived(ctx context.Context, actor domain.User, caseI
 	return s.store.SetTestCaseArchived(ctx, caseID, nil, now)
 }
 
-// DeleteCase exige que o caso esteja arquivado e é restrito ao Admin do
-// projeto. Casos já executados não saem: apagá-los mudaria o resultado de
+// DeleteCase exige que o caso esteja arquivado e é de quem gerencia o projeto.
+// Casos já executados não saem: apagá-los mudaria o resultado de
 // execuções encerradas.
 func (s *Services) DeleteCase(ctx context.Context, actor domain.User, caseID int64) error {
 	testCase, err := s.store.GetTestCase(ctx, caseID)
@@ -310,12 +310,8 @@ func (s *Services) DeleteCase(ctx context.Context, actor domain.User, caseID int
 		return err
 	}
 
-	access, err := s.AccessFor(ctx, actor, testCase.ProjectID)
-	if err != nil {
+	if err := s.require(ctx, actor, testCase.ProjectID, domain.ManageProject); err != nil {
 		return err
-	}
-	if !access.CanAdmin() {
-		return domain.ErrForbidden
 	}
 
 	if !testCase.Archived {

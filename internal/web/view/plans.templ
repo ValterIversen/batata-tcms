@@ -24,7 +24,7 @@ templ PlansPage(p Page, data PlansData) {
 					/>
 					{ p.T.T("plans.show_inactive") }
 				</label>
-				if data.Access.CanEdit() {
+				if data.Access.Can(domain.CreatePlans) {
 					<a href={ templ.SafeURL(plansURL(data.Project.ID, "new")) } class="btn-primary btn-sm">
 						@iconPlus()
 						{ p.T.T("plans.new") }
@@ -34,7 +34,7 @@ templ PlansPage(p Page, data PlansData) {
 		}
 		if len(data.Plans) == 0 {
 			@EmptyState(p.T.T("plans.empty"), p.T.T("plans.empty_hint")) {
-				if data.Access.CanEdit() {
+				if data.Access.Can(domain.CreatePlans) {
 					<a href={ templ.SafeURL(plansURL(data.Project.ID, "new")) } class="btn-primary mt-3">
 						@iconPlus()
 						{ p.T.T("plans.new") }
@@ -129,6 +129,8 @@ type PlanDetailData struct {
 	Plan    domain.TestPlan
 	Items   []domain.PlanItem
 	Picker  CasePicker
+	// CanEdit vale para este plano: quem só cria planos edita os próprios.
+	CanEdit bool
 }
 
 templ PlanDetailPage(p Page, data PlanDetailData) {
@@ -145,12 +147,12 @@ templ PlanDetailPage(p Page, data PlanDetailData) {
 					<p class="mt-1 max-w-2xl text-sm text-muted">{ data.Plan.Description }</p>
 				}
 			</div>
-			if data.Access.CanEdit() {
+			if data.CanEdit {
 				<div class="flex gap-2">
 					<a href={ templ.SafeURL(planURL(data.Project.ID, data.Plan.ID, "edit")) } class="btn-secondary btn-sm">
 						{ p.T.T("common.edit") }
 					</a>
-					if data.Access.CanAdmin() {
+					if data.Access.Can(domain.ManageProject) {
 						<form
 							method="post"
 							action={ templ.SafeURL(planURL(data.Project.ID, data.Plan.ID, "delete")) }
@@ -180,7 +182,7 @@ templ PlanDetailPage(p Page, data PlanDetailData) {
 					</tbody>
 				</table>
 			}
-			if data.Access.CanEdit() {
+			if data.CanEdit {
 				<div class="border-line space-y-4 border-t bg-surface-2 px-4 py-4">
 					@casePicker(p, data.Picker)
 				</div>
@@ -217,7 +219,7 @@ templ planItemRow(p Page, data PlanDetailData, item domain.PlanItem) {
 			</div>
 		</td>
 		<td class="table-cell w-64">
-			if data.Access.CanEdit() {
+			if data.CanEdit {
 				<div class="flex justify-end gap-2">
 					if item.Outdated() {
 						<form method="post" action={ templ.SafeURL(planURL(data.Project.ID, data.Plan.ID, "cases/"+idString(item.CaseID)+"/sync")) }>

@@ -124,10 +124,21 @@ func TestDocTreeMovesOrdersAndArchives(t *testing.T) {
 	must(t, svc.MoveDoc(ctx, viewer, project.ID, expired, nil))
 	want("Login", "Checkout", "Checkout / Frete", "Checkout / Cupom", "Vencido")
 
-	// Arquivar leva as de dentro; a que já estava arquivada não volta junto.
-	if err := svc.SetDocArchived(ctx, viewer, project.ID, checkout, true); !errors.Is(err, domain.ErrForbidden) {
-		t.Errorf("Leitor não arquiva, veio %v", err)
+	// Quem só acompanha, sem escrever na documentação, não arrasta nem arquiva.
+	watcher := newMember(t, svc, root, "Só acompanha", "acompanha@batata.test")
+	readOnly, err := svc.SaveProfile(ctx, root, 0, "Só acompanha", nil)
+	must(t, err)
+	must(t, svc.SetProjectMember(ctx, root, project.ID, watcher.ID, readOnly.ID))
+	for action, err := range map[string]error{
+		"arquivar": svc.SetDocArchived(ctx, watcher, project.ID, checkout, true),
+		"mover":    svc.MoveDoc(ctx, watcher, project.ID, login, &checkout),
+	} {
+		if !errors.Is(err, domain.ErrForbidden) {
+			t.Errorf("%s sem permissão, veio %v", action, err)
+		}
 	}
+
+	// Arquivar leva as de dentro; a que já estava arquivada não volta junto.
 	now := time.Date(2026, 12, 21, 12, 0, 0, 0, time.UTC)
 	svc.WithClock(func() time.Time { return now })
 	must(t, svc.SetDocArchived(ctx, root, project.ID, freight, true))
@@ -147,7 +158,7 @@ func TestDocTreeMovesOrdersAndArchives(t *testing.T) {
 	wantField(t, svc.DeleteDoc(ctx, root, project.ID, login), "doc", "err.archive_first")
 	must(t, svc.SetDocArchived(ctx, root, project.ID, checkout, true))
 	if err := svc.DeleteDoc(ctx, viewer, project.ID, checkout); !errors.Is(err, domain.ErrForbidden) {
-		t.Errorf("Leitor não exclui, veio %v", err)
+		t.Errorf("excluir de vez é de quem gerencia o projeto, veio %v", err)
 	}
 	must(t, svc.DeleteDoc(ctx, root, project.ID, checkout))
 	if got := docPaths(t, svc, root, project.ID, true); !slices.Equal(got, []string{"checkout"}) {

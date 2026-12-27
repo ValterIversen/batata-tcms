@@ -43,7 +43,7 @@ func (s *Services) ListSuitesFlat(ctx context.Context, actor domain.User, projec
 }
 
 func (s *Services) CreateSuite(ctx context.Context, actor domain.User, projectID int64, parentID *int64, name string) (domain.Suite, error) {
-	if err := s.requireEdit(ctx, actor, projectID); err != nil {
+	if err := s.require(ctx, actor, projectID, domain.ManageCases); err != nil {
 		return domain.Suite{}, err
 	}
 
@@ -76,7 +76,7 @@ func (s *Services) RenameSuite(ctx context.Context, actor domain.User, suiteID i
 	if err != nil {
 		return err
 	}
-	if err := s.requireEdit(ctx, actor, suite.ProjectID); err != nil {
+	if err := s.require(ctx, actor, suite.ProjectID, domain.ManageCases); err != nil {
 		return err
 	}
 
@@ -97,7 +97,7 @@ func (s *Services) MoveSuite(ctx context.Context, actor domain.User, suiteID int
 	if err != nil {
 		return err
 	}
-	if err := s.requireEdit(ctx, actor, suite.ProjectID); err != nil {
+	if err := s.require(ctx, actor, suite.ProjectID, domain.ManageCases); err != nil {
 		return err
 	}
 
@@ -138,7 +138,7 @@ func (s *Services) SetSuiteArchived(ctx context.Context, actor domain.User, suit
 	if err != nil {
 		return err
 	}
-	if err := s.requireEdit(ctx, actor, suite.ProjectID); err != nil {
+	if err := s.require(ctx, actor, suite.ProjectID, domain.ManageCases); err != nil {
 		return err
 	}
 
@@ -188,7 +188,7 @@ func (s *Services) DeleteSuite(ctx context.Context, actor domain.User, suiteID i
 	if err != nil {
 		return err
 	}
-	if err := s.requireEdit(ctx, actor, suite.ProjectID); err != nil {
+	if err := s.require(ctx, actor, suite.ProjectID, domain.ManageCases); err != nil {
 		return err
 	}
 
@@ -203,29 +203,6 @@ func (s *Services) DeleteSuite(ctx context.Context, actor domain.User, suiteID i
 	}
 
 	return s.store.DeleteSuite(ctx, suiteID)
-}
-
-// requireView e requireEdit concentram a checagem de acesso ao projeto.
-func (s *Services) requireView(ctx context.Context, actor domain.User, projectID int64) error {
-	access, err := s.AccessFor(ctx, actor, projectID)
-	if err != nil {
-		return err
-	}
-	if !access.CanView() {
-		return domain.ErrForbidden
-	}
-	return nil
-}
-
-func (s *Services) requireEdit(ctx context.Context, actor domain.User, projectID int64) error {
-	access, err := s.AccessFor(ctx, actor, projectID)
-	if err != nil {
-		return err
-	}
-	if !access.CanEdit() {
-		return domain.ErrForbidden
-	}
-	return nil
 }
 
 // errIsNotFound facilita tratar a ausência de rascunho ou versão pronta.

@@ -55,6 +55,9 @@
 }
 
 [data-theme="dark"] {
+  /* Caixas de seleção, datas e barras de rolagem do navegador também escurecem. */
+  color-scheme: dark;
+
   --surface: #0b1120;
   --surface-2: #111a2e;
   --surface-3: #1a253d;

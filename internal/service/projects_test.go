@@ -22,7 +22,7 @@ func newMember(t *testing.T, svc *service.Services, root domain.User, name, emai
 	return user
 }
 
-func TestCreateProjectIsRootOnly(t *testing.T) {
+func TestCreateProject(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	svc, root := setupWithRoot(t)
@@ -37,7 +37,7 @@ func TestCreateProjectIsRootOnly(t *testing.T) {
 	}
 
 	if _, err := svc.CreateProject(ctx, member, "WEB", "Portal", ""); !errors.Is(err, domain.ErrForbidden) {
-		t.Fatalf("esperado ErrForbidden para quem não é Root, obtido %v", err)
+		t.Fatalf("esperado ErrForbidden para quem não gerencia projeto, obtido %v", err)
 	}
 }
 
@@ -81,11 +81,11 @@ func TestAccessIsPerProject(t *testing.T) {
 		t.Fatalf("CreateProject: %v", err)
 	}
 
-	// Admin no App, Leitor no Portal: os papéis não se misturam.
-	if err := svc.SetProjectMember(ctx, root, app.ID, maria.ID, domain.RoleAdmin); err != nil {
+	// Gestor no App, Leitor no Portal: os perfis não se misturam.
+	if err := svc.SetProjectMember(ctx, root, app.ID, maria.ID, profileID(t, svc, "Gestor")); err != nil {
 		t.Fatalf("SetProjectMember: %v", err)
 	}
-	if err := svc.SetProjectMember(ctx, root, portal.ID, maria.ID, domain.RoleViewer); err != nil {
+	if err := svc.SetProjectMember(ctx, root, portal.ID, maria.ID, profileID(t, svc, "Leitor")); err != nil {
 		t.Fatalf("SetProjectMember: %v", err)
 	}
 
@@ -93,8 +93,8 @@ func TestAccessIsPerProject(t *testing.T) {
 	if err != nil {
 		t.Fatalf("AccessFor: %v", err)
 	}
-	if !appAccess.CanAdmin() {
-		t.Error("Maria deveria administrar o App")
+	if !appAccess.Can(domain.ManageProject) {
+		t.Error("Maria deveria gerenciar o App")
 	}
 
 	portalAccess, err := svc.AccessFor(ctx, maria, portal.ID)
@@ -104,8 +104,8 @@ func TestAccessIsPerProject(t *testing.T) {
 	if !portalAccess.CanView() {
 		t.Error("Maria deveria ver o Portal")
 	}
-	if portalAccess.CanEdit() {
-		t.Error("Leitor não pode editar")
+	if portalAccess.Can(domain.ManageCases) {
+		t.Error("Leitor não pode editar casos")
 	}
 }
 
@@ -159,7 +159,7 @@ func TestRootSeesEveryProject(t *testing.T) {
 	}
 }
 
-func TestProjectAdminCannotAdministerAnotherProject(t *testing.T) {
+func TestManagerOnlyManagesOwnProjects(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	svc, root := setupWithRoot(t)
@@ -169,35 +169,35 @@ func TestProjectAdminCannotAdministerAnotherProject(t *testing.T) {
 	app, _ := svc.CreateProject(ctx, root, "APP", "App Mobile", "")
 	portal, _ := svc.CreateProject(ctx, root, "WEB", "Portal Web", "")
 
-	if err := svc.SetProjectMember(ctx, root, app.ID, maria.ID, domain.RoleAdmin); err != nil {
+	if err := svc.SetProjectMember(ctx, root, app.ID, maria.ID, profileID(t, svc, "Gestor")); err != nil {
 		t.Fatalf("SetProjectMember: %v", err)
 	}
 
-	// Admin do App não mexe nos membros do Portal.
-	if err := svc.SetProjectMember(ctx, maria, portal.ID, joao.ID, domain.RoleMember); !errors.Is(err, domain.ErrForbidden) {
+	// Quem gerencia o App não mexe nas pessoas do Portal.
+	if err := svc.SetProjectMember(ctx, maria, portal.ID, joao.ID, profileID(t, svc, "QA")); !errors.Is(err, domain.ErrForbidden) {
 		t.Fatalf("esperado ErrForbidden, obtido %v", err)
 	}
 
-	// Mas mexe nos do próprio projeto.
-	if err := svc.SetProjectMember(ctx, maria, app.ID, joao.ID, domain.RoleMember); err != nil {
+	// Mas mexe nas do próprio projeto.
+	if err := svc.SetProjectMember(ctx, maria, app.ID, joao.ID, profileID(t, svc, "QA")); err != nil {
 		t.Fatalf("SetProjectMember: %v", err)
 	}
 }
 
-func TestProjectAdminCanCreateUserInOwnProject(t *testing.T) {
+func TestManagerCanCreateUserInOwnProject(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	svc, root := setupWithRoot(t)
 	maria := newMember(t, svc, root, "Maria", "maria@batata.test")
 
 	app, _ := svc.CreateProject(ctx, root, "APP", "App Mobile", "")
-	if err := svc.SetProjectMember(ctx, root, app.ID, maria.ID, domain.RoleAdmin); err != nil {
+	if err := svc.SetProjectMember(ctx, root, app.ID, maria.ID, profileID(t, svc, "Gestor")); err != nil {
 		t.Fatalf("SetProjectMember: %v", err)
 	}
 
 	novo, temp, err := svc.CreateUser(ctx, maria, service.CreateUserInput{
 		Name: "Pedro", Email: "pedro@batata.test", Locale: "pt-BR",
-		ProjectID: app.ID, Role: domain.RoleMember,
+		ProjectID: app.ID, ProfileID: profileID(t, svc, "QA"),
 	})
 	if err != nil {
 		t.Fatalf("CreateUser: %v", err)
@@ -206,17 +206,17 @@ func TestProjectAdminCanCreateUserInOwnProject(t *testing.T) {
 		t.Fatal("deveria devolver a senha temporária")
 	}
 
-	// O usuário já nasce dentro do projeto, com o papel informado.
+	// O usuário já nasce dentro do projeto, com o perfil informado.
 	access, err := svc.AccessFor(ctx, novo, app.ID)
 	if err != nil {
 		t.Fatalf("AccessFor: %v", err)
 	}
-	if !access.CanEdit() || access.CanAdmin() {
-		t.Fatal("Pedro deveria entrar como Membro do projeto")
+	if access.Profile.Name != "QA" {
+		t.Fatalf("Pedro deveria entrar como QA, entrou como %q", access.Profile.Name)
 	}
 }
 
-func TestListAssignableUsersRequiresProjectAdmin(t *testing.T) {
+func TestListAssignableUsersRequiresManager(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	svc, root := setupWithRoot(t)
@@ -224,10 +224,10 @@ func TestListAssignableUsersRequiresProjectAdmin(t *testing.T) {
 	joao := newMember(t, svc, root, "João", "joao@batata.test")
 
 	app, _ := svc.CreateProject(ctx, root, "APP", "App Mobile", "")
-	if err := svc.SetProjectMember(ctx, root, app.ID, maria.ID, domain.RoleAdmin); err != nil {
+	if err := svc.SetProjectMember(ctx, root, app.ID, maria.ID, profileID(t, svc, "Gestor")); err != nil {
 		t.Fatalf("SetProjectMember: %v", err)
 	}
-	if err := svc.SetProjectMember(ctx, root, app.ID, joao.ID, domain.RoleViewer); err != nil {
+	if err := svc.SetProjectMember(ctx, root, app.ID, joao.ID, profileID(t, svc, "Leitor")); err != nil {
 		t.Fatalf("SetProjectMember: %v", err)
 	}
 
@@ -258,7 +258,9 @@ func TestListAssignableUsersRequiresProjectAdmin(t *testing.T) {
 	}
 }
 
-func TestCannotRemoveLastProjectAdmin(t *testing.T) {
+// Cada um cuida do perfil dos outros. Assim ninguém se dá mais permissões nem
+// perde o próprio acesso por engano.
+func TestNobodyChangesOwnProfile(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	svc, root := setupWithRoot(t)
@@ -266,31 +268,22 @@ func TestCannotRemoveLastProjectAdmin(t *testing.T) {
 	joao := newMember(t, svc, root, "João", "joao@batata.test")
 
 	app, _ := svc.CreateProject(ctx, root, "APP", "App Mobile", "")
-	if err := svc.SetProjectMember(ctx, root, app.ID, maria.ID, domain.RoleAdmin); err != nil {
-		t.Fatalf("SetProjectMember: %v", err)
-	}
+	manager, qa := profileID(t, svc, "Gestor"), profileID(t, svc, "QA")
+	must(t, svc.SetProjectMember(ctx, root, app.ID, maria.ID, manager))
+	must(t, svc.SetProjectMember(ctx, maria, app.ID, joao.ID, manager))
 
-	var verr *domain.ValidationError
+	wantField(t, svc.SetProjectMember(ctx, maria, app.ID, maria.ID, qa), "profile_id", "err.own_profile")
+	wantField(t, svc.RemoveProjectMember(ctx, maria, app.ID, maria.ID), "profile_id", "err.own_profile")
 
-	// Rebaixar o único Admin deixaria o projeto sem administração.
-	err := svc.SetProjectMember(ctx, root, app.ID, maria.ID, domain.RoleMember)
-	if !errors.As(err, &verr) || verr.Fields["role"] != "err.last_admin" {
-		t.Fatalf("esperado err.last_admin, obtido %v", err)
+	// Outra pessoa que gerencia pode, e o Root também.
+	must(t, svc.SetProjectMember(ctx, joao, app.ID, maria.ID, qa))
+	if err := svc.SetProjectMember(ctx, maria, app.ID, joao.ID, qa); !errors.Is(err, domain.ErrForbidden) {
+		t.Errorf("Maria não gerencia mais o projeto, veio %v", err)
 	}
+	must(t, svc.RemoveProjectMember(ctx, root, app.ID, joao.ID))
 
-	// Removê-lo também não pode.
-	err = svc.RemoveProjectMember(ctx, root, app.ID, maria.ID)
-	if !errors.As(err, &verr) || verr.Fields["role"] != "err.last_admin" {
-		t.Fatalf("esperado err.last_admin, obtido %v", err)
-	}
-
-	// Com um segundo Admin, a troca passa a ser permitida.
-	if err := svc.SetProjectMember(ctx, root, app.ID, joao.ID, domain.RoleAdmin); err != nil {
-		t.Fatalf("SetProjectMember: %v", err)
-	}
-	if err := svc.SetProjectMember(ctx, root, app.ID, maria.ID, domain.RoleMember); err != nil {
-		t.Fatalf("SetProjectMember: %v", err)
-	}
+	// Um perfil que não existe não é atribuído.
+	wantField(t, svc.SetProjectMember(ctx, root, app.ID, joao.ID, 999), "profile_id", "err.required")
 }
 
 func TestDeleteProjectRequiresArchiveFirst(t *testing.T) {

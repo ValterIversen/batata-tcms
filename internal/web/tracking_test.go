@@ -48,18 +48,18 @@ func (b *browser) upload(from, path string, form url.Values, field string, uploa
 	return res.StatusCode, string(content)
 }
 
-// enter cria uma pessoa com o papel no projeto e entra com ela.
-func (b *browser) enter(svc *service.Services, root domain.User, projectID int64, role domain.Role) domain.User {
+// enter cria uma pessoa com o perfil no projeto e entra com ela.
+func (b *browser) enter(svc *service.Services, root domain.User, projectID int64, profile string) domain.User {
 	b.t.Helper()
 	ctx := context.Background()
-	user, temp, err := svc.CreateUser(ctx, root, service.CreateUserInput{Name: "Pessoa " + string(role), Email: string(role) + "@batata.test"})
+	user, temp, err := svc.CreateUser(ctx, root, service.CreateUserInput{
+		Name: "Pessoa " + profile, Email: strings.ToLower(profile) + "@batata.test",
+		ProjectID: projectID, ProfileID: profileID(b.t, svc, profile),
+	})
 	if err != nil {
 		b.t.Fatal(err)
 	}
 	if err := svc.ChangePassword(ctx, user.ID, temp, testPassword); err != nil {
-		b.t.Fatal(err)
-	}
-	if err := svc.SetProjectMember(ctx, root, projectID, user.ID, role); err != nil {
 		b.t.Fatal(err)
 	}
 	b.login(user.Email, testPassword)
@@ -72,7 +72,7 @@ var attachmentLink = regexp.MustCompile(`/attachments/\d+`)
 func TestBugWithEvidenceFromReportToRetest(t *testing.T) {
 	svc, root, b := newSite(t)
 	project, _ := demo(t, svc, root)
-	b.enter(svc, root, project.ID, domain.RoleMember)
+	b.enter(svc, root, project.ID, "QA")
 	bugs := fmt.Sprintf("/projects/%d/bugs", project.ID)
 
 	video := bytes.Repeat([]byte("quadro"), 1000)
@@ -151,7 +151,7 @@ func TestViewerReadsEverythingAndChangesNothing(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	b.enter(svc, root, project.ID, domain.RoleViewer)
+	b.enter(svc, root, project.ID, "Leitor")
 	p := fmt.Sprintf("/projects/%d", project.ID)
 
 	_, page := b.get(fmt.Sprintf("%s/bugs/%d", p, bug.ID))
@@ -188,13 +188,13 @@ func TestViewerReadsEverythingAndChangesNothing(t *testing.T) {
 	}
 }
 
-// O dev é Leitor e responsável pelo bug: na tela ou com o token dele, só avisa
-// que corrigiu.
-func TestViewerMarksOwnBugAsResolved(t *testing.T) {
+// Quem é responsável pelo bug, sem gerenciar os outros: na tela ou com o token
+// dele, só avisa que começou e que corrigiu.
+func TestAssigneeMarksOwnBugAsResolved(t *testing.T) {
 	ctx := context.Background()
 	svc, root, b := newSite(t)
 	project, _ := demo(t, svc, root)
-	dev := b.enter(svc, root, project.ID, domain.RoleViewer)
+	dev := b.enter(svc, root, project.ID, "Leitor")
 	_, token, err := svc.CreateAPIToken(ctx, dev, "Agente do dev")
 	if err != nil {
 		t.Fatal(err)
@@ -209,12 +209,12 @@ func TestViewerMarksOwnBugAsResolved(t *testing.T) {
 		}
 	}
 
-	// Pela tela: um botão só, e nenhum link de edição.
+	// Pela tela: os dois botões, e nenhum link de edição.
 	bug := lastBug(t, svc, root, project.ID)
 	path := fmt.Sprintf("/projects/%d/bugs/%d", project.ID, bug.ID)
 	_, page := b.get(path)
-	if strings.Count(page, `name="status"`) != 1 || !strings.Contains(page, `value="resolved"`) || strings.Contains(page, path+"/edit") {
-		t.Error("o dev deveria ver só o botão Resolvido")
+	if strings.Count(page, `name="status"`) != 2 || !strings.Contains(page, `value="in_progress"`) || !strings.Contains(page, `value="resolved"`) || strings.Contains(page, path+"/edit") {
+		t.Error("o dev deveria ver só os botões Em andamento e Resolvido")
 	}
 	b.submit(path, path+"/status", url.Values{"status": {"resolved"}, "fixed_version": {"3.2.1"}})
 	if bug = lastBug(t, svc, root, project.ID); bug.Status != domain.BugResolved || bug.FixedVersion != "3.2.1" {
@@ -233,7 +233,7 @@ func TestViewerMarksOwnBugAsResolved(t *testing.T) {
 func TestTestAccountForm(t *testing.T) {
 	svc, root, b := newSite(t)
 	project, _ := demo(t, svc, root)
-	b.enter(svc, root, project.ID, domain.RoleMember)
+	b.enter(svc, root, project.ID, "QA")
 	path := fmt.Sprintf("/projects/%d/accounts", project.ID)
 
 	_, page := b.submit(path, path, url.Values{"name": {"CLIENTE"}, "login": {"outro@exemplo.test"}, "password": {"x"}})
@@ -333,7 +333,7 @@ func TestAgentTestsThroughTheAPI(t *testing.T) {
 	ctx := context.Background()
 	svc, root, b := newSite(t)
 	project, _ := demo(t, svc, root)
-	editor := b.enter(svc, root, project.ID, domain.RoleMember)
+	editor := b.enter(svc, root, project.ID, "QA")
 	_, token, err := svc.CreateAPIToken(ctx, editor, "Agente de IA")
 	if err != nil {
 		t.Fatal(err)
@@ -341,7 +341,7 @@ func TestAgentTestsThroughTheAPI(t *testing.T) {
 	agent := apiClient{t: t, base: b.base, token: token}
 
 	overview := agent.call("GET", "/projects/APP", nil, 200)
-	if overview["can_write"] != true || dig(overview, "suites", 0, "path") != "Login" || dig(overview, "plans", 0, "name") != "Regressivo" {
+	if dig(overview, "profile") != "QA" || dig(overview, "permissions", 0) != "cases.manage" || dig(overview, "suites", 0, "path") != "Login" || dig(overview, "plans", 0, "name") != "Regressivo" {
 		t.Errorf("resumo do projeto: %v", overview)
 	}
 	if accounts := agent.call("GET", "/projects/APP/accounts", nil, 200); dig(accounts, "accounts", 0, "password") != accountPassword {

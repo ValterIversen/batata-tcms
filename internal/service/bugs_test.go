@@ -225,7 +225,7 @@ func TestListBugsFilters(t *testing.T) {
 	project, _ := projectWithSuite(t, svc, root)
 
 	maria := newMember(t, svc, root, "Maria", "maria@batata.test")
-	if err := svc.SetProjectMember(ctx, root, project.ID, maria.ID, domain.RoleMember); err != nil {
+	if err := svc.SetProjectMember(ctx, root, project.ID, maria.ID, profileID(t, svc, "QA")); err != nil {
 		t.Fatalf("SetProjectMember: %v", err)
 	}
 
@@ -288,11 +288,11 @@ func TestBugPermissions(t *testing.T) {
 	project, _ := projectWithSuite(t, svc, root)
 
 	leitor := newMember(t, svc, root, "Leitor", "leitor@batata.test")
-	if err := svc.SetProjectMember(ctx, root, project.ID, leitor.ID, domain.RoleViewer); err != nil {
+	if err := svc.SetProjectMember(ctx, root, project.ID, leitor.ID, profileID(t, svc, "Leitor")); err != nil {
 		t.Fatalf("SetProjectMember: %v", err)
 	}
-	membro := newMember(t, svc, root, "Membro", "membro@batata.test")
-	if err := svc.SetProjectMember(ctx, root, project.ID, membro.ID, domain.RoleMember); err != nil {
+	membro := newMember(t, svc, root, "QA", "membro@batata.test")
+	if err := svc.SetProjectMember(ctx, root, project.ID, membro.ID, profileID(t, svc, "QA")); err != nil {
 		t.Fatalf("SetProjectMember: %v", err)
 	}
 
@@ -312,9 +312,9 @@ func TestBugPermissions(t *testing.T) {
 		t.Fatalf("o leitor deveria conseguir ver o bug: %v", err)
 	}
 
-	// Excluir é só do Admin do projeto.
+	// Excluir de vez é de quem gerencia o projeto.
 	if err := svc.DeleteBug(ctx, membro, bug.ID); !errors.Is(err, domain.ErrForbidden) {
-		t.Fatalf("membro não deveria excluir, obtido %v", err)
+		t.Fatalf("QA não deveria excluir, obtido %v", err)
 	}
 	if err := svc.DeleteBug(ctx, root, bug.ID); err != nil {
 		t.Fatalf("DeleteBug: %v", err)

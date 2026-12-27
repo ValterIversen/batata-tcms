@@ -36,13 +36,13 @@ func excludes(t *testing.T, name, body string, parts ...string) {
 	}
 }
 
-// O desenvolvedor entra como Leitor e é quem mais sabe do módulo: ele escreve,
-// mas não arquiva nem exclui.
-func TestViewerWritesDocs(t *testing.T) {
+// Escrever na documentação é uma permissão à parte: vale mesmo para quem não mexe
+// em casos nem bugs. Excluir de vez fica com quem gerencia o projeto.
+func TestWriterCaresForDocs(t *testing.T) {
 	ctx := context.Background()
 	svc, root, b := newSite(t)
 	project, _ := demo(t, svc, root)
-	b.enter(svc, root, project.ID, domain.RoleViewer)
+	b.enter(svc, root, project.ID, "Leitor")
 	docs := fmt.Sprintf("/projects/%d/docs", project.ID)
 
 	_, body := b.get(docs + "/new?template=module")
@@ -52,17 +52,23 @@ func TestViewerWritesDocs(t *testing.T) {
 	contains(t, "sem título", body, "Texto que não pode se perder", "field-error")
 
 	_, body = b.submit(docs, docs, url.Values{"title": {"Cupom"}, "tags": {"login"}, "body": {"- **RN-01** <b>Um</b> por pedido\r\n"}})
-	contains(t, "página", body, "Página publicada.", `<li id="rn-01">`, "Pessoa viewer")
-	excludes(t, "página", body, "<b>Um</b>", "/archive")
+	contains(t, "página", body, "Página publicada.", `<li id="rn-01">`, "Pessoa Leitor")
+	excludes(t, "página", body, "<b>Um</b>", "/delete")
 
 	pages, err := svc.ListDocs(ctx, root, project.ID, domain.DocFilter{})
 	if err != nil {
 		t.Fatal(err)
 	}
 	coupon := fmt.Sprintf("%s/%d", docs, pages[len(pages)-1].ID)
-	if status, _ := b.submit(coupon, coupon+"/archive", url.Values{}); status != http.StatusForbidden {
-		t.Errorf("Leitor não arquiva: %d", status)
+	b.submit(coupon, coupon+"/archive", url.Values{})
+	_, body = b.get(coupon)
+	contains(t, "arquivada", body, coupon+"/restore")
+	excludes(t, "arquivada", body, coupon+"/delete")
+	if status, _ := b.submit(coupon, coupon+"/delete", url.Values{}); status != http.StatusForbidden {
+		t.Errorf("excluir de vez: %d", status)
 	}
+	_, body = b.submit(coupon, coupon+"/restore", url.Values{})
+	contains(t, "de volta", body, coupon+"/archive")
 
 	// O bug e o caso do mesmo módulo levam à página.
 	bug := lastBug(t, svc, root, project.ID)
@@ -122,7 +128,7 @@ func TestAgentProposesAndPersonApproves(t *testing.T) {
 	svc, root, b := newSite(t)
 	project, _ := demo(t, svc, root)
 	// O token é de um Leitor: propor texto não exige editar o projeto.
-	dev := b.enter(svc, root, project.ID, domain.RoleViewer)
+	dev := b.enter(svc, root, project.ID, "Leitor")
 	_, token, err := svc.CreateAPIToken(ctx, dev, "Agente")
 	if err != nil {
 		t.Fatal(err)
@@ -169,7 +175,7 @@ func TestAgentProposesAndPersonApproves(t *testing.T) {
 	_, body = b.submit(page, page+"/proposal/approve", url.Values{"proposal": {"999"}})
 	contains(t, "proposta trocada", body, "já foi resolvida")
 	_, body = b.submit(page, page+"/proposal/approve", url.Values{"proposal": {proposal}})
-	contains(t, "aprovada", body, "Proposta aprovada.", "via Agente", "Conferida por Pessoa viewer", `href="/projects/1/docs/`)
+	contains(t, "aprovada", body, "Proposta aprovada.", "via Agente", "Conferida por Pessoa Leitor", `href="/projects/1/docs/`)
 	// Quem volta para uma proposta já resolvida cai na página.
 	_, body = b.get(page + "/proposal")
 	contains(t, "resolvida", body, "Versão 1")
@@ -269,7 +275,7 @@ func TestDocChangeReachesTimelineCaseAndAPI(t *testing.T) {
 		t.Errorf("regra inexistente: %d", status)
 	}
 
-	dev := b.enter(svc, root, project.ID, domain.RoleViewer)
+	dev := b.enter(svc, root, project.ID, "Leitor")
 	_, token, err := svc.CreateAPIToken(ctx, dev, "Agente")
 	if err != nil {
 		t.Fatal(err)

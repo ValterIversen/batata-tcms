@@ -44,7 +44,7 @@ func (s *Server) handlePlanNew(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	if !access.CanEdit() {
+	if !access.Can(domain.CreatePlans) {
 		s.renderStatus(w, r, http.StatusForbidden)
 		return
 	}
@@ -109,9 +109,10 @@ func (s *Server) handlePlanDetail(w http.ResponseWriter, r *http.Request) {
 		Access:  access,
 		Plan:    plan,
 		Items:   items,
+		CanEdit: access.CanEditPlan(plan, p.User.ID),
 	}
 
-	if access.CanEdit() {
+	if data.CanEdit {
 		options, err := s.svc.ReadyCasesForPlan(r.Context(), *p.User, planID)
 		if err != nil {
 			s.fail(w, r, err)
@@ -146,7 +147,7 @@ func (s *Server) handlePlanEdit(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	if !access.CanEdit() {
+	if !access.CanEditPlan(plan, p.User.ID) {
 		s.renderStatus(w, r, http.StatusForbidden)
 		return
 	}

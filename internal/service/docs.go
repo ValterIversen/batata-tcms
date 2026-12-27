@@ -95,18 +95,6 @@ func docError(field, message string) error {
 	return v
 }
 
-// requireDocument confere se a pessoa pode escrever na documentação.
-func (s *Services) requireDocument(ctx context.Context, actor domain.User, projectID int64) error {
-	access, err := s.AccessFor(ctx, actor, projectID)
-	if err != nil {
-		return err
-	}
-	if !access.CanDocument() {
-		return domain.ErrForbidden
-	}
-	return nil
-}
-
 // DocTree devolve a árvore de páginas do projeto, sem os textos.
 func (s *Services) DocTree(ctx context.Context, actor domain.User, projectID int64, archived bool) ([]*domain.DocNode, error) {
 	pages, err := s.ListDocs(ctx, actor, projectID, domain.DocFilter{Archived: archived})
@@ -161,7 +149,7 @@ func (s *Services) GetDoc(ctx context.Context, actor domain.User, projectID, pag
 // writableDoc carrega a página para uma alteração. Arquivada, ela só pode ser
 // restaurada ou excluída.
 func (s *Services) writableDoc(ctx context.Context, actor domain.User, projectID, pageID int64) (domain.DocPage, error) {
-	if err := s.requireDocument(ctx, actor, projectID); err != nil {
+	if err := s.require(ctx, actor, projectID, domain.WriteDocs); err != nil {
 		return domain.DocPage{}, err
 	}
 	page, err := s.GetDoc(ctx, actor, projectID, pageID)
@@ -204,7 +192,7 @@ func sameParent(a, b *int64) bool {
 
 // CreateDoc publica uma página nova.
 func (s *Services) CreateDoc(ctx context.Context, actor domain.User, projectID int64, in DocInput) (int64, error) {
-	if err := s.requireDocument(ctx, actor, projectID); err != nil {
+	if err := s.require(ctx, actor, projectID, domain.WriteDocs); err != nil {
 		return 0, err
 	}
 	if err := in.validate(); err != nil {
@@ -333,7 +321,7 @@ func (s *Services) ReviewDoc(ctx context.Context, actor domain.User, projectID, 
 
 // SetDocArchived arquiva ou restaura a página com tudo que está dentro dela.
 func (s *Services) SetDocArchived(ctx context.Context, actor domain.User, projectID, pageID int64, archived bool) error {
-	if err := s.requireEdit(ctx, actor, projectID); err != nil {
+	if err := s.require(ctx, actor, projectID, domain.WriteDocs); err != nil {
 		return err
 	}
 	page, err := s.GetDoc(ctx, actor, projectID, pageID)
@@ -365,12 +353,8 @@ func (s *Services) SetDocArchived(ctx context.Context, actor domain.User, projec
 
 // DeleteDoc apaga de vez uma página arquivada, com o histórico e as de dentro.
 func (s *Services) DeleteDoc(ctx context.Context, actor domain.User, projectID, pageID int64) error {
-	access, err := s.AccessFor(ctx, actor, projectID)
-	if err != nil {
+	if err := s.require(ctx, actor, projectID, domain.ManageProject); err != nil {
 		return err
-	}
-	if !access.CanAdmin() {
-		return domain.ErrForbidden
 	}
 	page, err := s.GetDoc(ctx, actor, projectID, pageID)
 	if err != nil {
@@ -458,7 +442,7 @@ type DocDraftResult struct {
 // escreve só vale depois que uma pessoa lê. Tudo é conferido antes; se um tiver
 // problema, nenhum entra.
 func (s *Services) ProposeDocs(ctx context.Context, actor domain.User, projectID int64, drafts []DocDraft) ([]DocDraftResult, error) {
-	if err := s.requireDocument(ctx, actor, projectID); err != nil {
+	if err := s.require(ctx, actor, projectID, domain.WriteDocs); err != nil {
 		return nil, err
 	}
 	pages, err := s.store.ListDocs(ctx, projectID, domain.DocFilter{WithBody: true})
@@ -653,7 +637,7 @@ func (s *Services) DocTagUsage(ctx context.Context, actor domain.User, projectID
 // AttachToDocs guarda uma imagem da documentação. Ela é do projeto, e não da
 // página: a página nova ainda nem existe quando a imagem é colada no texto.
 func (s *Services) AttachToDocs(ctx context.Context, actor domain.User, projectID int64, r io.Reader, filename, mime string) (domain.Attachment, error) {
-	if err := s.requireDocument(ctx, actor, projectID); err != nil {
+	if err := s.require(ctx, actor, projectID, domain.WriteDocs); err != nil {
 		return domain.Attachment{}, err
 	}
 	return s.saveAttachment(ctx, actor, "doc", projectID, r, filename, mime)

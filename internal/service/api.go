@@ -90,7 +90,7 @@ func (s *Services) SubmitResults(ctx context.Context, actor domain.User, project
 	if err != nil {
 		return SubmitResultsOutput{}, err
 	}
-	if err := s.requireEdit(ctx, actor, project.ID); err != nil {
+	if err := s.require(ctx, actor, project.ID, domain.RunTests); err != nil {
 		return SubmitResultsOutput{}, err
 	}
 
@@ -326,7 +326,7 @@ func (s *Services) CreateBugs(ctx context.Context, actor domain.User, projectKey
 	if err != nil {
 		return nil, err
 	}
-	if err := s.requireEdit(ctx, actor, project.ID); err != nil {
+	if err := s.require(ctx, actor, project.ID, domain.CreateBugs); err != nil {
 		return nil, err
 	}
 
@@ -448,7 +448,7 @@ func (s *Services) BugAssigneeByName(ctx context.Context, projectID int64, name 
 // mesmo nome contam como não encontrado: é melhor pedir o e-mail do que errar a
 // pessoa.
 func (s *Services) assigneeByName(ctx context.Context, projectID int64, name string) (int64, error) {
-	people, err := s.store.ListAssignees(ctx, projectID, true)
+	people, err := s.store.ListAssignees(ctx, projectID, "")
 	if err != nil {
 		return 0, err
 	}
@@ -543,7 +543,7 @@ func (s *Services) OpenRun(ctx context.Context, actor domain.User, projectKey st
 	if err != nil {
 		return SubmitResultsOutput{}, err
 	}
-	if err := s.requireEdit(ctx, actor, project.ID); err != nil {
+	if err := s.require(ctx, actor, project.ID, domain.RunTests); err != nil {
 		return SubmitResultsOutput{}, err
 	}
 

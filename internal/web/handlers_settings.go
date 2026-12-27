@@ -78,7 +78,7 @@ func (s *Server) handleAccountSubmit(w http.ResponseWriter, r *http.Request) {
 	p := s.page(w, r)
 	form := view.FormFrom(formValues(r, "name", "email", "locale", "theme"))
 
-	if _, err := s.svc.UpdateProfile(r.Context(), *p.User, p.User.ID,
+	if _, err := s.svc.UpdateUser(r.Context(), *p.User, p.User.ID,
 		form.Value("name"), form.Value("email"), form.Value("locale"), form.Value("theme")); err != nil {
 		var verr *domain.ValidationError
 		if errors.As(err, &verr) {

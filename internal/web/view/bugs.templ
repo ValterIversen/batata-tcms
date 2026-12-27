@@ -26,7 +26,7 @@ templ BugsPage(p Page, data BugsData) {
 						<span class="badge bg-accent/15 text-accent-text">{ countLabel(data.Retest) }</span>
 					</a>
 				}
-				if data.Access.CanEdit() {
+				if data.Access.Can(domain.CreateBugs) {
 					<a href={ templ.SafeURL(bugsURL(data.Project.ID, "new")) } class="btn-primary btn-sm">
 						@iconPlus()
 						{ p.T.T("bugs.new") }
@@ -37,7 +37,7 @@ templ BugsPage(p Page, data BugsData) {
 		@bugFilters(p, data)
 		if len(data.Bugs) == 0 {
 			@EmptyState(p.T.T("bugs.empty"), p.T.T("bugs.empty_hint")) {
-				if data.Access.CanEdit() {
+				if data.Access.Can(domain.CreateBugs) {
 					<a href={ templ.SafeURL(bugsURL(data.Project.ID, "new")) } class="btn-primary mt-3">
 						@iconPlus()
 						{ p.T.T("bugs.new") }
@@ -158,6 +158,7 @@ templ BugStatusBadge(p Page, status domain.BugStatus) {
 // a partir de um caso que falhou.
 type BugFormData struct {
 	Project domain.Project
+	Access  domain.Access
 	Form    Form
 	People  []domain.Assignee
 	Bug     *domain.Bug
@@ -188,7 +189,7 @@ templ BugFormPage(p Page, data BugFormData) {
 						/>
 						@FieldError(p.T, data.Form, "title")
 					</div>
-					<div class="grid gap-4 sm:grid-cols-3">
+					<div class={ "grid gap-4", templ.KV("sm:grid-cols-3", data.Access.Can(domain.ManageBugs)), templ.KV("sm:grid-cols-2", !data.Access.Can(domain.ManageBugs)) }>
 						<div>
 							<label class="label" for="severity">{ p.T.T("bugs.severity") }</label>
 							<select id="severity" name="severity" class="input">
@@ -200,17 +201,21 @@ templ BugFormPage(p Page, data BugFormData) {
 							</select>
 							@FieldError(p.T, data.Form, "severity")
 						</div>
-						<div>
-							<label class="label" for="status">{ p.T.T("bugs.status") }</label>
-							<select id="status" name="status" class="input" x-model="status">
-								for _, status := range domain.BugStatuses {
-									<option value={ string(status) } selected?={ data.Form.Value("status") == string(status) }>
-										{ p.T.T("bugstatus." + string(status)) }
-									</option>
-								}
-							</select>
-							@FieldError(p.T, data.Form, "status")
-						</div>
+						if data.Access.Can(domain.ManageBugs) {
+							<div>
+								<label class="label" for="status">{ p.T.T("bugs.status") }</label>
+								<select id="status" name="status" class="input" x-model="status">
+									for _, status := range domain.BugStatuses {
+										<option value={ string(status) } selected?={ data.Form.Value("status") == string(status) }>
+											{ p.T.T("bugstatus." + string(status)) }
+										</option>
+									}
+								</select>
+								@FieldError(p.T, data.Form, "status")
+							</div>
+						} else {
+							<input type="hidden" name="status" value={ data.Form.Value("status") }/>
+						}
 						<div>
 							<label class="label" for="environment">{ p.T.T("bugs.environment") }</label>
 							<input
@@ -311,6 +316,10 @@ type BugDetailData struct {
 	Versions  []string
 	// Docs é o que a documentação do módulo diz.
 	Docs domain.RelatedDocs
+	// CanEdit vale para este bug: quem só registra bugs edita os próprios. Moves
+	// são as situações para as quais a pessoa pode levá-lo.
+	CanEdit bool
+	Moves   []domain.BugStatus
 }
 
 templ BugDetailPage(p Page, data BugDetailData) {
@@ -346,12 +355,12 @@ templ BugDetailPage(p Page, data BugDetailData) {
 			<div class="space-y-4">
 				@bugStatusForm(p, data)
 				@bugMeta(p, data)
-				if data.Access.CanEdit() {
+				if data.CanEdit {
 					<div class="card flex flex-col gap-2 p-4">
 						<a href={ templ.SafeURL(bugURL(data.Project.ID, data.Bug.ID, "edit")) } class="btn-secondary">
 							{ p.T.T("common.edit") }
 						</a>
-						if data.Access.CanAdmin() {
+						if data.Access.Can(domain.ManageProject) {
 							<form
 								method="post"
 								action={ templ.SafeURL(bugURL(data.Project.ID, data.Bug.ID, "delete")) }
@@ -434,13 +443,13 @@ templ bugMeta(p Page, data BugDetailData) {
 }
 
 templ bugAttachments(p Page, data BugDetailData) {
-	if len(data.Bug.Attachments) > 0 || data.Access.CanEdit() {
+	if len(data.Bug.Attachments) > 0 || data.CanEdit {
 		<div class="card p-5">
 			<h3 class="text-xs font-semibold uppercase tracking-wide text-muted">
 				{ p.T.T("bugs.evidence") }
 			</h3>
-			@attachmentList(p, data.Bug.Attachments, data.Access.CanEdit())
-			if data.Access.CanEdit() {
+			@attachmentList(p, data.Bug.Attachments, data.CanEdit)
+			if data.CanEdit {
 				@attachForm(p, bugURL(data.Project.ID, data.Bug.ID, "attachments"))
 			}
 		</div>
@@ -450,7 +459,7 @@ templ bugAttachments(p Page, data BugDetailData) {
 // bugStatusForm leva o bug à próxima situação com um clique. A observação entra
 // no histórico.
 templ bugStatusForm(p Page, data BugDetailData) {
-	if moves := data.Access.BugMoves(data.Bug, p.User.ID); len(moves) > 0 {
+	if len(data.Moves) > 0 {
 		<form method="post" action={ templ.SafeURL(bugURL(data.Project.ID, data.Bug.ID, "status")) } class="card space-y-3 p-4">
 			<input type="hidden" name="_csrf" value={ p.CSRF }/>
 			<h3 class="text-sm font-semibold">
@@ -474,7 +483,7 @@ templ bugStatusForm(p Page, data BugDetailData) {
 				<textarea id="note" name="note" rows="2" class="input text-sm"></textarea>
 			</div>
 			<div class="flex flex-col gap-2">
-				for _, status := range moves {
+				for _, status := range data.Moves {
 					<button type="submit" name="status" value={ string(status) } class={ bugActionClass(data.Bug.Status, status) }>
 						{ bugAction(p, data.Bug.Status, status) }
 					</button>

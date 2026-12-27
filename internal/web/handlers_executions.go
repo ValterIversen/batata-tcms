@@ -103,7 +103,7 @@ func (s *Server) handleExecutionDetail(w http.ResponseWriter, r *http.Request) {
 			data.NextCase = next
 		}
 
-		if access.CanEdit() {
+		if access.Can(domain.RunTests) {
 			if data.People, err = s.svc.CaseAssignees(r.Context(), *p.User, project.ID); err != nil {
 				s.fail(w, r, err)
 				return

@@ -8,16 +8,13 @@ import (
 )
 
 // people são as contas da demonstração. A primeira é o Root.
-var people = []struct {
-	name, email string
-	role        domain.Role
-}{
+var people = []struct{ name, email, profile string }{
 	{"Alex Prado", "alex@lojabatata.test", ""},
-	{"Bia Martins", "bia@lojabatata.test", domain.RoleMember},
-	{"Davi Rocha", "davi@lojabatata.test", domain.RoleMember},
-	{"Caio Nunes", "caio@lojabatata.test", domain.RoleMember},
-	{"Duda Lopes", "duda@lojabatata.test", domain.RoleMember},
-	{"Edu Ramos", "edu@lojabatata.test", domain.RoleAdmin},
+	{"Bia Martins", "bia@lojabatata.test", "QA"},
+	{"Davi Rocha", "davi@lojabatata.test", "QA"},
+	{"Caio Nunes", "caio@lojabatata.test", "Dev"},
+	{"Duda Lopes", "duda@lojabatata.test", "PO"},
+	{"Edu Ramos", "edu@lojabatata.test", "Gestor"},
 }
 
 var accounts = []service.AccountInput{

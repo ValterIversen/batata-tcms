@@ -1,6 +1,9 @@
 package view
 
-import "github.com/valteriversen/batata-tcms/internal/i18n"
+import (
+	"github.com/valteriversen/batata-tcms/internal/domain"
+	"github.com/valteriversen/batata-tcms/internal/i18n"
+)
 
 // themeScript resolve o tema "automático" antes da primeira pintura, evitando
 // o flash branco para quem usa tema escuro no sistema.
@@ -93,8 +96,10 @@ templ sidebar(p Page) {
 				@navLink(p, p.ProjectSection("docs"), p.T.T("docs.title"), iconBook())
 				@navLink(p, p.ProjectSection("accounts"), p.T.T("accounts.title"), iconKey())
 				@navLink(p, p.ProjectSection("agent"), p.T.T("agent.title"), iconSparkles())
-				@navLink(p, p.ProjectSection("reports"), p.T.T("reports.title"), iconChart())
-				if p.Access.CanAdmin() {
+				if p.Access.Can(domain.ViewReports) {
+					@navLink(p, p.ProjectSection("reports"), p.T.T("reports.title"), iconChart())
+				}
+				if p.Access.Can(domain.ManageProject) {
 					@navLink(p, p.ProjectSection(""), p.T.T("nav.project_settings"), iconSliders())
 				}
 			</nav>
@@ -105,6 +110,7 @@ templ sidebar(p Page) {
 			@navLink(p, "/projects", p.T.T("nav.projects"), iconGrid())
 			if p.User != nil && p.User.IsRoot {
 				@navLink(p, "/users", p.T.T("nav.users"), iconUsers())
+				@navLink(p, "/profiles", p.T.T("profiles.title"), iconShield())
 				@navLink(p, "/case-types", p.T.T("casetypes.title"), iconTag())
 				@navLink(p, "/organization", p.T.T("nav.organization"), iconBuilding())
 			}
@@ -258,7 +264,7 @@ templ projectPicker(p Page) {
 			<div class="card absolute left-0 z-30 mt-1 max-h-80 w-64 overflow-y-auto p-1.5">
 				for _, membership := range p.Projects {
 					<a
-						href={ templ.SafeURL(p.SwitchURL(membership.Project.ID)) }
+						href={ templ.SafeURL(p.SwitchURL(membership)) }
 						class={ "flex items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-sm hover:bg-surface-3",
 							templ.KV("bg-surface-3", p.HasProject() && p.Project.ID == membership.Project.ID) }
 					>
@@ -266,7 +272,7 @@ templ projectPicker(p Page) {
 							<span class="block truncate">{ membership.Project.Name }</span>
 							<span class="block font-mono text-xs text-muted">{ membership.Project.Key }</span>
 						</span>
-						@RoleBadge(p, membership.Role)
+						@ProfileBadge(p, membership.Access)
 					</a>
 				}
 				<a href="/projects" class="border-line mt-1.5 block border-t px-2.5 pt-2 text-xs text-muted hover:text-body">

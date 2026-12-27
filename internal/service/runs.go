@@ -68,7 +68,7 @@ func (s *Services) GetRun(ctx context.Context, actor domain.User, runID int64) (
 }
 
 func (s *Services) CreateRun(ctx context.Context, actor domain.User, projectID int64, in RunInput) (domain.Run, error) {
-	if err := s.requireEdit(ctx, actor, projectID); err != nil {
+	if err := s.require(ctx, actor, projectID, domain.RunTests); err != nil {
 		return domain.Run{}, err
 	}
 
@@ -97,7 +97,7 @@ func (s *Services) UpdateRun(ctx context.Context, actor domain.User, runID int64
 	if err != nil {
 		return domain.Run{}, err
 	}
-	if err := s.requireEdit(ctx, actor, run.ProjectID); err != nil {
+	if err := s.require(ctx, actor, run.ProjectID, domain.RunTests); err != nil {
 		return domain.Run{}, err
 	}
 
@@ -125,7 +125,7 @@ func (s *Services) CaseAssignees(ctx context.Context, actor domain.User, project
 	if err := s.requireView(ctx, actor, projectID); err != nil {
 		return nil, err
 	}
-	return s.store.ListAssignees(ctx, projectID, false)
+	return s.store.ListAssignees(ctx, projectID, domain.RunTests)
 }
 
 // canAssign confere se todos podem executar casos no projeto.
@@ -139,9 +139,9 @@ func (s *Services) canAssign(ctx context.Context, projectID int64, userIDs ...in
 		if err != nil {
 			return err
 		}
-		if !access.CanEdit() {
+		if !access.Can(domain.RunTests) {
 			v := &domain.ValidationError{}
-			v.Add("assignee_id", "err.not_project_member")
+			v.Add("assignee_id", "err.assignee_cannot_run")
 			return v
 		}
 	}
@@ -153,7 +153,7 @@ func (s *Services) SetRunArchived(ctx context.Context, actor domain.User, runID 
 	if err != nil {
 		return err
 	}
-	if err := s.requireEdit(ctx, actor, run.ProjectID); err != nil {
+	if err := s.require(ctx, actor, run.ProjectID, domain.RunTests); err != nil {
 		return err
 	}
 
@@ -164,20 +164,16 @@ func (s *Services) SetRunArchived(ctx context.Context, actor domain.User, runID 
 	return s.store.SetRunArchived(ctx, runID, nil, now)
 }
 
-// DeleteRun apaga a run e, com ela, as execuções: exige arquivar antes e é
-// restrito ao Admin do projeto.
+// DeleteRun apaga a run e, com ela, as execuções: exige arquivar antes e é de
+// quem gerencia o projeto.
 func (s *Services) DeleteRun(ctx context.Context, actor domain.User, runID int64) error {
 	run, err := s.store.GetRun(ctx, runID)
 	if err != nil {
 		return err
 	}
 
-	access, err := s.AccessFor(ctx, actor, run.ProjectID)
-	if err != nil {
+	if err := s.require(ctx, actor, run.ProjectID, domain.ManageProject); err != nil {
 		return err
-	}
-	if !access.CanAdmin() {
-		return domain.ErrForbidden
 	}
 
 	if !run.Archived {
@@ -216,7 +212,7 @@ func (s *Services) AddCaseToRun(ctx context.Context, actor domain.User, runID, c
 	if err != nil {
 		return err
 	}
-	if err := s.requireEdit(ctx, actor, run.ProjectID); err != nil {
+	if err := s.require(ctx, actor, run.ProjectID, domain.RunTests); err != nil {
 		return err
 	}
 
@@ -246,7 +242,7 @@ func (s *Services) AddPlanToRun(ctx context.Context, actor domain.User, runID, p
 	if err != nil {
 		return 0, err
 	}
-	if err := s.requireEdit(ctx, actor, run.ProjectID); err != nil {
+	if err := s.require(ctx, actor, run.ProjectID, domain.RunTests); err != nil {
 		return 0, err
 	}
 
@@ -281,7 +277,7 @@ func (s *Services) AddCasesToRun(ctx context.Context, actor domain.User, runID i
 	if err != nil {
 		return 0, err
 	}
-	if err := s.requireEdit(ctx, actor, run.ProjectID); err != nil {
+	if err := s.require(ctx, actor, run.ProjectID, domain.RunTests); err != nil {
 		return 0, err
 	}
 
@@ -298,7 +294,7 @@ func (s *Services) RemoveCaseFromRun(ctx context.Context, actor domain.User, run
 	if err != nil {
 		return err
 	}
-	if err := s.requireEdit(ctx, actor, run.ProjectID); err != nil {
+	if err := s.require(ctx, actor, run.ProjectID, domain.RunTests); err != nil {
 		return err
 	}
 	return s.store.RemoveRunCase(ctx, runID, caseID)
@@ -323,7 +319,7 @@ func (s *Services) StartExecution(ctx context.Context, actor domain.User, runID 
 	if err != nil {
 		return domain.Execution{}, err
 	}
-	if err := s.requireEdit(ctx, actor, run.ProjectID); err != nil {
+	if err := s.require(ctx, actor, run.ProjectID, domain.RunTests); err != nil {
 		return domain.Execution{}, err
 	}
 
@@ -450,7 +446,7 @@ func (s *Services) CloseExecution(ctx context.Context, actor domain.User, execut
 	if err != nil {
 		return err
 	}
-	if err := s.requireEdit(ctx, actor, run.ProjectID); err != nil {
+	if err := s.require(ctx, actor, run.ProjectID, domain.RunTests); err != nil {
 		return err
 	}
 	if !execution.Open() {
@@ -556,32 +552,33 @@ func (s *Services) OpenAttachment(ctx context.Context, actor domain.User, attach
 	return attachment, file, nil
 }
 
-// DeleteAttachment remove o anexo e o arquivo. Leitores não apagam evidência.
+// DeleteAttachment remove o anexo e o arquivo. Apaga quem poderia ter anexado.
 func (s *Services) DeleteAttachment(ctx context.Context, actor domain.User, attachmentID int64) error {
 	attachment, err := s.store.GetAttachment(ctx, attachmentID)
 	if err != nil {
 		return err
 	}
 
-	projectID, err := s.attachmentProject(ctx, attachment)
-	if err != nil {
-		return err
-	}
-	if err := s.requireEdit(ctx, actor, projectID); err != nil {
-		return err
-	}
-
-	if attachment.OwnerType == "result" {
+	switch attachment.OwnerType {
+	case "result":
 		result, err := s.store.GetResult(ctx, attachment.OwnerID)
 		if err != nil {
 			return err
 		}
-		execution, err := s.store.GetExecution(ctx, result.ExecutionID)
+		if _, _, err := s.editableResult(ctx, actor, result.ExecutionID, result.CaseID); err != nil {
+			return err
+		}
+	case "bug":
+		if _, err := s.editableBug(ctx, actor, attachment.OwnerID); err != nil {
+			return err
+		}
+	default:
+		projectID, err := s.attachmentProject(ctx, attachment)
 		if err != nil {
 			return err
 		}
-		if !execution.Open() {
-			return ErrExecutionClosed
+		if err := s.require(ctx, actor, projectID, domain.WriteDocs); err != nil {
+			return err
 		}
 	}
 
@@ -628,7 +625,7 @@ func (s *Services) editableResult(ctx context.Context, actor domain.User, execut
 	if err != nil {
 		return domain.Execution{}, domain.Result{}, err
 	}
-	if err := s.requireEdit(ctx, actor, run.ProjectID); err != nil {
+	if err := s.require(ctx, actor, run.ProjectID, domain.RunTests); err != nil {
 		return domain.Execution{}, domain.Result{}, err
 	}
 	if !execution.Open() {

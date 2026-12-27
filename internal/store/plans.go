@@ -53,11 +53,12 @@ func (s *Store) ListTestPlans(ctx context.Context, projectID int64, onlyActive b
 	return plans, nil
 }
 
-func (s *Store) CreateTestPlan(ctx context.Context, projectID int64, name, description string, now time.Time) (domain.TestPlan, error) {
+func (s *Store) CreateTestPlan(ctx context.Context, projectID int64, name, description string, createdBy int64, now time.Time) (domain.TestPlan, error) {
 	row, err := s.q.CreateTestPlan(ctx, sqlcgen.CreateTestPlanParams{
 		ProjectID:   projectID,
 		Name:        name,
 		Description: description,
+		CreatedBy:   nullInt(&createdBy),
 		CreatedAt:   now.Unix(),
 		UpdatedAt:   now.Unix(),
 	})
@@ -159,7 +160,7 @@ func (s *Store) ListPlanItems(ctx context.Context, planID int64) ([]domain.PlanI
 }
 
 func planFromRow(row sqlcgen.TestPlan) domain.TestPlan {
-	return domain.TestPlan{
+	plan := domain.TestPlan{
 		ID:          row.ID,
 		ProjectID:   row.ProjectID,
 		Name:        row.Name,
@@ -168,6 +169,10 @@ func planFromRow(row sqlcgen.TestPlan) domain.TestPlan {
 		CreatedAt:   toTime(row.CreatedAt),
 		UpdatedAt:   toTime(row.UpdatedAt),
 	}
+	if row.CreatedBy.Valid {
+		plan.CreatedBy = &row.CreatedBy.Int64
+	}
+	return plan
 }
 
 // asInt64 lida com colunas agregadas, que o sqlc tipa como interface{} no

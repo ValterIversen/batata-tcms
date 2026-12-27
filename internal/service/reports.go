@@ -12,7 +12,7 @@ import (
 // que não existe no projeto é ignorada, e o relatório devolve o filtro que
 // valeu.
 func (s *Services) ProjectReport(ctx context.Context, actor domain.User, projectID int64, filter domain.ReportFilter) (domain.ProjectReport, error) {
-	if err := s.requireView(ctx, actor, projectID); err != nil {
+	if err := s.require(ctx, actor, projectID, domain.ViewReports); err != nil {
 		return domain.ProjectReport{}, err
 	}
 

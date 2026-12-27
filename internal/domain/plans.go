@@ -11,8 +11,10 @@ type TestPlan struct {
 	Description string
 	Active      bool
 	ItemCount   int
-	CreatedAt   time.Time
-	UpdatedAt   time.Time
+	// CreatedBy é nulo nos planos anteriores aos perfis.
+	CreatedBy *int64
+	CreatedAt time.Time
+	UpdatedAt time.Time
 }
 
 // PlanItem é um caso dentro do plano, sempre em uma versão específica.

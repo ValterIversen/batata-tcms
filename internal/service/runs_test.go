@@ -433,12 +433,12 @@ func TestAssignResultRequiresProjectMember(t *testing.T) {
 	deFora := newMember(t, svc, root, "De fora", "fora@batata.test")
 	err := svc.AssignResult(ctx, root, execution.ID, cases[0].ID, deFora.ID)
 	var verr *domain.ValidationError
-	if !errors.As(err, &verr) || verr.Fields["assignee_id"] != "err.not_project_member" {
-		t.Fatalf("esperado err.not_project_member, obtido %v", err)
+	if !errors.As(err, &verr) || verr.Fields["assignee_id"] != "err.assignee_cannot_run" {
+		t.Fatalf("esperado err.assignee_cannot_run, obtido %v", err)
 	}
 
 	// Depois de entrar no projeto como Membro, pode receber casos.
-	if err := svc.SetProjectMember(ctx, root, project.ID, deFora.ID, domain.RoleMember); err != nil {
+	if err := svc.SetProjectMember(ctx, root, project.ID, deFora.ID, profileID(t, svc, "QA")); err != nil {
 		t.Fatalf("SetProjectMember: %v", err)
 	}
 	if err := svc.AssignResult(ctx, root, execution.ID, cases[0].ID, deFora.ID); err != nil {
@@ -456,7 +456,7 @@ func TestAssignResultRequiresProjectMember(t *testing.T) {
 
 	// Leitor não pode receber casos, porque não executa.
 	leitor := newMember(t, svc, root, "Leitor", "leitor@batata.test")
-	if err := svc.SetProjectMember(ctx, root, project.ID, leitor.ID, domain.RoleViewer); err != nil {
+	if err := svc.SetProjectMember(ctx, root, project.ID, leitor.ID, profileID(t, svc, "Leitor")); err != nil {
 		t.Fatalf("SetProjectMember: %v", err)
 	}
 	if err := svc.AssignResult(ctx, root, execution.ID, cases[0].ID, leitor.ID); !errors.As(err, &verr) {
@@ -473,7 +473,7 @@ func TestViewerCannotRecordResults(t *testing.T) {
 	execution, _ := svc.StartExecution(ctx, root, run.ID, "")
 
 	leitor := newMember(t, svc, root, "Leitor", "leitor@batata.test")
-	if err := svc.SetProjectMember(ctx, root, project.ID, leitor.ID, domain.RoleViewer); err != nil {
+	if err := svc.SetProjectMember(ctx, root, project.ID, leitor.ID, profileID(t, svc, "Leitor")); err != nil {
 		t.Fatalf("SetProjectMember: %v", err)
 	}
 
@@ -494,7 +494,7 @@ func TestDeleteRunRequiresArchiveAndAdmin(t *testing.T) {
 	project, run, _ := runWithCases(t, svc, root)
 
 	membro := newMember(t, svc, root, "Membro", "membro@batata.test")
-	if err := svc.SetProjectMember(ctx, root, project.ID, membro.ID, domain.RoleMember); err != nil {
+	if err := svc.SetProjectMember(ctx, root, project.ID, membro.ID, profileID(t, svc, "QA")); err != nil {
 		t.Fatalf("SetProjectMember: %v", err)
 	}
 

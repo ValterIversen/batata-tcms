@@ -21,7 +21,7 @@ func TestImportSpreadsheet(t *testing.T) {
 	ctx := context.Background()
 	svc, root, b := newSite(t)
 	project, _ := demo(t, svc, root)
-	b.enter(svc, root, project.ID, domain.RoleMember)
+	b.enter(svc, root, project.ID, "QA")
 	path := fmt.Sprintf("/projects/%d/cases/import", project.ID)
 	count := func() int {
 		total, err := svc.CountCases(ctx, root, project.ID, domain.CaseFilter{})
@@ -72,7 +72,7 @@ func TestImportSpreadsheet(t *testing.T) {
 func TestViewerCannotImport(t *testing.T) {
 	svc, root, b := newSite(t)
 	project, _ := demo(t, svc, root)
-	b.enter(svc, root, project.ID, domain.RoleViewer)
+	b.enter(svc, root, project.ID, "Leitor")
 	path := fmt.Sprintf("/projects/%d/cases/import", project.ID)
 	if status, _ := b.get(path); status != 403 {
 		t.Errorf("tela: status %d", status)

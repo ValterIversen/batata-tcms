@@ -168,14 +168,14 @@ templ ruleList(p Page, frame DocsFrame, rules []domain.RuleCoverage) {
 	if rules[0].Tag() == "" {
 		<p class="my-2 rounded-lg bg-surface-2 px-3.5 py-2.5 text-sm">
 			{ p.T.T("rules.no_tag") }
-			if frame.Access.CanDocument() {
+			if frame.Access.Can(domain.WriteDocs) {
 				<a href={ templ.SafeURL(docURL(frame.Project.ID, rules[0].Page.ID, "edit")) } class="text-brand-text hover:underline">{ p.T.T("docs.edit") }</a>
 			}
 		</p>
 	} else if shared := sharedRule(rules); shared != nil {
 		<p class="my-2 rounded-lg bg-surface-2 px-3.5 py-2.5 text-sm">
 			{ p.T.T("rules.shared", shared.Tag()) }
-			if frame.Access.CanDocument() {
+			if frame.Access.Can(domain.WriteDocs) {
 				<a href={ templ.SafeURL(docURL(frame.Project.ID, shared.Page.ID, "edit")) } class="text-brand-text hover:underline">{ p.T.T("docs.edit") }</a>
 			}
 		</p>
@@ -195,7 +195,7 @@ templ ruleList(p Page, frame DocsFrame, rules []domain.RuleCoverage) {
 						@ruleCases(p, frame.Project, rule.Cases, rule.Tag())
 					} else {
 						<span class="badge bg-brand/15 text-brand-text">{ p.T.T("rules.no_case") }</span>
-						if rule.Tag() != "" && frame.Access.CanEdit() {
+						if rule.Tag() != "" && frame.Access.Can(domain.ManageCases) {
 							<a href={ templ.SafeURL(newRuleCaseURL(frame.Project.ID, rule.Tag())) } class="font-medium text-brand-text hover:underline">
 								{ p.T.T("rules.new_case") }<span class="sr-only">: { rule.Code }</span>
 							</a>

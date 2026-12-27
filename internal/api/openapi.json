@@ -2,8 +2,8 @@
   "openapi": "3.0.3",
   "info": {
     "title": "Batata TCMS API",
-    "version": "1.4.0",
-    "description": "API REST do Batata TCMS para pipelines de CI e agentes de IA: ler e propor documentação e casos de teste, executar, registrar bugs e anexar evidências. A autenticação é por token pessoal, criado em Minha conta → Tokens de API. O token tem as mesmas permissões da pessoa, e o que ele faz aparece na tela com o nome do token.",
+    "version": "1.5.0",
+    "description": "API REST do Batata TCMS para pipelines de CI e agentes de IA: ler e propor documentação e casos de teste, executar, registrar bugs e anexar evidências. A autenticação é por token pessoal, criado em Minha conta → Tokens de API. O token pode o mesmo que o perfil da pessoa deixa em cada projeto (veja \"permissions\" no resumo do projeto), e o que ele faz aparece na tela com o nome do token.",
     "license": {
       "name": "MIT",
       "url": "https://opensource.org/licenses/MIT"
@@ -1221,6 +1221,21 @@
             "type": "integer"
           }
         }
+      },
+      "Permission": {
+        "type": "string",
+        "enum": [
+          "cases.manage",
+          "plans.create",
+          "plans.manage",
+          "runs.execute",
+          "bugs.create",
+          "bugs.manage",
+          "docs.write",
+          "reports.view",
+          "project.manage"
+        ],
+        "description": "O que o perfil da pessoa deixa fazer no projeto. Ver casos, planos, runs, bugs, documentação e contas de teste não exige permissão. \"cases.manage\" cria e edita casos; \"plans.create\" cria planos e edita os próprios, e \"plans.manage\", qualquer um; \"runs.execute\" cria runs e registra resultados; \"bugs.create\" registra bugs e edita os próprios, e \"bugs.manage\", qualquer um; \"docs.write\" propõe e escreve páginas; \"reports.view\" abre os relatórios; \"project.manage\" cuida do projeto."
       }
     }
   },
@@ -1251,7 +1266,45 @@
         "summary": "Lista os projetos que o token enxerga",
         "responses": {
           "200": {
-            "description": "Projetos visíveis"
+            "description": "Projetos visíveis, com o que a pessoa pode fazer em cada um",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "projects": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "key": {
+                            "type": "string",
+                            "example": "APP"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "description": {
+                            "type": "string"
+                          },
+                          "profile": {
+                            "type": "string",
+                            "description": "Perfil da pessoa no projeto. \"Root\" pode tudo.",
+                            "example": "QA"
+                          },
+                          "permissions": {
+                            "type": "array",
+                            "items": {
+                              "$ref": "#/components/schemas/Permission"
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
           },
           "401": {
             "description": "Token ausente, inválido ou revogado",
@@ -1310,7 +1363,7 @@
     "/projects/{projectKey}": {
       "get": {
         "summary": "Resume o projeto",
-        "description": "Suítes, tags, tipos de caso, versões, pessoas e planos, e se o token pode escrever. É por onde começar.",
+        "description": "Suítes, tags, tipos de caso, versões, pessoas e planos, e o que a pessoa pode fazer no projeto. É por onde começar.",
         "parameters": [
           {
             "name": "projectKey",
@@ -1325,7 +1378,100 @@
         ],
         "responses": {
           "200": {
-            "description": "Resumo do projeto"
+            "description": "Resumo do projeto",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "key": {
+                      "type": "string",
+                      "example": "APP"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "description": {
+                      "type": "string"
+                    },
+                    "profile": {
+                      "type": "string",
+                      "description": "Perfil da pessoa no projeto. \"Root\" pode tudo.",
+                      "example": "QA"
+                    },
+                    "permissions": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Permission"
+                      }
+                    },
+                    "url": {
+                      "type": "string",
+                      "description": "Endereço do projeto na interface."
+                    },
+                    "suites": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "path": {
+                            "type": "string",
+                            "description": "Caminho da suíte, como \"Checkout / Cupom\".",
+                            "example": "Checkout / Cupom"
+                          },
+                          "cases": {
+                            "type": "integer",
+                            "description": "Casos que estão direto nela, sem contar os das suítes de dentro."
+                          }
+                        }
+                      }
+                    },
+                    "tags": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "case_types": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "versions": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "people": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "description": "Quem pode ser responsável por um bug."
+                    },
+                    "plans": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "name": {
+                            "type": "string"
+                          },
+                          "description": {
+                            "type": "string"
+                          },
+                          "cases": {
+                            "type": "integer"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
           },
           "401": {
             "description": "Token ausente, inválido ou revogado",
@@ -3390,7 +3536,7 @@
       },
       "patch": {
         "summary": "Altera um bug",
-        "description": "Só os campos enviados mudam. Para o reteste, mande \"status\" e \"note\". Um Leitor só pode marcar como \"resolved\" o bug em que é o responsável.",
+        "description": "Só os campos enviados mudam. Para o reteste, mande \"status\" e \"note\". Sem \"bugs.manage\", a pessoa edita só os bugs que registrou e marca como \"resolved\" os que estão com ela.",
         "parameters": [
           {
             "name": "projectKey",

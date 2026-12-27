@@ -78,7 +78,7 @@ func (s *Server) handleBugNew(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	if !access.CanEdit() {
+	if !access.Can(domain.CreateBugs) {
 		s.renderStatus(w, r, http.StatusForbidden)
 		return
 	}
@@ -107,13 +107,13 @@ func (s *Server) handleBugNew(w http.ResponseWriter, r *http.Request) {
 		backURL = executionCasePath(project.ID, run.ID, execution.ID, caseID)
 	}
 
-	s.renderBugForm(w, r, p, project, form, nil, backURL)
+	s.renderBugForm(w, r, p, project, access, form, nil, backURL)
 }
 
 func (s *Server) handleBugCreate(w http.ResponseWriter, r *http.Request) {
 	p := s.page(w, r)
 
-	project, _, err := s.projectFromRoute(r, *p.User)
+	project, access, err := s.projectFromRoute(r, *p.User)
 	if err != nil {
 		s.fail(w, r, err)
 		return
@@ -125,7 +125,7 @@ func (s *Server) handleBugCreate(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		var verr *domain.ValidationError
 		if errors.As(err, &verr) {
-			s.renderBugForm(w, r, p, project, form.WithValidation(err), nil, projectPath(project.ID)+"/bugs")
+			s.renderBugForm(w, r, p, project, access, form.WithValidation(err), nil, projectPath(project.ID)+"/bugs")
 			return
 		}
 		s.fail(w, r, err)
@@ -172,6 +172,8 @@ func (s *Server) handleBugDetail(w http.ResponseWriter, r *http.Request) {
 		Project: project,
 		Access:  access,
 		Bug:     bug,
+		CanEdit: access.CanEditBug(bug, p.User.ID),
+		Moves:   access.BugMoves(bug, p.User.ID),
 	}
 
 	if bug.ExecutionID != nil {
@@ -190,7 +192,7 @@ func (s *Server) handleBugDetail(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	if access.CanEdit() {
+	if len(data.Moves) > 0 {
 		if data.Versions, err = s.svc.ListVersions(r.Context(), *p.User, project.ID); err != nil {
 			s.fail(w, r, err)
 			return
@@ -220,13 +222,13 @@ func (s *Server) handleBugEdit(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	if !access.CanEdit() {
+	if !access.CanEditBug(bug, p.User.ID) {
 		s.renderStatus(w, r, http.StatusForbidden)
 		return
 	}
 
 	form := bugFormFromInput(service.InputFromBug(bug))
-	s.renderBugForm(w, r, p, project, form, &bug, bugPath(project.ID, bug.ID))
+	s.renderBugForm(w, r, p, project, access, form, &bug, bugPath(project.ID, bug.ID))
 }
 
 // handleBugStatus leva o bug à próxima situação, com um clique.
@@ -275,12 +277,12 @@ func (s *Server) handleBugUpdate(w http.ResponseWriter, r *http.Request) {
 	if _, err := s.svc.UpdateBug(r.Context(), *p.User, bugID, in); err != nil {
 		var verr *domain.ValidationError
 		if errors.As(err, &verr) {
-			current, _, getErr := s.svc.GetBug(r.Context(), *p.User, bugID)
+			current, access, getErr := s.svc.GetBug(r.Context(), *p.User, bugID)
 			if getErr != nil {
 				s.fail(w, r, getErr)
 				return
 			}
-			s.renderBugForm(w, r, p, project, form.WithValidation(err), &current, bugPath(project.ID, bugID))
+			s.renderBugForm(w, r, p, project, access, form.WithValidation(err), &current, bugPath(project.ID, bugID))
 			return
 		}
 		s.fail(w, r, err)
@@ -400,7 +402,7 @@ func (s *Server) handleBugReport(w http.ResponseWriter, r *http.Request) {
 	}))
 }
 
-func (s *Server) renderBugForm(w http.ResponseWriter, r *http.Request, p view.Page, project domain.Project, form view.Form, bug *domain.Bug, backURL string) {
+func (s *Server) renderBugForm(w http.ResponseWriter, r *http.Request, p view.Page, project domain.Project, access domain.Access, form view.Form, bug *domain.Bug, backURL string) {
 	people, err := s.svc.BugAssignees(r.Context(), *p.User, project.ID)
 	if err != nil {
 		s.fail(w, r, err)
@@ -421,6 +423,7 @@ func (s *Server) renderBugForm(w http.ResponseWriter, r *http.Request, p view.Pa
 
 	s.render(w, r, view.BugFormPage(p, view.BugFormData{
 		Project:  project,
+		Access:   access,
 		Form:     form,
 		People:   people,
 		Bug:      bug,

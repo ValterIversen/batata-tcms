@@ -11,14 +11,14 @@ import (
 )
 
 // CreateUserInput descreve o cadastro de um usuário. Quando ProjectID vem
-// preenchido, o usuário já entra nesse projeto com o papel informado — é assim
-// que um Admin de projeto cadastra alguém sem ser Root.
+// preenchido, o usuário já entra nesse projeto com o perfil informado — é assim
+// que quem gerencia um projeto cadastra alguém sem ser Root.
 type CreateUserInput struct {
 	Name      string
 	Email     string
 	Locale    string
 	ProjectID int64
-	Role      domain.Role
+	ProfileID int64
 }
 
 // CreateUser cadastra o usuário e devolve a senha temporária, que é mostrada
@@ -38,8 +38,10 @@ func (s *Services) CreateUser(ctx context.Context, actor domain.User, in CreateU
 	if !domain.ValidEmail(in.Email) {
 		v.Add("email", "err.email")
 	}
-	if in.ProjectID != 0 && !domain.ValidRole(string(in.Role)) {
-		v.Add("role", "err.required")
+	if in.ProjectID != 0 {
+		if err := collectErrors(v, "", 0, 1, s.checkProfile(ctx, in.ProfileID)); err != nil {
+			return domain.User{}, "", err
+		}
 	}
 	if !domain.ValidLocale(in.Locale) {
 		in.Locale = "pt-BR"
@@ -77,7 +79,7 @@ func (s *Services) CreateUser(ctx context.Context, actor domain.User, in CreateU
 	}
 
 	if in.ProjectID != 0 {
-		if err := s.store.SetProjectMember(ctx, in.ProjectID, user.ID, in.Role, now); err != nil {
+		if err := s.store.SetProjectMember(ctx, in.ProjectID, user.ID, in.ProfileID, now); err != nil {
 			return domain.User{}, "", err
 		}
 	}
@@ -92,12 +94,8 @@ func (s *Services) canCreateUser(ctx context.Context, actor domain.User, in Crea
 	if in.ProjectID == 0 {
 		return domain.ErrForbidden
 	}
-	access, err := s.AccessFor(ctx, actor, in.ProjectID)
-	if err != nil {
+	if err := s.require(ctx, actor, in.ProjectID, domain.ManageProject); err != nil {
 		return err
-	}
-	if !access.CanAdmin() {
-		return domain.ErrForbidden
 	}
 	return nil
 }
@@ -109,15 +107,11 @@ func (s *Services) ListUsers(ctx context.Context, actor domain.User) ([]domain.U
 	return s.store.ListUsers(ctx)
 }
 
-// ListAssignableUsers lista quem pode ser adicionado a um projeto. O Admin do
-// projeto precisa enxergar essa lista para montar o time, mesmo sem ser Root.
+// ListAssignableUsers lista quem pode ser adicionado a um projeto. Quem gerencia
+// o projeto precisa enxergar essa lista para montar o time, mesmo sem ser Root.
 func (s *Services) ListAssignableUsers(ctx context.Context, actor domain.User, projectID int64) ([]domain.User, error) {
-	access, err := s.AccessFor(ctx, actor, projectID)
-	if err != nil {
+	if err := s.require(ctx, actor, projectID, domain.ManageProject); err != nil {
 		return nil, err
-	}
-	if !access.CanAdmin() {
-		return nil, domain.ErrForbidden
 	}
 
 	users, err := s.store.ListUsers(ctx)
@@ -135,9 +129,9 @@ func (s *Services) ListAssignableUsers(ctx context.Context, actor domain.User, p
 	return active, nil
 }
 
-// UpdateProfile altera nome, idioma e tema. O usuário edita o próprio perfil;
-// o Root pode editar o de qualquer um.
-func (s *Services) UpdateProfile(ctx context.Context, actor domain.User, userID int64, name, email, locale, theme string) (domain.User, error) {
+// UpdateUser altera nome, e-mail, idioma e tema. Cada um muda os próprios dados;
+// o Root, os de qualquer um.
+func (s *Services) UpdateUser(ctx context.Context, actor domain.User, userID int64, name, email, locale, theme string) (domain.User, error) {
 	if !actor.IsRoot && actor.ID != userID {
 		return domain.User{}, domain.ErrForbidden
 	}

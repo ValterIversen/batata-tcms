@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 
 	"github.com/valteriversen/batata-tcms/internal/domain"
@@ -16,14 +17,38 @@ func (s *Services) AccessFor(ctx context.Context, user domain.User, projectID in
 		return domain.RootAccess(), nil
 	}
 
-	role, err := s.store.GetMemberRole(ctx, projectID, user.ID)
+	profile, err := s.store.GetMemberProfile(ctx, projectID, user.ID)
 	if err != nil {
 		if errors.Is(err, domain.ErrNotFound) {
 			return domain.Access{}, nil
 		}
 		return domain.Access{}, err
 	}
-	return domain.Access{Role: role, Member: true}, nil
+	return domain.MemberAccess(profile), nil
+}
+
+// requireView confere se a pessoa participa do projeto.
+func (s *Services) requireView(ctx context.Context, actor domain.User, projectID int64) error {
+	access, err := s.AccessFor(ctx, actor, projectID)
+	if err != nil {
+		return err
+	}
+	if !access.CanView() {
+		return domain.ErrForbidden
+	}
+	return nil
+}
+
+// require confere se o perfil da pessoa no projeto deixa fazer.
+func (s *Services) require(ctx context.Context, actor domain.User, projectID int64, permission domain.Permission) error {
+	access, err := s.AccessFor(ctx, actor, projectID)
+	if err != nil {
+		return err
+	}
+	if !access.Can(permission) {
+		return domain.ErrForbidden
+	}
+	return nil
 }
 
 // ListProjects devolve os projetos visíveis para o usuário: todos, se for
@@ -36,7 +61,7 @@ func (s *Services) ListProjects(ctx context.Context, user domain.User, includeAr
 		}
 		result := make([]domain.ProjectMembership, 0, len(projects))
 		for _, p := range projects {
-			result = append(result, domain.ProjectMembership{Project: p, Role: domain.RoleAdmin})
+			result = append(result, domain.ProjectMembership{Project: p, Access: domain.RootAccess()})
 		}
 		return result, nil
 	}
@@ -60,11 +85,21 @@ func (s *Services) GetProject(ctx context.Context, user domain.User, projectID i
 	return project, access, nil
 }
 
-// CreateProject é exclusivo do Root. Quem cria não vira membro automaticamente:
-// o Root já enxerga tudo.
+// CreateProject cria um projeto. Podem o Root e quem já gerencia algum projeto,
+// que entra no novo com o mesmo perfil. O Root não precisa entrar: ele já
+// enxerga tudo.
 func (s *Services) CreateProject(ctx context.Context, actor domain.User, key, name, description string) (domain.Project, error) {
+	var profileID int64
 	if !actor.IsRoot {
-		return domain.Project{}, domain.ErrForbidden
+		memberships, err := s.store.ListProjectsForUser(ctx, actor.ID, true)
+		if err != nil {
+			return domain.Project{}, err
+		}
+		at := slices.IndexFunc(memberships, func(m domain.ProjectMembership) bool { return m.Access.Can(domain.ManageProject) })
+		if at < 0 {
+			return domain.Project{}, domain.ErrForbidden
+		}
+		profileID = memberships[at].Access.Profile.ID
 	}
 
 	key = strings.ToUpper(strings.TrimSpace(key))
@@ -78,17 +113,16 @@ func (s *Services) CreateProject(ctx context.Context, actor domain.User, key, na
 	if err != nil {
 		return domain.Project{}, conflictAsKeyTaken(err)
 	}
+	if profileID != 0 {
+		return project, s.store.SetProjectMember(ctx, project.ID, actor.ID, profileID, s.now())
+	}
 	return project, nil
 }
 
-// UpdateProject pode ser feito pelo Admin do projeto ou pelo Root.
+// UpdateProject muda o nome, o prefixo e a descrição.
 func (s *Services) UpdateProject(ctx context.Context, actor domain.User, projectID int64, key, name, description string) (domain.Project, error) {
-	access, err := s.AccessFor(ctx, actor, projectID)
-	if err != nil {
+	if err := s.require(ctx, actor, projectID, domain.ManageProject); err != nil {
 		return domain.Project{}, err
-	}
-	if !access.CanAdmin() {
-		return domain.Project{}, domain.ErrForbidden
 	}
 
 	key = strings.ToUpper(strings.TrimSpace(key))
@@ -107,8 +141,8 @@ func (s *Services) UpdateProject(ctx context.Context, actor domain.User, project
 
 // SetProjectArchived arquiva ou restaura o projeto (exclusão reversível).
 func (s *Services) SetProjectArchived(ctx context.Context, actor domain.User, projectID int64, archived bool) error {
-	if !actor.IsRoot {
-		return domain.ErrForbidden
+	if err := s.require(ctx, actor, projectID, domain.ManageProject); err != nil {
+		return err
 	}
 
 	now := s.now()
@@ -119,7 +153,7 @@ func (s *Services) SetProjectArchived(ctx context.Context, actor domain.User, pr
 }
 
 // DeleteProject apaga de vez, e só depois de arquivado, para evitar perda
-// acidental de dados.
+// acidental de dados. É a única ação de projeto que só o Root faz.
 func (s *Services) DeleteProject(ctx context.Context, actor domain.User, projectID int64) error {
 	if !actor.IsRoot {
 		return domain.ErrForbidden
@@ -139,76 +173,39 @@ func (s *Services) DeleteProject(ctx context.Context, actor domain.User, project
 }
 
 func (s *Services) ListProjectMembers(ctx context.Context, actor domain.User, projectID int64) ([]domain.Member, error) {
-	access, err := s.AccessFor(ctx, actor, projectID)
-	if err != nil {
+	if err := s.requireView(ctx, actor, projectID); err != nil {
 		return nil, err
-	}
-	if !access.CanView() {
-		return nil, domain.ErrForbidden
 	}
 	return s.store.ListProjectMembers(ctx, projectID)
 }
 
-// SetProjectMember adiciona um usuário ao projeto ou altera seu papel.
-func (s *Services) SetProjectMember(ctx context.Context, actor domain.User, projectID, userID int64, role domain.Role) error {
-	access, err := s.AccessFor(ctx, actor, projectID)
-	if err != nil {
+// SetProjectMember põe alguém no projeto ou troca o perfil de quem já está.
+func (s *Services) SetProjectMember(ctx context.Context, actor domain.User, projectID, userID, profileID int64) error {
+	if err := s.canChangeMember(ctx, actor, projectID, userID); err != nil {
 		return err
 	}
-	if !access.CanAdmin() {
-		return domain.ErrForbidden
+	if err := s.checkProfile(ctx, profileID); err != nil {
+		return err
 	}
-	if !domain.ValidRole(string(role)) {
-		v := &domain.ValidationError{}
-		v.Add("role", "err.required")
-		return v
-	}
-
-	// Rebaixar o último Admin deixaria o projeto sem quem o administre.
-	if role != domain.RoleAdmin {
-		if err := s.ensureNotLastAdmin(ctx, projectID, userID); err != nil {
-			return err
-		}
-	}
-
-	return s.store.SetProjectMember(ctx, projectID, userID, role, s.now())
+	return s.store.SetProjectMember(ctx, projectID, userID, profileID, s.now())
 }
 
 func (s *Services) RemoveProjectMember(ctx context.Context, actor domain.User, projectID, userID int64) error {
-	access, err := s.AccessFor(ctx, actor, projectID)
-	if err != nil {
-		return err
-	}
-	if !access.CanAdmin() {
-		return domain.ErrForbidden
-	}
-	if err := s.ensureNotLastAdmin(ctx, projectID, userID); err != nil {
+	if err := s.canChangeMember(ctx, actor, projectID, userID); err != nil {
 		return err
 	}
 	return s.store.RemoveProjectMember(ctx, projectID, userID)
 }
 
-// ensureNotLastAdmin impede que o projeto fique sem nenhum Admin.
-func (s *Services) ensureNotLastAdmin(ctx context.Context, projectID, userID int64) error {
-	role, err := s.store.GetMemberRole(ctx, projectID, userID)
-	if err != nil {
-		if errors.Is(err, domain.ErrNotFound) {
-			return nil
-		}
+// canChangeMember deixa quem gerencia o projeto cuidar do perfil dos outros. O
+// próprio fica com outra pessoa: assim ninguém se dá mais permissões nem perde o
+// acesso ao projeto por engano.
+func (s *Services) canChangeMember(ctx context.Context, actor domain.User, projectID, userID int64) error {
+	if err := s.require(ctx, actor, projectID, domain.ManageProject); err != nil {
 		return err
 	}
-	if role != domain.RoleAdmin {
-		return nil
-	}
-
-	admins, err := s.store.CountProjectAdmins(ctx, projectID)
-	if err != nil {
-		return err
-	}
-	if admins <= 1 {
-		v := &domain.ValidationError{}
-		v.Add("role", "err.last_admin")
-		return v
+	if !actor.IsRoot && actor.ID == userID {
+		return profileError("profile_id", "err.own_profile")
 	}
 	return nil
 }

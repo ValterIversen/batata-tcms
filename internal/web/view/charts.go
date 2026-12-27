@@ -297,12 +297,7 @@ func fixTimeHint(p Page, report domain.ProjectReport) string {
 	return p.T.T("reports.fix_time_hint", report.FixedBugs, report.ReopenedBugs)
 }
 
-func countExecutions(p Page, n int) string {
-	if n == 1 {
-		return p.T.T("count.executions_one", n)
-	}
-	return p.T.T("count.executions_many", n)
-}
+func countExecutions(p Page, n int) string { return plural(p, "count.executions", n) }
 
 func passRateHint(p Page, progress domain.Progress) string {
 	return fmt.Sprintf("%d/%d %s", progress.Passed, progress.Executed(), p.T.T("result.passed"))
@@ -355,17 +350,14 @@ func quickstartSnippet(baseURL string) string {
   }'`
 }
 
-// countCases escreve "1 caso" ou "3 casos", em vez de "caso(s)".
-func countCases(p Page, n int) string {
+// plural escreve "1 caso" ou "3 casos", em vez de "caso(s)".
+func plural(p Page, key string, n int) string {
 	if n == 1 {
-		return p.T.T("count.cases_one", n)
+		return p.T.T(key+"_one", n)
 	}
-	return p.T.T("count.cases_many", n)
+	return p.T.T(key+"_many", n)
 }
 
-func countOpenBugs(p Page, n int) string {
-	if n == 1 {
-		return p.T.T("count.open_bugs_one", n)
-	}
-	return p.T.T("count.open_bugs_many", n)
-}
+func countCases(p Page, n int) string    { return plural(p, "count.cases", n) }
+func countOpenBugs(p Page, n int) string { return plural(p, "count.open_bugs", n) }
+func countPeople(p Page, n int) string   { return plural(p, "count.people", n) }
