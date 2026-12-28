@@ -1,8 +1,12 @@
 .git
 .github
 .claude
+.next
+.playwright-mcp
+node_modules
 e2e
-bin
+test
+demo
 data
 data-demo
 dist
@@ -11,5 +15,6 @@ docs
 !README.md
 .env
 .DS_Store
-internal/assets/static/app.css
-**/*_templ.go
+bin/batata
+bin/tailwindcss
+bin/demo.ts

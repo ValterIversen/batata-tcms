@@ -1,6 +1,6 @@
 name: Release
 
-# Publicar uma versão: git tag v1.0.0 && git push origin v1.0.0
+# Publicar uma versão: npm version 2.1.0 && git push --follow-tags
 on:
   push:
     tags: ["v*"]
@@ -9,7 +9,7 @@ jobs:
   ci:
     uses: ./.github/workflows/ci.yml
 
-  binaries:
+  package:
     needs: ci
     runs-on: ubuntu-latest
     permissions:
@@ -17,12 +17,17 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-node@v4
         with:
-          go-version-file: go.mod
+          node-version: 24
+          cache: npm
 
-      - name: Compilar
-        run: make dist VERSION="$GITHUB_REF_NAME"
+      # A versão que o sistema mostra vem do package.json.
+      - name: Conferir a versão
+        run: test "v$(node -p 'require("./package.json").version')" = "$GITHUB_REF_NAME"
+
+      - name: Montar o pacote
+        run: npm ci && npm run dist
 
       - name: Publicar
         env:
@@ -30,10 +35,10 @@ jobs:
         run: |
           # v1.0.0-rc1 e parecidas não viram a versão mais recente.
           case "$GITHUB_REF_NAME" in *-*) prerelease=--prerelease ;; esac
-          gh release create "$GITHUB_REF_NAME" dist/* --generate-notes $prerelease
+          gh release create "$GITHUB_REF_NAME" dist/batata-tcms.tar.gz dist/checksums.txt --generate-notes $prerelease
 
   image:
-    needs: ci
+    needs: package
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -62,6 +67,5 @@ jobs:
           context: .
           push: true
           platforms: linux/amd64,linux/arm64
-          build-args: VERSION=${{ github.ref_name }}
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}

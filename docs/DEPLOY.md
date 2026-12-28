@@ -1,15 +1,15 @@
 # Instalação e manutenção
 
 Tudo o que o Batata TCMS guarda fica em um diretório só: o banco (`batata.db`) e
-os anexos (`attachments/`). Instalar é subir um binário; migrar de servidor é
-copiar esse diretório.
+os anexos (`attachments/`). Migrar de servidor é copiar esse diretório.
 
 - [Docker, na sua máquina ou rede interna](#docker-na-sua-máquina-ou-rede-interna)
 - [Docker com domínio e HTTPS](#docker-com-domínio-e-https)
-- [Binário com systemd](#binário-com-systemd)
+- [Sem Docker, com systemd](#sem-docker-com-systemd)
 - [Atrás de outro proxy](#atrás-de-outro-proxy)
 - [E-mail](#e-mail)
 - [Atualizar](#atualizar)
+- [Da versão 1 para a 2](#da-versão-1-para-a-2)
 - [Backup e restauração](#backup-e-restauração)
 - [Perdi a senha do Root](#perdi-a-senha-do-root)
 - [Ambiente de teste isolado](#ambiente-de-teste-isolado)
@@ -48,14 +48,20 @@ Uma VPS pequena (1 vCPU e 1 GB de memória) basta.
 O Caddy emite e renova o certificado sozinho. Faça a configuração inicial logo
 depois de subir: até lá, quem abrir o endereço pode criar a conta Root.
 
-## Binário com systemd
+## Sem Docker, com systemd
+
+Instale o [Node](https://nodejs.org/en/download) 24.7 ou mais novo para todos os
+usuários da máquina e confira com `node --version`. O pacote já vem pronto, sem
+`npm install`, e serve para qualquer arquitetura:
 
 ```bash
 sudo useradd --system --home /var/lib/batata --create-home batata
-sudo curl -fL https://github.com/ValterIversen/batata-tcms/releases/latest/download/batata-linux-amd64 \
-  -o /usr/local/bin/batata
-sudo chmod +x /usr/local/bin/batata
+curl -fLO https://github.com/ValterIversen/batata-tcms/releases/latest/download/batata-tcms.tar.gz
+sudo tar xzf batata-tcms.tar.gz -C /opt --no-same-owner
+sudo ln -sf /opt/batata/bin/batata.ts /usr/local/bin/batata
 ```
+
+O último comando cria o atalho `batata`, usado no resto deste guia.
 
 Crie `/etc/systemd/system/batata.service`:
 
@@ -134,7 +140,7 @@ aparece na hora:
 docker compose up -d
 docker compose exec batata /batata test-email voce@suaempresa.com
 
-# Binário
+# Sem Docker
 sudo sh -c 'set -a; . /etc/batata.env; batata test-email voce@suaempresa.com'
 ```
 
@@ -164,10 +170,36 @@ docker compose pull && docker compose up -d
 git pull && docker compose up -d --build
 ```
 
-No binário, baixe a versão nova por cima e rode `sudo systemctl restart batata`.
+Sem Docker, troque a pasta do sistema e suba de novo. Os dados ficam em
+`/var/lib/batata`, fora dela:
+
+```bash
+curl -fLO https://github.com/ValterIversen/batata-tcms/releases/latest/download/batata-tcms.tar.gz
+sudo systemctl stop batata
+sudo rm -rf /opt/batata
+sudo tar xzf batata-tcms.tar.gz -C /opt --no-same-owner
+sudo systemctl start batata
+```
 
 Voltar para uma versão anterior exige restaurar o backup feito antes da
 atualização.
+
+## Da versão 1 para a 2
+
+A versão 2 foi reescrita em Node.js e Next.js. As telas, a API, as variáveis de
+ambiente e os comandos são os mesmos, e o banco e os anexos da versão 1 abrem sem
+conversão. Senhas, sessões e tokens de API continuam valendo.
+
+1. Faça um backup.
+2. **No Docker**, atualize como em qualquer versão: o volume e os comandos
+   `docker compose exec batata /batata` não mudam.
+3. **Sem Docker**, a versão 1 era um executável único, e a 2 precisa do Node. Pare o
+   serviço, apague `/usr/local/bin/batata`, siga
+   [Sem Docker, com systemd](#sem-docker-com-systemd) a partir do download e suba o
+   serviço de novo. O arquivo do serviço continua igual.
+
+A versão 2 usa mais memória: cerca de 90 MB parada e até 400 MB com muita gente ao
+mesmo tempo. Em um servidor com menos de 1 GB, confira a folga antes.
 
 ## Backup e restauração
 
@@ -177,7 +209,7 @@ O backup leva o banco e os anexos, e roda com o sistema no ar.
 # Docker
 docker compose exec -T batata /batata backup - > batata-$(date +%F).tar.gz
 
-# Binário
+# Sem Docker
 sudo -u batata BATATA_DATA_DIR=/var/lib/batata batata backup /var/lib/batata/batata-$(date +%F).tar.gz
 ```
 
@@ -197,7 +229,7 @@ docker run --rm -i -v batata-tcms_batata-data:/data alpine \
   sh -c 'rm -rf /data/* && tar xzf - -C /data && chown -R 65532:65532 /data' < batata-2026-01-31.tar.gz
 docker compose start batata
 
-# Binário
+# Sem Docker
 sudo systemctl stop batata
 sudo -u batata sh -c 'rm -rf /var/lib/batata/batata.db* /var/lib/batata/attachments'
 sudo tar xzf batata-2026-01-31.tar.gz -C /var/lib/batata
@@ -222,7 +254,7 @@ código por e-mail e você não recebe mais nesse endereço, veja a
 docker compose exec batata /batata reset-password
 docker compose exec batata /batata reset-password voce@suaempresa.com
 
-# Binário
+# Sem Docker
 sudo -u batata BATATA_DATA_DIR=/var/lib/batata batata reset-password voce@suaempresa.com
 ```
 

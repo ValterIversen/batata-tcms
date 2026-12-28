@@ -23,7 +23,7 @@ export default defineConfig({
     trace: 'retain-on-failure',
   },
   webServer: {
-    command: '../bin/batata',
+    command: 'node ../bin/batata.ts',
     url: `http://localhost:${port}/healthz`,
     env: {
       BATATA_PORT: port,

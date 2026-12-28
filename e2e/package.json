@@ -2,6 +2,6 @@
   "name": "batata-e2e",
   "private": true,
   "type": "module",
-  "scripts": { "test": "playwright test" },
+  "scripts": { "test": "playwright test", "screenshots": "node capturas.js" },
   "devDependencies": { "@playwright/test": "^1.56.0" }
 }

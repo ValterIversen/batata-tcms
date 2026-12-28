@@ -5,7 +5,7 @@
 **Gestão de casos de teste, execuções e bugs — simples, rápida e self-hosted.**
 
 Um TCMS moderno para times de QA que não querem pagar caro nem manter servidor complicado.
-Um binário, um `docker compose up -d`, e está no ar.
+Um `docker compose up -d` e está no ar.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/execucao-escuro.png">
@@ -21,9 +21,10 @@ Um binário, um `docker compose up -d`, e está no ar.
 Ferramentas como o TestLink pararam no tempo, e as modernas cobram caro por usuário.
 O Batata TCMS é a alternativa open-source: leve, bonita e fácil de hospedar.
 
-- **Um binário só.** Sem Node, sem servidor de banco, sem dependências externas.
+- **Um processo só.** Sem servidor de banco, sem fila, sem serviços externos.
 - **Instalação em minutos.** Um comando e a tela de boas-vindas já pede o nome da sua empresa.
-- **Barato.** Roda folgado em uma VPS de US$ 5/mês, em geral com menos de 100 MB de memória.
+- **Barato.** Cabe em uma VPS pequena, de 1 GB: usa cerca de 90 MB de memória parado e chega a
+  400 MB com muita gente ao mesmo tempo.
 - **Seu.** Os dados ficam em um arquivo SQLite no seu servidor, e a API é aberta.
 
 <table>
@@ -49,7 +50,7 @@ O Batata TCMS é a alternativa open-source: leve, bonita e fácil de hospedar.
   </tr>
 </table>
 
-As imagens são da loja fictícia que o `make demo` cria.
+As imagens são da loja fictícia que o `npm run demo` cria.
 
 ## Instalação
 
@@ -63,12 +64,21 @@ Abra `http://localhost:8080`: a tela de configuração inicial aparece. Enquanto
 imagem não estiver publicada, o Compose constrói a partir do código, o que leva
 alguns minutos na primeira vez.
 
-Prefere sem Docker? Baixe o binário da sua plataforma em
-[Releases](https://github.com/ValterIversen/batata-tcms/releases) e execute. Ele
-sobe na mesma porta e cria o banco em `./data`.
+Prefere sem Docker? Com o [Node](https://nodejs.org) 24.7 ou mais novo, baixe o
+`batata-tcms.tar.gz` em
+[Releases](https://github.com/ValterIversen/batata-tcms/releases). Ele já vem pronto,
+sem `npm install`, sobe na mesma porta e cria o banco em `./data`:
 
-Quer olhar antes de instalar? Com o Go na máquina, `make demo` sobe uma loja
-fictícia com meses de casos, execuções, bugs e documentação.
+```bash
+tar xzf batata-tcms.tar.gz
+node batata/bin/batata.ts
+```
+
+Quer olhar antes de instalar? A partir do código, `npm ci && npm run demo` sobe uma
+loja fictícia com meses de casos, execuções, bugs e documentação.
+
+Já usa a versão 1? Os dados continuam no mesmo lugar e abrem sem conversão: veja
+[como atualizar](docs/DEPLOY.md#da-versão-1-para-a-2).
 
 Domínio com HTTPS automático, systemd, e-mail, atualização e backup estão no
 [guia de instalação](docs/DEPLOY.md), que também recomenda como montar o
@@ -203,58 +213,67 @@ um bug é registrado. Qualquer outra URL recebe um JSON assinado com HMAC-SHA256
 
 | Camada | Tecnologia |
 |---|---|
-| Linguagem | Go 1.27 |
-| Telas | templ + HTMX + Alpine.js (menos de 40 KB de JS por tela) |
+| Linguagem | TypeScript, executado direto pelo Node 24 |
+| Telas | Next.js 16 (App Router) e React 19, montadas no servidor (cerca de 140 KB de JS por tela) |
 | Estilo | Tailwind CSS 4 |
-| Banco | SQLite em Go puro (`modernc.org/sqlite`), sem CGO |
-| SQL | sqlc, com as consultas escritas à mão |
-| Migrations | goose, embutidas e aplicadas na subida |
-| Senhas | argon2id |
+| Banco | SQLite, pelo `node:sqlite` que já vem no Node |
+| SQL | Consultas escritas à mão, sem ORM |
+| Migrations | Arquivos `.sql`, aplicados na subida |
+| Senhas | argon2id, pelo `node:crypto` |
 
-Tudo — HTML, CSS, JS, traduções e migrations — vai embutido no binário.
+Nenhuma dependência é compilada na instalação, então o mesmo pacote serve para
+qualquer sistema.
 
 ## Desenvolvimento
 
-Requisitos: Go 1.27 ou mais novo. O resto o Makefile baixa.
+Requisitos: Node 24.7 ou mais novo.
 
 ```bash
-make run          # sobe em http://localhost:8080 (BATATA_PORT=9000 troca a porta)
-make demo         # sobe uma loja fictícia, com os dados em data-demo/
-make dev          # com recarga automática de templates e CSS
-make test         # testes
-make e2e          # jornada completa no navegador (precisa de Node)
-make perf         # mede as telas com 50 mil casos (a meta é abrir em menos de 300 ms)
-make screenshots  # refaz as imagens deste README com a loja fictícia
-make lint         # gofmt + go vet
-make build        # binário em bin/batata
+npm ci               # instala as dependências
+npm run dev          # sobe em http://localhost:8080, recarregando a cada mudança
+npm start            # faz o build e sobe como em produção (BATATA_PORT=9000 troca a porta)
+npm run demo         # sobe uma loja fictícia, com os dados em data-demo/
+npm test             # testes
+npm run check        # confere os tipos
+npm run e2e          # jornada completa no navegador
+npm run perf         # mede as telas com 50 mil casos (a meta é abrir em menos de 300 ms)
+npm run screenshots  # refaz as imagens deste README com a loja fictícia
+npm run dist         # monta o pacote em dist/batata-tcms.tar.gz
 ```
+
+O `e2e` e o `screenshots` usam o navegador do Playwright, que se instala com
+`cd e2e && npm ci && npx playwright install chromium`. Para usar o Chrome da máquina,
+defina `E2E_CHANNEL=chrome`.
 
 Estrutura:
 
 ```
-cmd/batata          # ponto de entrada
-cmd/demo            # loja fictícia para conhecer o sistema
-internal/domain     # regras e tipos puros
-internal/store      # SQLite, queries e migrations
-internal/service    # casos de uso (telas e API usam os mesmos)
-internal/web        # handlers, templates e assets
-internal/api        # API REST /api/v1
-internal/docs       # Markdown, comparação de versões, modelos e exportação
-internal/agentkit   # skill e pedidos para agentes de IA
-internal/i18n       # traduções pt-BR e en
+app                 # telas e rotas (Next.js), com as ações de cada formulário
+components          # partes das telas; em client/, as que rodam no navegador
+lib/domain          # regras e tipos puros
+lib/store           # SQLite, consultas e migrations
+lib/service         # casos de uso (telas e API usam os mesmos)
+lib/api             # API REST /api/v1
+lib/web             # sessão, permissões e formulários das telas
+lib/docs            # Markdown, comparação de versões, modelos e exportação
+lib/agentkit        # skill e pedidos para agentes de IA
+lib/i18n            # traduções pt-BR e en
+bin                 # servidor, comandos, demonstração e pacote
+demo                # conteúdo da loja fictícia
+test                # testes
 e2e                 # testes de ponta a ponta, com Playwright
 ```
 
 ## Comandos
 
-Sem argumentos, o binário sobe o servidor. Ele também traz:
+Sem argumentos, o `bin/batata.ts` sobe o servidor. Ele também traz:
 
 ```bash
-batata backup backup.tar.gz          # banco e anexos, com o sistema no ar
-batata reset-password                # lista as contas
-batata reset-password voce@time.com  # gera uma senha temporária
-batata test-email voce@time.com      # testa o envio de e-mails
-batata version
+node bin/batata.ts backup backup.tar.gz          # banco e anexos, com o sistema no ar
+node bin/batata.ts reset-password                # lista as contas
+node bin/batata.ts reset-password voce@time.com  # gera uma senha temporária
+node bin/batata.ts test-email voce@time.com      # testa o envio de e-mails
+node bin/batata.ts version
 ```
 
 No Docker, use `docker compose exec batata /batata <comando>`. O
@@ -263,7 +282,7 @@ restaurar.
 
 ## Contribuindo
 
-Issues e pull requests são bem-vindos. Antes de enviar, rode `make lint` e `make test`.
+Issues e pull requests são bem-vindos. Antes de enviar, rode `npm test` e `npm run check`.
 
 ## Licença
 

@@ -1,0 +1,46 @@
+{
+  "name": "batata-tcms",
+  "version": "2.0.0",
+  "private": true,
+  "description": "Gestão de casos de teste simples, para hospedar no próprio servidor",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=24.7"
+  },
+  "bin": {
+    "batata": "bin/batata.ts"
+  },
+  "scripts": {
+    "dev": "node bin/batata.ts dev",
+    "build": "next build",
+    "dist": "node bin/pack.ts",
+    "start": "npm run build && node bin/batata.ts",
+    "demo": "npm run build && node bin/demo.ts",
+    "check": "tsc --noEmit",
+    "test": "npm run build && node --test --test-timeout=60000 \"test/**/*.test.ts\"",
+    "perf": "npm run build && BATATA_PERF=1 node --test test/web/perf.test.ts",
+    "e2e": "npm run build && npm --prefix e2e ci --no-fund --no-audit && npm --prefix e2e test",
+    "screenshots": "npm run build && npm --prefix e2e ci --no-fund --no-audit && npm --prefix e2e run screenshots"
+  },
+  "dependencies": {
+    "entities": "^9.0.0",
+    "fflate": "^0.8.4",
+    "markdown-it": "^15.2.2",
+    "next": "^16.5.3",
+    "nodemailer": "^11.4.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "saxes": "^6.0.0"
+  },
+  "devDependencies": {
+    "@tailwindcss/postcss": "^4.3.5",
+    "@types/markdown-it": "^14.2.0",
+    "@types/node": "^24.19.5",
+    "@types/nodemailer": "^8.0.2",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "tailwindcss": "^4.3.5",
+    "typescript": "^7.1.2"
+  }
+}

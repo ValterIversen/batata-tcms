@@ -1,0 +1,356 @@
+@import "tailwindcss" source(none);
+
+/* As classes usadas nas telas, e só nelas. */
+@source "./**/*.tsx";
+@source "../components/**/*.tsx";
+@source "../lib/web/**/*.ts";
+
+/*
+  O tema é sempre explícito no atributo data-theme do <html>. Quando o usuário
+  escolhe "automático", um script decide antes da primeira pintura, para não
+  piscar branco em quem usa tema escuro.
+*/
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
+/*
+  Cores da organização. Os valores vêm do banco e são injetados no <head>,
+  então trocar a paleta não exige gerar o CSS de novo.
+*/
+:root {
+  --org-primary: #2563eb;
+  --org-secondary: #0f172a;
+  --org-accent: #16a34a;
+  /* Texto sobre a cor primária, escolhido pelo contraste. */
+  --on-primary: #ffffff;
+
+  --surface: #ffffff;
+  --surface-2: #f8fafc;
+  --surface-3: #f1f5f9;
+  --border: #e2e8f0;
+  --text: #0f172a;
+  --text-muted: #5a6a82;
+  --danger: #c51d1d;
+  /*
+    As cores da organização como texto. Misturadas com a cor do texto, continuam
+    legíveis mesmo quando a paleta escolhida é clara ou escura demais.
+  */
+  --brand-text: color-mix(in oklab, var(--org-primary) 80%, var(--text));
+  --accent-text: color-mix(in oklab, var(--org-accent) 60%, var(--text));
+
+  /*
+    Cores dos gráficos. Elas NÃO seguem a paleta da organização de propósito:
+    são cores de estado, validadas para daltonismo (verde x vermelho x azul com
+    ΔE >= 15 no tema claro). Verde e vermelho também diferem em luminosidade,
+    então nunca dependem só do matiz — todo gráfico traz rótulo e tabela.
+  */
+  --chart-passed: #116b33;
+  --chart-failed: #ef7a6a;
+  --chart-blocked: #3b6fd4;
+  --chart-skipped: #94a3b8;
+  --chart-notrun: #e2e8f0;
+
+  /* Gravidade é magnitude: um matiz só, do claro ao escuro. */
+  --chart-sev-low: #f9cdbf;
+  --chart-sev-medium: #f0a086;
+  --chart-sev-high: #dd6a4c;
+  --chart-sev-critical: #a8321c;
+}
+
+[data-theme="dark"] {
+  /* Caixas de seleção, datas e barras de rolagem do navegador também escurecem. */
+  color-scheme: dark;
+
+  --surface: #0b1120;
+  --surface-2: #111a2e;
+  --surface-3: #1a253d;
+  --border: #23304d;
+  --text: #e8eefc;
+  --text-muted: #94a3b8;
+  --danger: #f87171;
+  --brand-text: color-mix(in oklab, var(--org-primary) 45%, var(--text));
+  --accent-text: color-mix(in oklab, var(--org-accent) 60%, var(--text));
+
+  /* Passos próprios para o fundo escuro, validados contra ele. */
+  --chart-passed: #31ad68;
+  --chart-failed: #c9543f;
+  --chart-blocked: #5688e9;
+  --chart-skipped: #64748b;
+  --chart-notrun: #23304d;
+
+  --chart-sev-low: #52362c;
+  --chart-sev-medium: #8f5340;
+  --chart-sev-high: #c96a4e;
+  --chart-sev-critical: #ef8a68;
+}
+
+@theme inline {
+  --color-brand: var(--org-primary);
+  --color-brand-text: var(--brand-text);
+  --color-brand-alt: var(--org-secondary);
+  --color-accent: var(--org-accent);
+  --color-accent-text: var(--accent-text);
+
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-surface-3: var(--surface-3);
+  --color-line: var(--border);
+  --color-body: var(--text);
+  --color-muted: var(--text-muted);
+  --color-danger: var(--danger);
+
+  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+
+@layer base {
+  html {
+    background-color: var(--surface-2);
+  }
+
+  body {
+    @apply bg-surface-2 text-body font-sans antialiased;
+  }
+
+  /* Foco visível em tudo que é navegável pelo teclado. */
+  :focus-visible {
+    @apply outline-2 outline-offset-2 outline-brand;
+  }
+}
+
+/*
+  No Tailwind 4, classes próprias que serão reaproveitadas com @apply precisam
+  ser declaradas como @utility.
+*/
+@utility btn {
+  @apply inline-flex items-center justify-center gap-2 rounded-lg px-3.5 py-2 text-sm font-medium
+         transition-colors disabled:cursor-not-allowed disabled:opacity-50;
+}
+
+@utility btn-primary {
+  @apply btn;
+  color: var(--on-primary);
+  background-color: var(--org-primary);
+
+  &:hover:not(:disabled) {
+    filter: brightness(0.92);
+  }
+}
+
+@utility btn-secondary {
+  @apply btn border border-line bg-surface text-body hover:bg-surface-3;
+}
+
+@utility btn-danger {
+  @apply btn border border-transparent text-danger hover:bg-danger/10;
+}
+
+@utility btn-sm {
+  @apply px-2.5 py-1.5 text-xs;
+}
+
+@utility card {
+  @apply rounded-xl border border-line bg-surface shadow-sm;
+}
+
+@utility label {
+  @apply mb-1.5 block text-sm font-medium text-body;
+}
+
+@utility input {
+  @apply w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm text-body
+         placeholder:text-muted;
+
+  /* O campo recusado vem antes da mensagem dele. */
+  &:has(~ .field-error) {
+    @apply border-danger;
+  }
+}
+
+/* O seletor de arquivo nativo não combina com o resto dos campos. */
+@utility input-file {
+  @apply input py-1.5
+         file:mr-3 file:rounded-md file:border-0 file:bg-surface-3
+         file:px-3 file:py-1.5 file:text-sm file:font-medium file:text-body
+         hover:file:bg-line;
+}
+
+@utility field-error {
+  @apply mt-1.5 text-xs text-danger;
+}
+
+@utility hint {
+  @apply mt-1.5 text-xs text-muted;
+}
+
+@utility badge {
+  @apply inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium;
+}
+
+@utility nav-link {
+  @apply flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium text-muted
+         transition-colors hover:bg-surface-3 hover:text-body;
+}
+
+@utility nav-link-active {
+  @apply bg-surface-3 text-body;
+}
+
+@utility table-header {
+  @apply px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-muted print:px-2 print:tracking-normal;
+}
+
+@utility table-cell {
+  @apply px-4 py-3 text-sm text-body print:px-2 print:py-1.5;
+}
+
+/*
+  Texto em Markdown da documentação. O Tailwind zera o estilo de títulos, listas
+  e tabelas, e aqui eles voltam no tom do resto do sistema.
+*/
+@layer components {
+  .doc-body {
+    font-size: 0.9375rem;
+    line-height: 1.7;
+    overflow-wrap: break-word;
+  }
+
+  .doc-body > :first-child {
+    margin-top: 0;
+  }
+
+  .doc-body :is(p, ul, ol, table, pre, blockquote) {
+    margin-block: 0.875rem;
+  }
+
+  .doc-body :is(h1, h2, h3, h4, h5, h6) {
+    margin-top: 1.75rem;
+    margin-bottom: 0.5rem;
+    font-weight: 600;
+    line-height: 1.35;
+  }
+
+  .doc-body h1 {
+    font-size: 1.375rem;
+  }
+
+  .doc-body h2 {
+    padding-bottom: 0.25rem;
+    border-bottom: 1px solid var(--border);
+    font-size: 1.1875rem;
+  }
+
+  .doc-body h3 {
+    font-size: 1rem;
+  }
+
+  /* A barra do topo é fixa e cobriria o destino de um link do sumário. */
+  .doc-body [id] {
+    scroll-margin-top: 5rem;
+  }
+
+  /* A regra citada em um link fica marcada, para não ser preciso procurar. */
+  .doc-body [id]:target {
+    border-radius: 0.25rem;
+    background-color: color-mix(in oklab, var(--org-primary) 14%, transparent);
+    box-shadow: 0 0 0 0.25rem color-mix(in oklab, var(--org-primary) 14%, transparent);
+  }
+
+  .doc-body a {
+    color: var(--brand-text);
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+
+  .doc-body ul {
+    padding-left: 1.5rem;
+    list-style: disc;
+  }
+
+  .doc-body ol {
+    padding-left: 1.5rem;
+    list-style: decimal;
+  }
+
+  .doc-body li {
+    margin-block: 0.3rem;
+  }
+
+  .doc-body li > :is(ul, ol, p) {
+    margin-block: 0.3rem;
+  }
+
+  .doc-body li:has(> input[type="checkbox"]) {
+    margin-left: -1.25rem;
+    list-style: none;
+  }
+
+  .doc-body input[type="checkbox"] {
+    margin-right: 0.35rem;
+  }
+
+  .doc-body :not(pre) > code {
+    border-radius: 0.25rem;
+    background-color: var(--surface-3);
+    padding: 0.1rem 0.35rem;
+    font-size: 0.85em;
+  }
+
+  .doc-body pre {
+    overflow-x: auto;
+    border: 1px solid var(--border);
+    border-radius: 0.5rem;
+    background-color: var(--surface-2);
+    padding: 0.75rem 1rem;
+    font-size: 0.8125rem;
+    line-height: 1.6;
+  }
+
+  .doc-body blockquote {
+    border-left: 3px solid var(--org-primary);
+    border-radius: 0 0.375rem 0.375rem 0;
+    background-color: var(--surface-2);
+    padding: 0.5rem 1rem;
+  }
+
+  .doc-body blockquote > :first-child {
+    margin-top: 0;
+  }
+
+  .doc-body blockquote > :last-child {
+    margin-bottom: 0;
+  }
+
+  /* Tabela larga rola sozinha, sem empurrar a página no celular. */
+  .doc-body table {
+    display: block;
+    width: max-content;
+    max-width: 100%;
+    overflow-x: auto;
+    border-collapse: collapse;
+    font-size: 0.875rem;
+  }
+
+  .doc-body :is(th, td) {
+    border: 1px solid var(--border);
+    padding: 0.4rem 0.75rem;
+    text-align: left;
+    vertical-align: top;
+  }
+
+  .doc-body th {
+    background-color: var(--surface-2);
+    font-weight: 600;
+  }
+
+  .doc-body img {
+    display: inline-block;
+    max-width: 100%;
+    height: auto;
+    border: 1px solid var(--border);
+    border-radius: 0.5rem;
+  }
+
+  .doc-body hr {
+    margin-block: 1.5rem;
+    border-color: var(--border);
+  }
+}

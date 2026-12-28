@@ -347,52 +347,59 @@ Os módulos, os fluxos e as regras de negócio do sistema testado, para quem che
 
 | Camada | Escolha | Por quê |
 |---|---|---|
-| Linguagem | **Go 1.27+** | Binário único, rápido, sem runtime para instalar |
-| HTTP | `net/http` padrão + `chi` para middlewares | O roteador padrão já resolve; menos dependência |
-| HTML | **templ** | Templates compilados e tipados |
-| Interatividade | **HTMX + Alpine.js** | Telas dinâmicas sem SPA, com menos de 40 KB de JS por tela, já comprimido |
-| CSS | **Tailwind (CLI standalone)** | Sem necessidade de Node no build |
-| Banco | **SQLite** (`modernc.org/sqlite`, Go puro) | Mantém o binário único, sem dependências |
-| SQL | **sqlc** | SQL escrito à mão, com código Go tipado gerado |
-| Migrations | **goose**, embutidas no binário | Rodam sozinhas ao iniciar |
-| Auth | Própria, com **argon2id** e cookie de sessão | Simples em Go, sem dependência pesada |
-| Markdown | **goldmark** | Go puro, sem dependências; transforma o texto no servidor |
+| Linguagem | **TypeScript**, no **Node 24.7+** | O Node executa o TypeScript direto; telas, servidor e comandos na mesma linguagem |
+| Telas | **Next.js 16 (App Router) + React 19** | Montadas no servidor, com cerca de 140 KB de JS por tela, já comprimido |
+| Formulários | **Server Actions** | A tela chama o caso de uso sem uma API só para ela |
+| Servidor | `node:http` na frente do Next | Barra envios grandes antes de ler, encerra sem cortar pedidos e divide a conexão do banco com as telas |
+| CSS | **Tailwind 4** | Compilado no build do Next |
+| Banco | **SQLite** (`node:sqlite`) | Já vem no Node: nada para compilar nem servidor para manter |
+| SQL | Escrito à mão, com tipos em TypeScript | Sem ORM |
+| Migrations | Arquivos `.sql`, aplicados ao iniciar | O controle fica na mesma tabela da versão 1 (`goose_db_version`), e um banco dela abre sem conversão |
+| Auth | Própria, com **argon2id** (`node:crypto`) e cookie de sessão | Sem dependência |
+| Markdown | **markdown-it** | Transforma o texto no servidor |
+| E-mail | **nodemailer** | SMTP com TLS e autenticação |
 | Gráficos | **SVG gerado no servidor** | Sem JS de gráfico e funciona no PDF |
 | PDF | **CSS de impressão** | Evita embutir um Chromium |
-| Build | `make dist` no GitHub Actions + imagem Docker distroless | Binário multiplataforma a cada tag, sem ferramenta extra |
+| Build | `npm run dist` no GitHub Actions + imagem Docker `node:24-alpine` | Um pacote só para todas as plataformas a cada tag, sem `npm install` para quem instala |
 
 ### Estrutura de pastas
 
 ```
-cmd/batata/main.go          # config, DB, migrations, rotas
-internal/
+app/                        # telas e rotas; actions.ts tem as ações de cada formulário
+components/                 # partes das telas
+└── client/                 # as que rodam no navegador
+lib/
 ├── domain/                 # tipos e regras puras, sem dependências
-├── store/                  # interfaces + implementação SQLite (sqlc)
-│   ├── queries/*.sql
+├── store/                  # SQLite e consultas
 │   └── migrations/*.sql
 ├── service/                # casos de uso (telas e API usam os mesmos)
-├── web/                    # handlers HTML + templates templ
+├── web/                    # sessão, permissões, formulários e avisos das telas
 ├── api/                    # API REST /api/v1 (JSON + token)
 ├── docs/                   # Markdown, comparação de versões, modelos e exportação
-├── htmltext/               # HTML do editor de outro sistema em texto simples
 ├── agentkit/               # skill e pedidos para agentes de IA
-├── auth/                   # sessões, argon2id, tokens
 ├── i18n/                   # traduções pt-BR e en
-└── assets/                 # CSS e JS compilados (embed.FS)
+├── htmltext.ts             # HTML do editor de outro sistema em texto simples
+├── auth.ts                 # argon2id e tokens
+└── server.ts               # sobe o servidor
+bin/                        # batata.ts (servidor e comandos), demo.ts e pack.ts
+demo/                       # conteúdo da loja fictícia
+test/                       # testes de regras, casos de uso, API e telas
+e2e/                        # jornada no navegador, com Playwright
 ```
 
-**Regras:** `domain` não importa nada externo; `service` concentra os casos de uso e é usado tanto pelas telas quanto pela API; `web` e `api` só traduzem entrada e saída.
+**Regras:** `domain` não importa nada externo; `service` concentra os casos de uso e é usado tanto pelas telas quanto pela API; `app`, `web` e `api` só traduzem entrada e saída. No `lib/`, só o `web` usa o Next; por isso os comandos e os testes do resto rodam direto no Node.
 
 ---
 
 ## 10. Requisitos não funcionais
 
-- **Desempenho:** telas principais abrem em < 300 ms com 50 mil casos. `make perf` semeia um projeto desse tamanho (1.220 suítes, 30 runs com 90 mil resultados, 3 mil bugs e 200 páginas de documentação) e mede cada tela pelo HTTP; acima de 300 ms, o teste falha. Na última medição, as listas, os detalhes, os planos, as runs, as execuções e a documentação ficaram abaixo de 70 ms, e o relatório do projeto, que percorre todos os casos e resultados, em cerca de 120 ms. As listas de casos e de bugs são paginadas (100 por página), e uma árvore de suítes grande começa fechada, com o caminho da suíte escolhida aberto.
+- **Desempenho:** telas principais abrem em < 300 ms com 50 mil casos. `npm run perf` semeia um projeto desse tamanho (1.220 suítes, 30 runs com 90 mil resultados, 3 mil bugs e 200 páginas de documentação) e mede cada tela pelo HTTP; acima de 300 ms, o teste falha. Na última medição, todas ficaram em até cerca de 100 ms: os casos em 18 ms, os planos em 57 ms, as runs em 81 ms e o relatório do projeto, que percorre todos os casos e resultados, em 102 ms. As listas de casos e de bugs são paginadas (100 por página), e uma árvore de suítes grande começa fechada, com o caminho da suíte escolhida aberto.
+- **Memória:** cerca de 90 MB parado e até 400 MB sob carga contínua, medidos no contêiner com a loja fictícia.
 - **Segurança:** senhas com argon2id, confirmação em duas etapas por e-mail, proteção CSRF, limite de tentativas de login, tokens de API revogáveis. Sessões, tokens, links de recuperação e códigos ficam no banco só como resumo (SHA-256), para uma cópia dele não servir de entrada.
 - **Backup:** documentar backup e restauração do SQLite e dos anexos, sem custo adicional.
 - **Acessibilidade:** navegação por teclado e contraste adequado.
-- **Testes:** unitários nos services e E2E (Playwright) nos fluxos principais.
-- **Imagens do README:** `make screenshots` as refaz a partir da demonstração, criada em uma pasta temporária. Nenhuma sai de um banco de verdade.
+- **Testes:** das regras, dos casos de uso, da API e das telas com o `node --test`, incluindo a permissão de cada rota e ação, e E2E (Playwright) nos fluxos principais.
+- **Imagens do README:** `npm run screenshots` as refaz a partir da demonstração, criada em uma pasta temporária. Nenhuma sai de um banco de verdade.
 
 ---
 

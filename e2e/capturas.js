@@ -1,7 +1,7 @@
-// Refaz as imagens do README com `make screenshots`. Elas saem da demonstração,
+// Refaz as imagens do README com `npm run screenshots`. Elas saem da demonstração,
 // criada em uma pasta temporária: tudo o que aparece é inventado, e o banco de
 // quem roda não entra.
-import { execFileSync, spawn } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
@@ -23,8 +23,7 @@ const shots = [
 
 const dataDir = mkdtempSync(`${tmpdir()}/batata-demo-`);
 const env = { ...process.env, BATATA_DATA_DIR: dataDir, BATATA_PORT: port, BATATA_URL: '', BATATA_SMTP_HOST: '' };
-execFileSync('go', ['run', './cmd/demo'], { cwd: root, env, stdio: 'inherit' });
-const server = spawn('bin/batata', { cwd: root, env, stdio: 'ignore' });
+const server = spawn(process.execPath, ['bin/demo.ts'], { cwd: root, env, stdio: 'ignore' });
 let browser;
 
 try {

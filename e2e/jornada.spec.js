@@ -62,22 +62,22 @@ test('cria projeto, suíte e casos', async () => {
 
   await page.getByRole('link', { name: 'Casos de teste', exact: true }).first().click();
   await page.getByTitle('Nova suíte').click();
-  await page.locator('[x-ref=newSuiteInput]').fill('Pedidos');
-  await page.locator('[x-ref=newSuite]').getByRole('button', { name: 'Criar' }).click();
+  await page.locator('#new-suite [name=name]').fill('Pedidos');
+  await page.locator('#new-suite').getByRole('button', { name: 'Criar' }).click();
   await expect(page.locator('aside').getByRole('link', { name: /Pedidos/ })).toBeVisible();
 
   // O menu de ações é um só para a árvore toda e segue a suíte clicada.
   await page.getByRole('button', { name: 'Ações: Pedidos' }).click();
   await page.getByLabel('Nova subsuíte').fill('Troca');
-  await page.locator('[x-ref=suiteMenu]').getByRole('button', { name: 'Criar' }).click();
+  await page.locator('#suite-menu').getByRole('button', { name: 'Criar' }).click();
   await page.getByRole('button', { name: 'Ações: Troca' }).click();
   await page.getByLabel('Renomear').fill('Trocas');
-  await page.locator('[x-ref=suiteMenu]').getByRole('button', { name: 'Salvar' }).click();
+  await page.locator('#suite-menu').getByRole('button', { name: 'Salvar' }).click();
   await page.getByRole('button', { name: 'Abrir ou fechar Pedidos' }).click();
   await expect(page.locator('aside').getByRole('link', { name: /Trocas/ })).toBeHidden();
   await page.getByRole('button', { name: 'Abrir ou fechar Pedidos' }).click();
   await page.getByRole('button', { name: 'Ações: Trocas' }).click();
-  await page.locator('[x-ref=suiteMenu]').getByRole('button', { name: 'Excluir' }).click();
+  await page.locator('#suite-menu').getByRole('button', { name: 'Excluir' }).click();
   await expect(page.locator('aside').getByRole('link', { name: /Trocas/ })).toHaveCount(0);
 
   for (const title of ['Fechar pedido com Pix', 'Cancelar pedido pago']) {
@@ -125,7 +125,7 @@ test('importa casos de uma planilha e do TestLink como rascunho', async () => {
 
   // Sem título, a prévia aponta a linha e não deixa importar.
   await verPrevia('Arquivo CSV', planilha(''));
-  await expect(page.getByRole('alert')).toContainText('Linha 2');
+  await expect(page.getByRole('main').getByRole('alert')).toContainText('Linha 2');
 
   await verPrevia('Arquivo CSV', planilha('Recusar cupom vencido'));
   await page.getByRole('button', { name: 'Importar 1 caso(s)' }).click();
@@ -153,8 +153,8 @@ test('monta o plano e a run, e executa pelo teclado', async () => {
   await page.getByRole('link', { name: 'Novo plano' }).first().click();
   await page.locator('[name=name]').fill('Regressivo');
   await page.locator('main button[type=submit]').click();
-  await page.locator('form[action$="/cases/filter"] select[name=suite]').selectOption({ label: 'Pedidos' });
-  await page.locator('form[action$="/cases/filter"] button[type=submit]').click();
+  await page.locator('#case-filter select[name=suite]').selectOption({ label: 'Pedidos' });
+  await page.locator('#case-filter button[type=submit]').click();
   await expect(page.locator('main').getByText('LOJA-2')).toBeVisible();
 
   await page.getByRole('link', { name: 'Runs' }).click();
@@ -163,7 +163,7 @@ test('monta o plano e a run, e executa pelo teclado', async () => {
   await page.getByLabel('Ana Prado').check();
   await page.locator('main button[type=submit]').click();
   await page.locator('[name=plan_id]').selectOption({ label: /Regressivo/.source });
-  await page.locator('form[action$="/plans"] button[type=submit]').click();
+  await page.locator('#add-plan button[type=submit]').click();
   await page.getByRole('button', { name: 'Nova execução' }).click();
 
   await expect(page.locator('h3').filter({ hasText: 'Fechar pedido com Pix' })).toBeVisible();
@@ -191,6 +191,7 @@ test('abre o bug a partir da falha e encerra a execução', async () => {
   // A correção chega, o reteste falha, e o histórico conta as duas coisas.
   await page.locator('[name=fixed_version]').fill('3.2.1');
   await page.getByRole('button', { name: 'Resolvido' }).click();
+  await expect(page.getByRole('button', { name: 'Falhou: reabrir' })).toBeVisible();
   await page.locator('[name=note]').fill('Continua sem cancelar');
   await page.getByRole('button', { name: 'Falhou: reabrir' }).click();
   await expect(page.locator('li').filter({ hasText: 'Reaberto' })).toContainText('Continua sem cancelar');
@@ -286,7 +287,7 @@ test('recebe os resultados do CI pela API', async ({ request }) => {
   await page.goto('/account/tokens');
   await page.locator('[name=name]').fill('CI');
   await page.locator('main button[type=submit]').first().click();
-  const token = (await page.locator('main').innerText()).match(/batata_[\w-]+/)[0];
+  const token = await page.locator('main code').filter({ hasText: /^batata_/ }).innerText();
 
   const response = await request.post('/api/v1/projects/LOJA/results', {
     headers: { Authorization: `Bearer ${token}` },
@@ -303,11 +304,18 @@ test('recebe os resultados do CI pela API', async ({ request }) => {
   await expect(page.getByRole('listitem').filter({ hasText: 'Registrados' }).last()).toBeVisible();
 });
 
-test('sai e entra de novo', async () => {
+// signOutAndIn espera a tela de entrada, porque a tela anterior também pode ter um campo de
+// e-mail.
+async function signOutAndIn() {
   await page.getByRole('button', { name: 'Sair' }).click();
+  await expect(page.getByRole('heading', { name: 'Entrar' })).toBeVisible();
   await page.locator('[name=email]').fill(email);
   await page.locator('[name=password]').fill(password);
   await page.getByRole('button', { name: 'Entrar' }).click();
+}
+
+test('sai e entra de novo', async () => {
+  await signOutAndIn();
   await expect(page.getByRole('heading', { name: 'Olá, Ana' })).toBeVisible();
 });
 
@@ -328,10 +336,7 @@ test('liga a confirmação em duas etapas e entra com o código do e-mail', asyn
   await page.getByLabel('E-mail').fill('outro@batata.test');
   await expect(page.getByLabel('Senha atual')).toBeVisible();
 
-  await page.getByRole('button', { name: 'Sair' }).click();
-  await page.locator('[name=email]').fill(email);
-  await page.locator('[name=password]').fill(password);
-  await page.getByRole('button', { name: 'Entrar' }).click();
+  await signOutAndIn();
   await typeCode('Entrar');
   await expect(page.getByRole('heading', { name: 'Olá, Ana' })).toBeVisible();
 });

@@ -12,49 +12,39 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-node@v4
         with:
-          go-version-file: go.mod
-          cache: true
+          node-version: 24
+          cache: npm
 
-      - name: Gerar templates
-        run: go tool templ generate
+      - name: Dependências
+        run: npm ci
 
-      - name: Formatação
-        run: |
-          # Os arquivos gerados pelo templ não seguem o gofmt.
-          unformatted=$(gofmt -l . | grep -v '_templ.go' || true)
-          if [ -n "$unformatted" ]; then
-            echo "Arquivos fora do padrão:"
-            echo "$unformatted"
-            exit 1
-          fi
-
-      - name: Vet
-        run: go vet ./...
-
+      # Os testes sobem o build de produção, que também gera os tipos das rotas.
       - name: Testes
-        run: go test -race ./...
+        run: npm test
+
+      - name: Tipos
+        run: npm run check
 
   e2e:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
 
-      - uses: actions/setup-go@v5
-        with:
-          go-version-file: go.mod
-          cache: true
-
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 24
+          cache: npm
+
+      - name: Dependências
+        run: npm ci
 
       - name: Instalar o navegador
         run: cd e2e && npm ci && npx playwright install --with-deps chromium
 
       - name: Jornada completa
-        run: make e2e
+        run: npm run e2e
 
   docker:
     runs-on: ubuntu-latest
@@ -63,3 +53,9 @@ jobs:
 
       - name: Construir a imagem
         run: docker build -t batata-tcms:ci .
+
+      - name: Subir a imagem
+        run: |
+          docker run -d --name batata -p 8080:8080 batata-tcms:ci
+          curl -fsS --retry 20 --retry-delay 1 --retry-all-errors http://localhost:8080/healthz || { docker logs batata; exit 1; }
+          docker exec batata /batata version
