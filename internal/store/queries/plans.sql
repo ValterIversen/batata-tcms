@@ -8,8 +8,8 @@ SELECT * FROM test_plans WHERE project_id = ? ORDER BY name COLLATE NOCASE;
 SELECT * FROM test_plans WHERE project_id = ? AND active = 1 ORDER BY name COLLATE NOCASE;
 
 -- name: CreateTestPlan :one
-INSERT INTO test_plans (project_id, name, description, active, created_at, updated_at)
-VALUES (?, ?, ?, 1, ?, ?)
+INSERT INTO test_plans (project_id, name, description, active, created_by, created_at, updated_at)
+VALUES (?, ?, ?, 1, ?, ?, ?)
 RETURNING *;
 
 -- name: UpdateTestPlan :one

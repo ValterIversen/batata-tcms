@@ -2,7 +2,7 @@ package view
 
 templ LoginPage(p Page, form Form) {
 	@AuthLayout(p, p.T.T("login.title")) {
-		<form method="post" action="/login" class="card p-6">
+		<form method="post" action="/login" class="card p-6" { sendOnce... }>
 			<input type="hidden" name="_csrf" value={ p.CSRF }/>
 			<p class="mb-5 text-sm text-muted">{ p.T.T("login.subtitle") }</p>
 			<div class="space-y-4">
@@ -33,7 +33,75 @@ templ LoginPage(p Page, form Form) {
 					@FieldError(p.T, form, "password")
 				</div>
 			</div>
-			<button type="submit" class="btn-primary mt-6 w-full">{ p.T.T("login.submit") }</button>
+			<button type="submit" class="btn-primary mt-6 w-full" x-bind:disabled="sending">{ p.T.T("login.submit") }</button>
+			<p class="mt-4 text-center text-sm">
+				<a href="/forgot-password" class="text-muted hover:text-body hover:underline">{ p.T.T("recover.link") }</a>
+			</p>
+		</form>
+	}
+}
+
+// ForgotPasswordPage pede o e-mail da conta. Sem envio de e-mail configurado,
+// explica quem pode redefinir a senha.
+templ ForgotPasswordPage(p Page, byEmail bool) {
+	@AuthLayout(p, p.T.T("recover.title")) {
+		<div class="card p-6">
+			if byEmail {
+				<form method="post" action="/forgot-password">
+					<input type="hidden" name="_csrf" value={ p.CSRF }/>
+					<p class="mb-5 text-sm text-muted">{ p.T.T("recover.subtitle") }</p>
+					<label class="label" for="email">{ p.T.T("common.email") }</label>
+					<input id="email" name="email" type="email" autocomplete="username" class="input" required autofocus/>
+					<button type="submit" class="btn-primary mt-6 w-full">{ p.T.T("recover.submit") }</button>
+				</form>
+			} else {
+				<p class="text-sm">{ p.T.T("recover.offline") }</p>
+				<p class="mt-4 text-sm text-muted">{ p.T.T("recover.offline_root") }</p>
+				<code class="border-line mt-2 block rounded-lg border bg-surface-2 px-3 py-2 font-mono text-sm">batata reset-password</code>
+			}
+			<p class="mt-5 text-center text-sm">
+				<a href="/login" class="text-muted hover:text-body hover:underline">{ p.T.T("recover.back") }</a>
+			</p>
+		</div>
+	}
+}
+
+// ResetPasswordPage define a senha nova a partir do link recebido.
+templ ResetPasswordPage(p Page, form Form, token string) {
+	@AuthLayout(p, p.T.T("recover.new_title")) {
+		<form method="post" action="/reset-password" class="card p-6">
+			<input type="hidden" name="_csrf" value={ p.CSRF }/>
+			<input type="hidden" name="token" value={ token }/>
+			<div class="space-y-4">
+				<div>
+					<label class="label" for="new_password">{ p.T.T("password.new") }</label>
+					<input
+						id="new_password"
+						name="new_password"
+						type="password"
+						autocomplete="new-password"
+						minlength="8"
+						class={ form.InputClass("new_password") }
+						required
+						autofocus
+					/>
+					@FieldError(p.T, form, "new_password")
+				</div>
+				<div>
+					<label class="label" for="confirm_password">{ p.T.T("password.confirm") }</label>
+					<input
+						id="confirm_password"
+						name="confirm_password"
+						type="password"
+						autocomplete="new-password"
+						minlength="8"
+						class={ form.InputClass("confirm_password") }
+						required
+					/>
+					@FieldError(p.T, form, "confirm_password")
+				</div>
+			</div>
+			<button type="submit" class="btn-primary mt-6 w-full">{ p.T.T("password.submit") }</button>
 		</form>
 	}
 }

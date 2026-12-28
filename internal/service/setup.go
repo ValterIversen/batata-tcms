@@ -38,7 +38,8 @@ func (s *Services) NeedsSetup(ctx context.Context) (bool, error) {
 	return !exists, nil
 }
 
-// Setup cria a organização e o usuário Root. Só funciona uma vez.
+// Setup cria a organização, o usuário Root e os perfis iniciais. Só funciona uma
+// vez.
 func (s *Services) Setup(ctx context.Context, in SetupInput) (domain.User, error) {
 	needs, err := s.NeedsSetup(ctx)
 	if err != nil {
@@ -112,6 +113,16 @@ func (s *Services) Setup(ctx context.Context, in SetupInput) (domain.User, error
 	}, now)
 	if err != nil {
 		return domain.User{}, err
+	}
+
+	manager := "Gestor"
+	if in.Locale == "en" {
+		manager = "Manager"
+	}
+	for _, profile := range domain.InitialProfiles(manager) {
+		if _, err := s.store.CreateProfile(ctx, profile.Name, profile.Permissions, now); err != nil {
+			return domain.User{}, err
+		}
 	}
 
 	return root, nil

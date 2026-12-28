@@ -2,8 +2,13 @@ package auth
 
 import (
 	"crypto/subtle"
+	"errors"
 	"net/http"
 )
+
+// formMemory é quanto de um envio fica em memória; o resto vai para arquivos
+// temporários.
+const formMemory = 8 << 20
 
 // VerifyCSRF bloqueia métodos que alteram estado quando o token do formulário
 // não bate com o do cookie.
@@ -23,6 +28,13 @@ func VerifyCSRF(next http.Handler) http.Handler {
 
 		sent := r.Header.Get("X-CSRF-Token")
 		if sent == "" {
+			// Um corpo grande demais deixa o formulário sem o token. Sem esta
+			// checagem, a pessoa leria que a sessão expirou.
+			var tooLarge *http.MaxBytesError
+			if err := r.ParseMultipartForm(formMemory); errors.As(err, &tooLarge) {
+				http.Error(w, "o envio passa do tamanho permitido", http.StatusRequestEntityTooLarge)
+				return
+			}
 			sent = r.FormValue(CSRFField)
 		}
 

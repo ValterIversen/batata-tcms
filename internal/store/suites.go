@@ -99,15 +99,64 @@ func (s *Store) NextSuitePosition(ctx context.Context, projectID int64, parentID
 	return position, nil
 }
 
-// CaseCountsBySuite conta os casos ativos de cada suíte do projeto.
-func (s *Store) CaseCountsBySuite(ctx context.Context, projectID int64) (map[int64]int, error) {
+// suiteTreeCTE lista a suíte informada e todas as que estão dentro dela.
+const suiteTreeCTE = `WITH RECURSIVE tree(id) AS (
+	SELECT ?
+	UNION
+	SELECT s.id FROM suites s JOIN tree t ON s.parent_id = t.id
+)`
+
+// ArchiveSuite arquiva a suíte com tudo que está dentro dela. O que já estava
+// arquivado mantém o horário antigo, e por isso não volta em RestoreSuite.
+func (s *Store) ArchiveSuite(ctx context.Context, id int64, now time.Time) error {
+	return s.inTx(ctx, func(tx *sql.Tx) error {
+		if _, err := tx.ExecContext(ctx, suiteTreeCTE+`
+			UPDATE suites SET archived_at = ?, updated_at = ?
+			WHERE id IN (SELECT id FROM tree) AND archived_at IS NULL`,
+			id, now.Unix(), now.Unix()); err != nil {
+			return err
+		}
+		_, err := tx.ExecContext(ctx, suiteTreeCTE+`
+			UPDATE test_cases SET archived_at = ?, updated_at = ?
+			WHERE suite_id IN (SELECT id FROM tree) AND archived_at IS NULL`,
+			id, now.Unix(), now.Unix())
+		return err
+	})
+}
+
+// RestoreSuite desfaz o ArchiveSuite: volta só o que foi arquivado junto.
+func (s *Store) RestoreSuite(ctx context.Context, id int64, now time.Time) error {
+	return s.inTx(ctx, func(tx *sql.Tx) error {
+		var archivedAt sql.NullInt64
+		if err := tx.QueryRowContext(ctx, "SELECT archived_at FROM suites WHERE id = ?", id).Scan(&archivedAt); err != nil {
+			return err
+		}
+		if !archivedAt.Valid {
+			return nil
+		}
+		if _, err := tx.ExecContext(ctx, suiteTreeCTE+`
+			UPDATE suites SET archived_at = NULL, updated_at = ?
+			WHERE id IN (SELECT id FROM tree) AND archived_at = ?`,
+			id, now.Unix(), archivedAt.Int64); err != nil {
+			return err
+		}
+		_, err := tx.ExecContext(ctx, suiteTreeCTE+`
+			UPDATE test_cases SET archived_at = NULL, updated_at = ?
+			WHERE suite_id IN (SELECT id FROM tree) AND archived_at = ?`,
+			id, now.Unix(), archivedAt.Int64)
+		return err
+	})
+}
+
+// CaseCountsBySuite conta os casos de cada suíte do projeto.
+func (s *Store) CaseCountsBySuite(ctx context.Context, projectID int64, includeArchived bool) (map[int64]int, error) {
 	const query = `
 		SELECT suite_id, COUNT(*)
 		FROM test_cases
-		WHERE project_id = ? AND archived_at IS NULL
+		WHERE project_id = ? AND (? = 1 OR archived_at IS NULL)
 		GROUP BY suite_id`
 
-	rows, err := s.db.QueryContext(ctx, query, projectID)
+	rows, err := s.db.QueryContext(ctx, query, projectID, boolToInt(includeArchived))
 	if err != nil {
 		return nil, translate(err)
 	}
@@ -131,6 +180,7 @@ func suiteFromRow(row sqlcgen.Suite) domain.Suite {
 		ProjectID: row.ProjectID,
 		Name:      row.Name,
 		Position:  row.Position,
+		Archived:  row.ArchivedAt.Valid,
 		CreatedAt: toTime(row.CreatedAt),
 		UpdatedAt: toTime(row.UpdatedAt),
 	}

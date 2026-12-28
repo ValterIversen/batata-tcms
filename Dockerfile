@@ -1,11 +1,12 @@
 # syntax=docker/dockerfile:1
 
 # ---------- build ----------
-FROM golang:1.27-alpine AS builder
+# O build roda na arquitetura da máquina e só o Go compila para a de destino:
+# assim a imagem arm64 não depende de emulação.
+FROM --platform=$BUILDPLATFORM golang:1.27-alpine AS builder
 
 ARG TAILWIND_VERSION=v4.3.3
-ARG TARGETARCH
-ARG VERSION=dev
+ARG BUILDARCH
 
 # O Tailwind standalone para musl é um binário C++ e precisa da libstdc++.
 RUN apk add --no-cache curl libstdc++ libgcc
@@ -19,12 +20,12 @@ RUN go mod download
 COPY . .
 
 # O Tailwind standalone dispensa Node no build.
-RUN case "${TARGETARCH}" in \
+RUN case "${BUILDARCH}" in \
       amd64) TW="tailwindcss-linux-x64-musl" ;; \
       arm64) TW="tailwindcss-linux-arm64-musl" ;; \
-      *) echo "arquitetura não suportada: ${TARGETARCH}" && exit 1 ;; \
+      *) echo "arquitetura não suportada: ${BUILDARCH}" && exit 1 ;; \
     esac && \
-    curl -sSL -o /usr/local/bin/tailwindcss \
+    curl -fsSL -o /usr/local/bin/tailwindcss \
       "https://github.com/tailwindlabs/tailwindcss/releases/download/${TAILWIND_VERSION}/${TW}" && \
     chmod +x /usr/local/bin/tailwindcss
 
@@ -32,7 +33,10 @@ RUN go tool templ generate && \
     tailwindcss -i internal/assets/css/app.css -o internal/assets/static/app.css --minify
 
 # CGO desligado: o driver SQLite é Go puro, então o binário é estático.
-RUN CGO_ENABLED=0 go build -trimpath \
+ARG TARGETOS
+ARG TARGETARCH
+ARG VERSION=dev
+RUN CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} go build -trimpath \
       -ldflags "-s -w -X main.version=${VERSION}" \
       -o /out/batata ./cmd/batata
 
@@ -45,6 +49,9 @@ FROM gcr.io/distroless/static-debian12:nonroot
 
 COPY --from=builder /out/batata /batata
 COPY --from=builder --chown=nonroot:nonroot /out/data /data
+
+LABEL org.opencontainers.image.source="https://github.com/ValterIversen/batata-tcms" \
+      org.opencontainers.image.licenses="MIT"
 
 # O volume guarda o banco e os anexos.
 VOLUME ["/data"]

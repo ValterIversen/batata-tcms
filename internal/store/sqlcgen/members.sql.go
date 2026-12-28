@@ -9,50 +9,93 @@ import (
 	"context"
 )
 
-const countProjectAdmins = `-- name: CountProjectAdmins :one
-SELECT COUNT(*) FROM project_members WHERE project_id = ? AND role = 'admin'
+const getMemberProfile = `-- name: GetMemberProfile :one
+SELECT p.id, p.name, p.permissions, p.created_at, p.updated_at
+FROM project_members m
+JOIN profiles p ON p.id = m.profile_id
+WHERE m.project_id = ? AND m.user_id = ?
 `
 
-func (q *Queries) CountProjectAdmins(ctx context.Context, projectID int64) (int64, error) {
-	row := q.db.QueryRowContext(ctx, countProjectAdmins, projectID)
-	var count int64
-	err := row.Scan(&count)
-	return count, err
-}
-
-const getMemberRole = `-- name: GetMemberRole :one
-SELECT role FROM project_members WHERE project_id = ? AND user_id = ?
-`
-
-type GetMemberRoleParams struct {
+type GetMemberProfileParams struct {
 	ProjectID int64
 	UserID    int64
 }
 
-func (q *Queries) GetMemberRole(ctx context.Context, arg GetMemberRoleParams) (string, error) {
-	row := q.db.QueryRowContext(ctx, getMemberRole, arg.ProjectID, arg.UserID)
-	var role string
-	err := row.Scan(&role)
-	return role, err
+func (q *Queries) GetMemberProfile(ctx context.Context, arg GetMemberProfileParams) (Profile, error) {
+	row := q.db.QueryRowContext(ctx, getMemberProfile, arg.ProjectID, arg.UserID)
+	var i Profile
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.Permissions,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const listAssignees = `-- name: ListAssignees :many
+SELECT u.id, u.name
+FROM users u
+LEFT JOIN project_members m ON m.user_id = u.id AND m.project_id = ?1
+LEFT JOIN profiles p ON p.id = m.profile_id
+WHERE u.active = 1
+  AND (u.is_root = 1 OR (p.id IS NOT NULL AND instr(',' || p.permissions || ',', CAST(?2 AS TEXT)) > 0))
+ORDER BY u.name COLLATE NOCASE
+`
+
+type ListAssigneesParams struct {
+	ProjectID  int64
+	Permission string
+}
+
+type ListAssigneesRow struct {
+	ID   int64
+	Name string
+}
+
+func (q *Queries) ListAssignees(ctx context.Context, arg ListAssigneesParams) ([]ListAssigneesRow, error) {
+	rows, err := q.db.QueryContext(ctx, listAssignees, arg.ProjectID, arg.Permission)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListAssigneesRow{}
+	for rows.Next() {
+		var i ListAssigneesRow
+		if err := rows.Scan(&i.ID, &i.Name); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listProjectMembers = `-- name: ListProjectMembers :many
-SELECT m.project_id, m.user_id, m.role, m.created_at,
+SELECT m.user_id, m.created_at, m.profile_id, p.name AS profile_name, p.permissions,
        u.name AS user_name, u.email AS user_email, u.active AS user_active
 FROM project_members m
+JOIN profiles p ON p.id = m.profile_id
 JOIN users u ON u.id = m.user_id
 WHERE m.project_id = ?
 ORDER BY u.name COLLATE NOCASE
 `
 
 type ListProjectMembersRow struct {
-	ProjectID  int64
-	UserID     int64
-	Role       string
-	CreatedAt  int64
-	UserName   string
-	UserEmail  string
-	UserActive int64
+	UserID      int64
+	CreatedAt   int64
+	ProfileID   int64
+	ProfileName string
+	Permissions string
+	UserName    string
+	UserEmail   string
+	UserActive  int64
 }
 
 func (q *Queries) ListProjectMembers(ctx context.Context, projectID int64) ([]ListProjectMembersRow, error) {
@@ -65,10 +108,11 @@ func (q *Queries) ListProjectMembers(ctx context.Context, projectID int64) ([]Li
 	for rows.Next() {
 		var i ListProjectMembersRow
 		if err := rows.Scan(
-			&i.ProjectID,
 			&i.UserID,
-			&i.Role,
 			&i.CreatedAt,
+			&i.ProfileID,
+			&i.ProfileName,
+			&i.Permissions,
 			&i.UserName,
 			&i.UserEmail,
 			&i.UserActive,
@@ -101,15 +145,15 @@ func (q *Queries) RemoveProjectMember(ctx context.Context, arg RemoveProjectMemb
 }
 
 const setProjectMember = `-- name: SetProjectMember :exec
-INSERT INTO project_members (project_id, user_id, role, created_at)
+INSERT INTO project_members (project_id, user_id, profile_id, created_at)
 VALUES (?, ?, ?, ?)
-ON CONFLICT (project_id, user_id) DO UPDATE SET role = excluded.role
+ON CONFLICT (project_id, user_id) DO UPDATE SET profile_id = excluded.profile_id
 `
 
 type SetProjectMemberParams struct {
 	ProjectID int64
 	UserID    int64
-	Role      string
+	ProfileID int64
 	CreatedAt int64
 }
 
@@ -117,7 +161,7 @@ func (q *Queries) SetProjectMember(ctx context.Context, arg SetProjectMemberPara
 	_, err := q.db.ExecContext(ctx, setProjectMember,
 		arg.ProjectID,
 		arg.UserID,
-		arg.Role,
+		arg.ProfileID,
 		arg.CreatedAt,
 	)
 	return err

@@ -18,21 +18,82 @@ func (q *Queries) ClearLoginAttempts(ctx context.Context, lower string) error {
 	return err
 }
 
-const countRecentLoginAttempts = `-- name: CountRecentLoginAttempts :one
-SELECT COUNT(*) FROM login_attempts
-WHERE lower(email) = lower(?) AND at > ?
+const countRecentLoginCodes = `-- name: CountRecentLoginCodes :one
+SELECT COUNT(*) FROM login_codes WHERE user_id = ? AND created_at > ?
 `
 
-type CountRecentLoginAttemptsParams struct {
-	LOWER string
-	At    int64
+type CountRecentLoginCodesParams struct {
+	UserID    int64
+	CreatedAt int64
 }
 
-func (q *Queries) CountRecentLoginAttempts(ctx context.Context, arg CountRecentLoginAttemptsParams) (int64, error) {
-	row := q.db.QueryRowContext(ctx, countRecentLoginAttempts, arg.LOWER, arg.At)
+func (q *Queries) CountRecentLoginCodes(ctx context.Context, arg CountRecentLoginCodesParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, countRecentLoginCodes, arg.UserID, arg.CreatedAt)
 	var count int64
 	err := row.Scan(&count)
 	return count, err
+}
+
+const countRecentPasswordResets = `-- name: CountRecentPasswordResets :one
+SELECT COUNT(*) FROM password_resets WHERE user_id = ? AND created_at > ?
+`
+
+type CountRecentPasswordResetsParams struct {
+	UserID    int64
+	CreatedAt int64
+}
+
+func (q *Queries) CountRecentPasswordResets(ctx context.Context, arg CountRecentPasswordResetsParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, countRecentPasswordResets, arg.UserID, arg.CreatedAt)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
+const createLoginCode = `-- name: CreateLoginCode :exec
+INSERT INTO login_codes (token_hash, user_id, purpose, code_hash, expires_at, created_at) VALUES (?, ?, ?, ?, ?, ?)
+`
+
+type CreateLoginCodeParams struct {
+	TokenHash string
+	UserID    int64
+	Purpose   string
+	CodeHash  string
+	ExpiresAt int64
+	CreatedAt int64
+}
+
+func (q *Queries) CreateLoginCode(ctx context.Context, arg CreateLoginCodeParams) error {
+	_, err := q.db.ExecContext(ctx, createLoginCode,
+		arg.TokenHash,
+		arg.UserID,
+		arg.Purpose,
+		arg.CodeHash,
+		arg.ExpiresAt,
+		arg.CreatedAt,
+	)
+	return err
+}
+
+const createPasswordReset = `-- name: CreatePasswordReset :exec
+INSERT INTO password_resets (token_hash, user_id, expires_at, created_at) VALUES (?, ?, ?, ?)
+`
+
+type CreatePasswordResetParams struct {
+	TokenHash string
+	UserID    int64
+	ExpiresAt int64
+	CreatedAt int64
+}
+
+func (q *Queries) CreatePasswordReset(ctx context.Context, arg CreatePasswordResetParams) error {
+	_, err := q.db.ExecContext(ctx, createPasswordReset,
+		arg.TokenHash,
+		arg.UserID,
+		arg.ExpiresAt,
+		arg.CreatedAt,
+	)
+	return err
 }
 
 const createSession = `-- name: CreateSession :exec
@@ -61,12 +122,39 @@ func (q *Queries) CreateSession(ctx context.Context, arg CreateSessionParams) er
 	return err
 }
 
+const deleteExpiredPasswordResets = `-- name: DeleteExpiredPasswordResets :exec
+DELETE FROM password_resets WHERE expires_at <= ?
+`
+
+func (q *Queries) DeleteExpiredPasswordResets(ctx context.Context, expiresAt int64) error {
+	_, err := q.db.ExecContext(ctx, deleteExpiredPasswordResets, expiresAt)
+	return err
+}
+
 const deleteExpiredSessions = `-- name: DeleteExpiredSessions :exec
 DELETE FROM sessions WHERE expires_at <= ?
 `
 
 func (q *Queries) DeleteExpiredSessions(ctx context.Context, expiresAt int64) error {
 	_, err := q.db.ExecContext(ctx, deleteExpiredSessions, expiresAt)
+	return err
+}
+
+const deleteLoginAttempt = `-- name: DeleteLoginAttempt :exec
+DELETE FROM login_attempts WHERE id = ?
+`
+
+func (q *Queries) DeleteLoginAttempt(ctx context.Context, id int64) error {
+	_, err := q.db.ExecContext(ctx, deleteLoginAttempt, id)
+	return err
+}
+
+const deleteLoginCode = `-- name: DeleteLoginCode :exec
+DELETE FROM login_codes WHERE token_hash = ?
+`
+
+func (q *Queries) DeleteLoginCode(ctx context.Context, tokenHash string) error {
+	_, err := q.db.ExecContext(ctx, deleteLoginCode, tokenHash)
 	return err
 }
 
@@ -79,12 +167,39 @@ func (q *Queries) DeleteOldLoginAttempts(ctx context.Context, at int64) error {
 	return err
 }
 
+const deleteOldLoginCodes = `-- name: DeleteOldLoginCodes :exec
+DELETE FROM login_codes WHERE created_at <= ?
+`
+
+func (q *Queries) DeleteOldLoginCodes(ctx context.Context, createdAt int64) error {
+	_, err := q.db.ExecContext(ctx, deleteOldLoginCodes, createdAt)
+	return err
+}
+
 const deleteSession = `-- name: DeleteSession :exec
 DELETE FROM sessions WHERE id = ?
 `
 
 func (q *Queries) DeleteSession(ctx context.Context, id string) error {
 	_, err := q.db.ExecContext(ctx, deleteSession, id)
+	return err
+}
+
+const deleteUserLoginCodes = `-- name: DeleteUserLoginCodes :exec
+DELETE FROM login_codes WHERE user_id = ?
+`
+
+func (q *Queries) DeleteUserLoginCodes(ctx context.Context, userID int64) error {
+	_, err := q.db.ExecContext(ctx, deleteUserLoginCodes, userID)
+	return err
+}
+
+const deleteUserPasswordResets = `-- name: DeleteUserPasswordResets :exec
+DELETE FROM password_resets WHERE user_id = ?
+`
+
+func (q *Queries) DeleteUserPasswordResets(ctx context.Context, userID int64) error {
+	_, err := q.db.ExecContext(ctx, deleteUserPasswordResets, userID)
 	return err
 }
 
@@ -97,8 +212,47 @@ func (q *Queries) DeleteUserSessions(ctx context.Context, userID int64) error {
 	return err
 }
 
+const getLoginCode = `-- name: GetLoginCode :one
+SELECT token_hash, user_id, purpose, code_hash, expires_at, created_at FROM login_codes WHERE token_hash = ? AND expires_at > ?
+`
+
+type GetLoginCodeParams struct {
+	TokenHash string
+	ExpiresAt int64
+}
+
+func (q *Queries) GetLoginCode(ctx context.Context, arg GetLoginCodeParams) (LoginCode, error) {
+	row := q.db.QueryRowContext(ctx, getLoginCode, arg.TokenHash, arg.ExpiresAt)
+	var i LoginCode
+	err := row.Scan(
+		&i.TokenHash,
+		&i.UserID,
+		&i.Purpose,
+		&i.CodeHash,
+		&i.ExpiresAt,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
+const getPasswordResetUser = `-- name: GetPasswordResetUser :one
+SELECT user_id FROM password_resets WHERE token_hash = ? AND expires_at > ?
+`
+
+type GetPasswordResetUserParams struct {
+	TokenHash string
+	ExpiresAt int64
+}
+
+func (q *Queries) GetPasswordResetUser(ctx context.Context, arg GetPasswordResetUserParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, getPasswordResetUser, arg.TokenHash, arg.ExpiresAt)
+	var user_id int64
+	err := row.Scan(&user_id)
+	return user_id, err
+}
+
 const getSessionUser = `-- name: GetSessionUser :one
-SELECT u.id, u.email, u.name, u.password_hash, u.is_root, u.must_change_password, u.locale, u.theme, u.active, u.created_at, u.updated_at, s.expires_at
+SELECT u.id, u.email, u.name, u.password_hash, u.is_root, u.must_change_password, u.locale, u.theme, u.active, u.created_at, u.updated_at, u.two_factor, s.expires_at
 FROM sessions s
 JOIN users u ON u.id = s.user_id
 WHERE s.id = ? AND s.expires_at > ?
@@ -121,6 +275,7 @@ type GetSessionUserRow struct {
 	Active             int64
 	CreatedAt          int64
 	UpdatedAt          int64
+	TwoFactor          int64
 	ExpiresAt          int64
 }
 
@@ -139,22 +294,8 @@ func (q *Queries) GetSessionUser(ctx context.Context, arg GetSessionUserParams) 
 		&i.Active,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.TwoFactor,
 		&i.ExpiresAt,
 	)
 	return i, err
-}
-
-const recordLoginAttempt = `-- name: RecordLoginAttempt :exec
-INSERT INTO login_attempts (email, ip, at) VALUES (?, ?, ?)
-`
-
-type RecordLoginAttemptParams struct {
-	Email string
-	Ip    string
-	At    int64
-}
-
-func (q *Queries) RecordLoginAttempt(ctx context.Context, arg RecordLoginAttemptParams) error {
-	_, err := q.db.ExecContext(ctx, recordLoginAttempt, arg.Email, arg.Ip, arg.At)
-	return err
 }

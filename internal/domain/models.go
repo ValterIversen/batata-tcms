@@ -11,8 +11,10 @@ type Organization struct {
 	ColorSecondary string
 	ColorAccent    string
 	DefaultLocale  string
-	CreatedAt      time.Time
-	UpdatedAt      time.Time
+	// RequireTwoFactor exige a confirmação em duas etapas de todas as contas.
+	RequireTwoFactor bool
+	CreatedAt        time.Time
+	UpdatedAt        time.Time
 }
 
 type User struct {
@@ -24,8 +26,15 @@ type User struct {
 	Locale             string
 	Theme              string
 	Active             bool
-	CreatedAt          time.Time
-	UpdatedAt          time.Time
+	// TwoFactor diz que a pessoa ligou a confirmação em duas etapas.
+	TwoFactor bool
+	CreatedAt time.Time
+	UpdatedAt time.Time
+
+	// Via é o nome do token quando o usuário age pela API. Fica registrado no
+	// que ele criar, para separar o trabalho do pipeline ou da IA do trabalho
+	// feito à mão.
+	Via string
 }
 
 type Project struct {
@@ -39,10 +48,10 @@ type Project struct {
 	UpdatedAt   time.Time
 }
 
-// ProjectMembership é um projeto acompanhado do papel do usuário nele.
+// ProjectMembership é um projeto acompanhado do que o usuário pode fazer nele.
 type ProjectMembership struct {
 	Project Project
-	Role    Role
+	Access  Access
 }
 
 // Member é a participação de um usuário em um projeto, com os dados do usuário
@@ -52,6 +61,6 @@ type Member struct {
 	UserName   string
 	UserEmail  string
 	UserActive bool
-	Role       Role
+	Profile    Profile
 	CreatedAt  time.Time
 }

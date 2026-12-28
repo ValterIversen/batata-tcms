@@ -2,12 +2,23 @@
   "openapi": "3.0.3",
   "info": {
     "title": "Batata TCMS API",
-    "version": "1.0.0",
-    "description": "API REST para integrar o Batata TCMS ao seu pipeline de CI: enviar resultados de testes automatizados e registrar bugs. A autenticação é por token pessoal, criado em Minha conta → Tokens de API.",
-    "license": { "name": "MIT", "url": "https://opensource.org/licenses/MIT" }
+    "version": "1.5.0",
+    "description": "API REST do Batata TCMS para pipelines de CI e agentes de IA: ler e propor documentação e casos de teste, executar, registrar bugs e anexar evidências. A autenticação é por token pessoal, criado em Minha conta → Tokens de API. O token pode o mesmo que o perfil da pessoa deixa em cada projeto (veja \"permissions\" no resumo do projeto), e o que ele faz aparece na tela com o nome do token.",
+    "license": {
+      "name": "MIT",
+      "url": "https://opensource.org/licenses/MIT"
+    }
   },
-  "servers": [{ "url": "/api/v1" }],
-  "security": [{ "bearerAuth": [] }],
+  "servers": [
+    {
+      "url": "/api/v1"
+    }
+  ],
+  "security": [
+    {
+      "bearerAuth": []
+    }
+  ],
   "components": {
     "securitySchemes": {
       "bearerAuth": {
@@ -16,39 +27,156 @@
         "description": "Envie o token no cabeçalho Authorization: Bearer batata_..."
       }
     },
+    "responses": {
+      "InvalidBody": {
+        "description": "JSON inválido ou com um campo que não existe. Em um envio de arquivo, falta o campo \"file\".",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "Unauthorized": {
+        "description": "Token ausente, inválido ou revogado.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "Forbidden": {
+        "description": "O perfil da pessoa não permite. Veja \"permissions\" no resumo do projeto.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "NotFound": {
+        "description": "Não existe, ou a pessoa não participa do projeto.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "ExecutionClosed": {
+        "description": "A execução está encerrada e não muda mais.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "TooLarge": {
+        "description": "Arquivo acima do limite.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "Invalid": {
+        "description": "Algum valor não é aceito. O motivo de cada campo vem em \"fields\".",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      }
+    },
     "schemas": {
       "Error": {
         "type": "object",
         "properties": {
-          "error": { "type": "string", "example": "invalid_token" },
-          "message": { "type": "string" },
-          "fields": { "type": "object", "additionalProperties": { "type": "string" } }
+          "error": {
+            "type": "string",
+            "example": "invalid_token"
+          },
+          "message": {
+            "type": "string"
+          },
+          "fields": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          }
         }
       },
       "Progress": {
         "type": "object",
         "properties": {
-          "total": { "type": "integer" },
-          "passed": { "type": "integer" },
-          "failed": { "type": "integer" },
-          "blocked": { "type": "integer" },
-          "skipped": { "type": "integer" },
-          "not_run": { "type": "integer" },
-          "pass_rate": { "type": "integer", "description": "Taxa de aprovação sobre os casos executados, de 0 a 100." }
+          "total": {
+            "type": "integer"
+          },
+          "passed": {
+            "type": "integer"
+          },
+          "failed": {
+            "type": "integer"
+          },
+          "blocked": {
+            "type": "integer"
+          },
+          "skipped": {
+            "type": "integer"
+          },
+          "not_run": {
+            "type": "integer"
+          },
+          "pass_rate": {
+            "type": "integer",
+            "description": "Taxa de aprovação sobre os casos executados, de 0 a 100."
+          }
         }
       },
       "Execution": {
         "type": "object",
         "properties": {
-          "id": { "type": "integer" },
-          "number": { "type": "integer" },
-          "status": { "type": "string", "enum": ["open", "closed"] },
-          "progress": { "$ref": "#/components/schemas/Progress" }
+          "id": {
+            "type": "integer"
+          },
+          "number": {
+            "type": "integer"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "open",
+              "closed"
+            ]
+          },
+          "build": {
+            "type": "string",
+            "description": "Versão testada nesta execução.",
+            "example": "3.2.0"
+          },
+          "progress": {
+            "$ref": "#/components/schemas/Progress"
+          }
         }
       },
       "ResultsRequest": {
         "type": "object",
-        "required": ["run", "results"],
+        "required": [
+          "run",
+          "results"
+        ],
         "properties": {
           "run": {
             "type": "string",
@@ -57,11 +185,18 @@
           },
           "plan": {
             "type": "string",
-            "description": "Plano de teste cujos casos entram na run. Opcional depois da primeira chamada.",
+            "description": "Plano de teste cujos casos entram na run ao criá-la. Sem plano, a run é montada com os próprios casos enviados.",
             "example": "Regressivo"
           },
-          "environment": { "type": "string", "example": "Staging" },
-          "build": { "type": "string", "example": "3.2.0" },
+          "environment": {
+            "type": "string",
+            "example": "Staging"
+          },
+          "build": {
+            "type": "string",
+            "description": "Versão testada. Se for diferente da execução aberta, abre outra execução.",
+            "example": "3.2.0"
+          },
           "new_execution": {
             "type": "boolean",
             "description": "Força uma execução nova em vez de reaproveitar a aberta.",
@@ -76,7 +211,10 @@
             "type": "array",
             "items": {
               "type": "object",
-              "required": ["case", "status"],
+              "required": [
+                "case",
+                "status"
+              ],
               "properties": {
                 "case": {
                   "type": "string",
@@ -85,9 +223,32 @@
                 },
                 "status": {
                   "type": "string",
-                  "enum": ["passed", "failed", "blocked", "skipped", "not_run"]
+                  "enum": [
+                    "passed",
+                    "failed",
+                    "blocked",
+                    "skipped",
+                    "not_run"
+                  ]
                 },
-                "comment": { "type": "string", "example": "Erro 500 ao salvar" }
+                "comment": {
+                  "type": "string",
+                  "example": "Erro 500 ao salvar"
+                },
+                "steps": {
+                  "type": "array",
+                  "description": "Resultado de cada passo, na ordem do caso.",
+                  "items": {
+                    "type": "string",
+                    "enum": [
+                      "passed",
+                      "failed",
+                      "blocked",
+                      "skipped",
+                      "not_run"
+                    ]
+                  }
+                }
               }
             }
           }
@@ -96,36 +257,1109 @@
       "ResultsResponse": {
         "type": "object",
         "properties": {
-          "project": { "type": "string" },
-          "run": { "type": "object", "properties": { "id": { "type": "integer" }, "name": { "type": "string" } } },
-          "execution": { "$ref": "#/components/schemas/Execution" },
-          "applied": { "type": "integer", "description": "Quantos resultados foram gravados." },
+          "project": {
+            "type": "string"
+          },
+          "run": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "integer"
+              },
+              "name": {
+                "type": "string"
+              }
+            }
+          },
+          "execution": {
+            "$ref": "#/components/schemas/Execution"
+          },
+          "applied": {
+            "type": "integer",
+            "description": "Quantos resultados foram gravados."
+          },
           "ignored": {
             "type": "array",
-            "items": { "type": "string" },
-            "description": "Casos que não existem no projeto ou não fazem parte da execução."
+            "items": {
+              "type": "string"
+            },
+            "description": "Casos que não existem no projeto, não têm versão pronta ou, quando a run segue um plano, não fazem parte dele."
           }
         }
       },
       "Bug": {
         "type": "object",
         "properties": {
-          "title": { "type": "string", "example": "Erro 500 ao salvar cupom" },
-          "description": { "type": "string" },
-          "steps": { "type": "string", "description": "Passos para reproduzir." },
-          "actual": { "type": "string" },
-          "expected": { "type": "string" },
-          "severity": { "type": "string", "enum": ["low", "medium", "high", "critical"], "default": "medium" },
+          "title": {
+            "type": "string",
+            "example": "Erro 500 ao salvar cupom"
+          },
+          "description": {
+            "type": "string"
+          },
+          "steps": {
+            "type": "string",
+            "description": "Passos para reproduzir."
+          },
+          "actual": {
+            "type": "string"
+          },
+          "expected": {
+            "type": "string"
+          },
+          "severity": {
+            "type": "string",
+            "enum": [
+              "low",
+              "medium",
+              "high",
+              "critical"
+            ],
+            "default": "medium"
+          },
           "status": {
             "type": "string",
-            "enum": ["open", "in_progress", "resolved", "closed", "not_a_bug"],
-            "default": "open"
+            "enum": [
+              "open",
+              "in_progress",
+              "resolved",
+              "closed",
+              "not_a_bug"
+            ],
+            "default": "open",
+            "description": "Para retestar, filtre por resolved. Passou, vá para closed; falhou, volte para open."
           },
-          "environment": { "type": "string" },
-          "external_link": { "type": "string", "description": "Link no Jira, GitHub etc. Apenas http e https." },
-          "case": { "type": "string", "description": "Caso relacionado, como APP-12." },
-          "execution_id": { "type": "integer", "description": "Execução em que o defeito apareceu." }
+          "environment": {
+            "type": "string",
+            "description": "Com execution_id, vem da run."
+          },
+          "external_link": {
+            "type": "string",
+            "description": "Link no Jira, GitHub etc. Apenas http e https."
+          },
+          "case": {
+            "type": "string",
+            "description": "Caso relacionado, como APP-12."
+          },
+          "execution_id": {
+            "type": "integer",
+            "description": "Execução em que o defeito apareceu."
+          },
+          "found_version": {
+            "type": "string",
+            "description": "Versão em que o defeito apareceu. Com execution_id, vem da execução.",
+            "example": "3.2.0"
+          },
+          "fixed_version": {
+            "type": "string",
+            "description": "Versão com a correção. Só vale em resolved e closed."
+          },
+          "tags": {
+            "type": "array",
+            "description": "Módulos afetados. Com case e sem tags, vêm do caso.",
+            "items": {
+              "type": "string"
+            }
+          },
+          "assignee": {
+            "type": "string",
+            "description": "Nome do responsável, como aparece em people no projeto, ou o e-mail. Vazio tira o responsável."
+          }
+        },
+        "required": [
+          "title"
+        ]
+      },
+      "BugPatch": {
+        "type": "object",
+        "description": "Só os campos enviados mudam.",
+        "properties": {
+          "title": {
+            "type": "string",
+            "example": "Erro 500 ao salvar cupom"
+          },
+          "description": {
+            "type": "string"
+          },
+          "steps": {
+            "type": "string",
+            "description": "Passos para reproduzir."
+          },
+          "actual": {
+            "type": "string"
+          },
+          "expected": {
+            "type": "string"
+          },
+          "severity": {
+            "type": "string",
+            "enum": [
+              "low",
+              "medium",
+              "high",
+              "critical"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "open",
+              "in_progress",
+              "resolved",
+              "closed",
+              "not_a_bug"
+            ],
+            "description": "Para retestar, filtre por resolved. Passou, vá para closed; falhou, volte para open."
+          },
+          "environment": {
+            "type": "string",
+            "description": "Com execution_id, vem da run."
+          },
+          "external_link": {
+            "type": "string",
+            "description": "Link no Jira, GitHub etc. Apenas http e https."
+          },
+          "found_version": {
+            "type": "string",
+            "description": "Versão em que o defeito apareceu. Com execution_id, vem da execução.",
+            "example": "3.2.0"
+          },
+          "fixed_version": {
+            "type": "string",
+            "description": "Versão com a correção. Só vale em resolved e closed."
+          },
+          "tags": {
+            "type": "array",
+            "description": "Módulos afetados. Com case e sem tags, vêm do caso.",
+            "items": {
+              "type": "string"
+            }
+          },
+          "assignee": {
+            "type": "string",
+            "description": "Nome do responsável, como aparece em people no projeto, ou o e-mail. Vazio tira o responsável."
+          },
+          "note": {
+            "type": "string",
+            "description": "Explica a mudança no histórico, como o resultado do reteste."
+          }
         }
+      },
+      "BugSummary": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "key": {
+            "type": "string",
+            "example": "APP-B7"
+          },
+          "title": {
+            "type": "string"
+          },
+          "severity": {
+            "type": "string",
+            "enum": [
+              "low",
+              "medium",
+              "high",
+              "critical"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "open",
+              "in_progress",
+              "resolved",
+              "closed",
+              "not_a_bug"
+            ]
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "found_version": {
+            "type": "string"
+          },
+          "fixed_version": {
+            "type": "string"
+          },
+          "assignee": {
+            "type": "string"
+          },
+          "case": {
+            "type": "string",
+            "example": "APP-12"
+          },
+          "execution_id": {
+            "type": "integer"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "url": {
+            "type": "string",
+            "description": "Endereço da tela."
+          }
+        }
+      },
+      "Attachment": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "filename": {
+            "type": "string"
+          },
+          "mime": {
+            "type": "string"
+          },
+          "size": {
+            "type": "integer"
+          },
+          "download": {
+            "type": "string",
+            "description": "Caminho para baixar com o mesmo token."
+          },
+          "markdown": {
+            "type": "string",
+            "description": "Só na documentação: o trecho que mostra a imagem no texto."
+          }
+        }
+      },
+      "BugDetail": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/BugSummary"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "description": {
+                "type": "string"
+              },
+              "steps": {
+                "type": "string"
+              },
+              "actual": {
+                "type": "string"
+              },
+              "expected": {
+                "type": "string"
+              },
+              "environment": {
+                "type": "string"
+              },
+              "external_link": {
+                "type": "string"
+              },
+              "attachments": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/Attachment"
+                }
+              },
+              "history": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "from": {
+                      "type": "string",
+                      "description": "Vazio no registro do bug."
+                    },
+                    "to": {
+                      "type": "string",
+                      "enum": [
+                        "open",
+                        "in_progress",
+                        "resolved",
+                        "closed",
+                        "not_a_bug"
+                      ]
+                    },
+                    "by": {
+                      "type": "string"
+                    },
+                    "via": {
+                      "type": "string",
+                      "description": "Nome do token, quando veio pela API."
+                    },
+                    "note": {
+                      "type": "string"
+                    },
+                    "at": {
+                      "type": "string",
+                      "format": "date-time"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      "Account": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "example": "Cliente com assinatura ativa"
+          },
+          "login": {
+            "type": "string"
+          },
+          "password": {
+            "type": "string"
+          },
+          "environment": {
+            "type": "string"
+          },
+          "notes": {
+            "type": "string"
+          }
+        }
+      },
+      "CaseInput": {
+        "type": "object",
+        "required": [
+          "title",
+          "steps"
+        ],
+        "properties": {
+          "suite": {
+            "type": "string",
+            "description": "Caminho da suíte, obrigatório ao criar. Os níveis que faltarem são criados.",
+            "example": "Produto / Cupom"
+          },
+          "title": {
+            "type": "string",
+            "example": "Aplicar cupom vencido"
+          },
+          "description": {
+            "type": "string",
+            "description": "O que o caso verifica."
+          },
+          "preconditions": {
+            "type": "string"
+          },
+          "test_data": {
+            "type": "string",
+            "description": "Valores usados, como cupons e pedidos."
+          },
+          "priority": {
+            "type": "string",
+            "enum": [
+              "low",
+              "medium",
+              "high",
+              "critical"
+            ],
+            "default": "medium"
+          },
+          "type": {
+            "type": "string",
+            "description": "Um dos case_types do projeto."
+          },
+          "automated": {
+            "type": "boolean"
+          },
+          "tags": {
+            "type": "array",
+            "description": "Use o nome do módulo.",
+            "items": {
+              "type": "string"
+            }
+          },
+          "accounts": {
+            "type": "array",
+            "description": "Nomes das contas de teste já cadastradas no projeto.",
+            "items": {
+              "type": "string"
+            }
+          },
+          "steps": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "action"
+              ],
+              "properties": {
+                "action": {
+                  "type": "string",
+                  "example": "Clicar em Aplicar"
+                },
+                "expected": {
+                  "type": "string",
+                  "example": "Mostra o desconto"
+                }
+              }
+            }
+          }
+        }
+      },
+      "CaseVersion": {
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "integer"
+          },
+          "title": {
+            "type": "string",
+            "example": "Aplicar cupom vencido"
+          },
+          "description": {
+            "type": "string",
+            "description": "O que o caso verifica."
+          },
+          "preconditions": {
+            "type": "string"
+          },
+          "test_data": {
+            "type": "string",
+            "description": "Valores usados, como cupons e pedidos."
+          },
+          "priority": {
+            "type": "string",
+            "enum": [
+              "low",
+              "medium",
+              "high",
+              "critical"
+            ],
+            "default": "medium"
+          },
+          "type": {
+            "type": "string",
+            "description": "Um dos case_types do projeto."
+          },
+          "automated": {
+            "type": "boolean"
+          },
+          "tags": {
+            "type": "array",
+            "description": "Use o nome do módulo.",
+            "items": {
+              "type": "string"
+            }
+          },
+          "accounts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Account"
+            },
+            "description": "Contas de teste com login e senha."
+          },
+          "steps": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "action"
+              ],
+              "properties": {
+                "action": {
+                  "type": "string",
+                  "example": "Clicar em Aplicar"
+                },
+                "expected": {
+                  "type": "string",
+                  "example": "Mostra o desconto"
+                }
+              }
+            }
+          }
+        }
+      },
+      "Case": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/CaseVersion"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "key": {
+                "type": "string",
+                "example": "APP-12"
+              },
+              "suite": {
+                "type": "string"
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "draft",
+                  "ready",
+                  "obsolete"
+                ]
+              },
+              "archived": {
+                "type": "boolean"
+              },
+              "url": {
+                "type": "string"
+              }
+            }
+          }
+        ]
+      },
+      "CaseSummary": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string",
+            "example": "APP-12"
+          },
+          "title": {
+            "type": "string"
+          },
+          "suite": {
+            "type": "string",
+            "example": "Produto / Cupom"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "draft",
+              "ready",
+              "obsolete"
+            ]
+          },
+          "priority": {
+            "type": "string",
+            "enum": [
+              "low",
+              "medium",
+              "high",
+              "critical"
+            ]
+          },
+          "type": {
+            "type": "string"
+          },
+          "automated": {
+            "type": "boolean"
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "RunRequest": {
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Se já existir uma run com este nome, ela é reaproveitada.",
+            "example": "Cupom 3.2"
+          },
+          "description": {
+            "type": "string"
+          },
+          "environment": {
+            "type": "string",
+            "example": "Staging"
+          },
+          "build": {
+            "type": "string",
+            "description": "Versão testada. Se mudar, abre outra execução.",
+            "example": "3.2.0"
+          },
+          "plan": {
+            "type": "string",
+            "description": "Traz os casos de um plano de teste."
+          },
+          "cases": {
+            "type": "array",
+            "description": "Traz estes casos.",
+            "items": {
+              "type": "string",
+              "example": "APP-12"
+            }
+          },
+          "suite": {
+            "type": "string",
+            "description": "Traz os casos de uma suíte e das que estão dentro dela.",
+            "example": "Produto / Cupom"
+          },
+          "tag": {
+            "type": "string",
+            "description": "Traz os casos com esta tag.",
+            "example": "cupom"
+          },
+          "new_execution": {
+            "type": "boolean",
+            "description": "Começa outra execução em vez de continuar a aberta."
+          }
+        }
+      },
+      "RunExecution": {
+        "type": "object",
+        "properties": {
+          "project": {
+            "type": "string"
+          },
+          "run": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "integer"
+              },
+              "name": {
+                "type": "string"
+              },
+              "environment": {
+                "type": "string"
+              },
+              "url": {
+                "type": "string"
+              }
+            }
+          },
+          "execution": {
+            "$ref": "#/components/schemas/Execution"
+          },
+          "results": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "case": {
+                  "type": "string",
+                  "example": "APP-12"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "priority": {
+                  "type": "string"
+                },
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "passed",
+                    "failed",
+                    "blocked",
+                    "skipped",
+                    "not_run"
+                  ]
+                },
+                "comment": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "ignored": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Só na resposta de quem abre a run: os casos que ficaram de fora por não existirem ou não terem versão pronta."
+          }
+        }
+      },
+      "DocSummary": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "path": {
+            "type": "string",
+            "example": "Checkout / Cupom de desconto"
+          },
+          "title": {
+            "type": "string"
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "As mesmas dos casos e bugs do módulo."
+          },
+          "version": {
+            "type": "integer",
+            "description": "Versão publicada. Zero: ainda não aprovada."
+          },
+          "pending": {
+            "type": "boolean",
+            "description": "Há uma proposta esperando aprovação."
+          },
+          "needs_review": {
+            "type": "boolean",
+            "description": "Ninguém confere a página há mais de seis meses."
+          },
+          "reviewed_at": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "url": {
+            "type": "string"
+          },
+          "link": {
+            "type": "string",
+            "description": "Endereço para usar em um link no texto de outra página."
+          },
+          "snippet": {
+            "type": "string",
+            "description": "Trecho encontrado, quando há q."
+          },
+          "body": {
+            "type": "string",
+            "description": "Texto em Markdown, com body=true."
+          },
+          "last_change": {
+            "$ref": "#/components/schemas/DocChangeMark"
+          }
+        }
+      },
+      "DocDetail": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/DocSummary"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "author": {
+                "type": "string"
+              },
+              "via": {
+                "type": "string",
+                "description": "Token que escreveu, ou vazio."
+              },
+              "archived": {
+                "type": "boolean"
+              },
+              "children": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "integer"
+                    },
+                    "path": {
+                      "type": "string"
+                    }
+                  }
+                }
+              },
+              "proposal": {
+                "type": "object",
+                "description": "A proposta que espera aprovação, se houver.",
+                "properties": {
+                  "body": {
+                    "type": "string"
+                  },
+                  "tags": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "note": {
+                    "type": "string"
+                  },
+                  "author": {
+                    "type": "string"
+                  },
+                  "via": {
+                    "type": "string"
+                  },
+                  "at": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "behavior": {
+                    "type": "boolean"
+                  },
+                  "system_version": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      "DocInput": {
+        "type": "object",
+        "required": [
+          "path",
+          "body"
+        ],
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "Lugar e título da página, separados por barra.",
+            "example": "Checkout / Cupom de desconto"
+          },
+          "body": {
+            "type": "string",
+            "description": "Texto em Markdown, sem repetir o título. Numere as regras, como RN-01."
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Sem este campo, ficam as tags atuais."
+          },
+          "note": {
+            "type": "string",
+            "description": "O que mudou e de onde veio, para quem vai aprovar."
+          },
+          "behavior": {
+            "type": "boolean",
+            "description": "O sistema passou a funcionar de outro jeito, e não só o texto mudou. Exige note, e a mudança entra na linha do tempo ao ser aprovada."
+          },
+          "system_version": {
+            "type": "string",
+            "maxLength": 60,
+            "description": "Com behavior, a versão do sistema em que a mudança passou a valer.",
+            "example": "3.2.0"
+          }
+        }
+      },
+      "DocChangeMark": {
+        "type": "object",
+        "nullable": true,
+        "description": "Última versão da página que registrou uma mudança no sistema. Nulo: nenhuma registrada.",
+        "properties": {
+          "version": {
+            "type": "integer",
+            "description": "Versão da página."
+          },
+          "system_version": {
+            "type": "string",
+            "description": "Versão do sistema em que a mudança passou a valer. Vazio: ninguém informou.",
+            "example": "3.2.0"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "DocRuleChange": {
+        "type": "object",
+        "description": "Regra de negócio que entrou, mudou ou saiu em relação à versão anterior.",
+        "properties": {
+          "code": {
+            "type": "string",
+            "example": "RN-02"
+          },
+          "change": {
+            "type": "string",
+            "enum": [
+              "added",
+              "changed",
+              "removed"
+            ]
+          },
+          "before": {
+            "type": "string",
+            "description": "Texto da regra antes. Vazio quando ela entrou."
+          },
+          "after": {
+            "type": "string",
+            "description": "Texto da regra depois. Vazio quando ela saiu."
+          }
+        }
+      },
+      "DocVersion": {
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "integer"
+          },
+          "title": {
+            "type": "string"
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "note": {
+            "type": "string",
+            "description": "O que mudou, nas palavras de quem publicou."
+          },
+          "behavior": {
+            "type": "boolean",
+            "description": "A versão registra uma mudança no sistema, e não só no texto."
+          },
+          "system_version": {
+            "type": "string",
+            "example": "3.2.0"
+          },
+          "author": {
+            "type": "string"
+          },
+          "via": {
+            "type": "string",
+            "description": "Nome do token, quando veio pela API."
+          },
+          "approved_by": {
+            "type": "string",
+            "description": "Quem aprovou, quando era uma proposta."
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "rules": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DocRuleChange"
+            }
+          },
+          "body": {
+            "type": "string",
+            "description": "Texto em Markdown. Na lista, só com body=true."
+          }
+        }
+      },
+      "DocChange": {
+        "type": "object",
+        "properties": {
+          "doc_id": {
+            "type": "integer"
+          },
+          "path": {
+            "type": "string",
+            "example": "Checkout / Cupom de desconto"
+          },
+          "url": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "description": "Versão da página que registrou a mudança."
+          },
+          "system_version": {
+            "type": "string",
+            "example": "3.2.0"
+          },
+          "note": {
+            "type": "string",
+            "example": "O cupom passou a valer por pedido"
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "author": {
+            "type": "string"
+          },
+          "via": {
+            "type": "string"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "rules": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DocRuleChange"
+            }
+          }
+        }
+      },
+      "DocRule": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "example": "RN-02"
+          },
+          "text": {
+            "type": "string",
+            "description": "O texto da regra, sem o código.",
+            "example": "O cupom vencido é recusado."
+          },
+          "tag": {
+            "type": "string",
+            "description": "A tag que liga um caso ou um bug à regra. Vazia quando a página não tem tag.",
+            "example": "cupom:rn-02"
+          },
+          "page": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "integer"
+              },
+              "path": {
+                "type": "string",
+                "example": "Checkout / Cupom"
+              },
+              "url": {
+                "type": "string"
+              }
+            }
+          },
+          "covered": {
+            "type": "boolean"
+          },
+          "ambiguous": {
+            "type": "boolean",
+            "description": "A tag leva também a uma regra de outra página, então os casos não contam para nenhuma das duas."
+          },
+          "cases": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "example": [
+              "APP-12"
+            ]
+          },
+          "open_bugs": {
+            "type": "integer"
+          }
+        }
+      },
+      "Permission": {
+        "type": "string",
+        "enum": [
+          "cases.manage",
+          "plans.create",
+          "plans.manage",
+          "runs.execute",
+          "bugs.create",
+          "bugs.manage",
+          "docs.write",
+          "reports.view",
+          "project.manage"
+        ],
+        "description": "O que o perfil da pessoa deixa fazer no projeto. Ver casos, planos, runs, bugs, documentação e contas de teste não exige permissão. \"cases.manage\" cria e edita casos; \"plans.create\" cria planos e edita os próprios, e \"plans.manage\", qualquer um; \"runs.execute\" cria runs e registra resultados; \"bugs.create\" registra bugs e edita os próprios, e \"bugs.manage\", qualquer um; \"docs.write\" propõe e escreve páginas; \"reports.view\" abre os relatórios; \"project.manage\" cuida do projeto."
       }
     }
   },
@@ -133,12 +1367,35 @@
     "/me": {
       "get": {
         "summary": "Confere a qual usuário o token pertence",
-        "description": "Use para validar a configuração do pipeline.",
+        "description": "Use para validar a configuração.",
         "responses": {
-          "200": { "description": "Usuário do token" },
+          "200": {
+            "description": "Usuário do token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "integer"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "email": {
+                      "type": "string"
+                    },
+                    "root": {
+                      "type": "boolean",
+                      "description": "Administra a instalação e pode tudo em todos os projetos."
+                    }
+                  }
+                }
+              }
+            }
+          },
           "401": {
-            "description": "Token ausente, inválido ou revogado",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+            "$ref": "#/components/responses/Unauthorized"
           }
         }
       }
@@ -146,48 +1403,345 @@
     "/projects": {
       "get": {
         "summary": "Lista os projetos que o token enxerga",
-        "responses": { "200": { "description": "Projetos visíveis" } }
+        "responses": {
+          "200": {
+            "description": "Projetos visíveis, com o que a pessoa pode fazer em cada um",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "projects": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "key": {
+                            "type": "string",
+                            "example": "APP"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "description": {
+                            "type": "string"
+                          },
+                          "profile": {
+                            "type": "string",
+                            "description": "Perfil da pessoa no projeto. \"Root\" pode tudo.",
+                            "example": "QA"
+                          },
+                          "permissions": {
+                            "type": "array",
+                            "items": {
+                              "$ref": "#/components/schemas/Permission"
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        }
       }
     },
-    "/projects/{projectKey}/results": {
-      "post": {
-        "summary": "Envia resultados de testes automatizados",
-        "description": "Reaproveita a run pelo nome e a execução aberta, então o pipeline manda sempre o mesmo corpo. Casos desconhecidos voltam em \"ignored\" em vez de derrubar a rodada.",
+    "/attachments/{attachmentID}": {
+      "get": {
+        "summary": "Baixa uma evidência",
+        "parameters": [
+          {
+            "name": "attachmentID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            },
+            "description": "Anexo, do campo download."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "O arquivo",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      }
+    },
+    "/projects/{projectKey}": {
+      "get": {
+        "summary": "Resume o projeto",
+        "description": "Suítes, tags, tipos de caso, versões, pessoas e planos, e o que a pessoa pode fazer no projeto. É por onde começar.",
         "parameters": [
           {
             "name": "projectKey",
             "in": "path",
             "required": true,
-            "schema": { "type": "string" },
+            "schema": {
+              "type": "string"
+            },
             "description": "Prefixo do projeto, como APP.",
             "example": "APP"
           }
         ],
-        "requestBody": {
-          "required": true,
-          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ResultsRequest" } } }
-        },
         "responses": {
           "200": {
-            "description": "Resultados gravados",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ResultsResponse" } } }
+            "description": "Resumo do projeto",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "key": {
+                      "type": "string",
+                      "example": "APP"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "description": {
+                      "type": "string"
+                    },
+                    "profile": {
+                      "type": "string",
+                      "description": "Perfil da pessoa no projeto. \"Root\" pode tudo.",
+                      "example": "QA"
+                    },
+                    "permissions": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Permission"
+                      }
+                    },
+                    "url": {
+                      "type": "string",
+                      "description": "Endereço do projeto na interface."
+                    },
+                    "suites": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "path": {
+                            "type": "string",
+                            "description": "Caminho da suíte, como \"Checkout / Cupom\".",
+                            "example": "Checkout / Cupom"
+                          },
+                          "cases": {
+                            "type": "integer",
+                            "description": "Casos que estão direto nela, sem contar os das suítes de dentro."
+                          }
+                        }
+                      }
+                    },
+                    "tags": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "case_types": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "versions": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "people": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "description": "Quem pode ser responsável por um bug."
+                    },
+                    "plans": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "name": {
+                            "type": "string"
+                          },
+                          "description": {
+                            "type": "string"
+                          },
+                          "cases": {
+                            "type": "integer"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
           },
-          "403": { "description": "O token não pode escrever neste projeto" },
-          "404": { "description": "Projeto não encontrado" },
-          "422": { "description": "Corpo inválido ou run sem casos" }
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
         }
       }
     },
-    "/projects/{projectKey}/bugs": {
-      "post": {
-        "summary": "Registra um ou vários bugs",
-        "description": "Aceite um bug direto no corpo ou uma lista em \"bugs\".",
+    "/projects/{projectKey}/accounts": {
+      "get": {
+        "summary": "Lista as contas de teste com as senhas",
+        "description": "Para entrar no sistema testado.",
         "parameters": [
           {
             "name": "projectKey",
             "in": "path",
             "required": true,
-            "schema": { "type": "string" },
+            "schema": {
+              "type": "string"
+            },
+            "description": "Prefixo do projeto, como APP.",
+            "example": "APP"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Contas de teste",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "accounts": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Account"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      }
+    },
+    "/projects/{projectKey}/docs": {
+      "get": {
+        "summary": "Lê a documentação do projeto",
+        "description": "As páginas descrevem módulos, fluxos e regras de negócio, na ordem da árvore. Uma página com version 0 ainda não foi aprovada, e o texto dela só aparece na proposta.",
+        "parameters": [
+          {
+            "name": "projectKey",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Prefixo do projeto, como APP.",
+            "example": "APP"
+          },
+          {
+            "name": "path",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Caminho da página, com as que estão dentro dela, como \"Checkout / Cupom\"."
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Palavras no título, no texto ou nas tags. Traz só páginas publicadas."
+          },
+          {
+            "name": "tag",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Tag."
+          },
+          {
+            "name": "body",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            },
+            "description": "Com true, traz também os textos em Markdown."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Páginas",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "docs": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/DocSummary"
+                      }
+                    },
+                    "total": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      },
+      "post": {
+        "summary": "Propõe textos para a documentação",
+        "description": "Uma página no corpo ou uma lista em \"docs\". Nada é publicado: cada texto vira uma proposta, que uma pessoa compara e aprova na tela. As páginas do caminho que faltarem são criadas. Um texto igual ao publicado volta como \"unchanged\". Mandar de novo troca a sua proposta anterior. Se um tiver problema, nenhum entra.",
+        "parameters": [
+          {
+            "name": "projectKey",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Prefixo do projeto, como APP.",
             "example": "APP"
           }
         ],
@@ -197,11 +1751,18 @@
             "application/json": {
               "schema": {
                 "oneOf": [
-                  { "$ref": "#/components/schemas/Bug" },
+                  {
+                    "$ref": "#/components/schemas/DocInput"
+                  },
                   {
                     "type": "object",
                     "properties": {
-                      "bugs": { "type": "array", "items": { "$ref": "#/components/schemas/Bug" } }
+                      "docs": {
+                        "type": "array",
+                        "items": {
+                          "$ref": "#/components/schemas/DocInput"
+                        }
+                      }
                     }
                   }
                 ]
@@ -210,8 +1771,1057 @@
           }
         },
         "responses": {
-          "201": { "description": "Bugs criados" },
-          "422": { "description": "Corpo inválido" }
+          "201": {
+            "description": "Propostas recebidas",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "docs": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "integer"
+                          },
+                          "path": {
+                            "type": "string"
+                          },
+                          "status": {
+                            "type": "string",
+                            "enum": [
+                              "proposed",
+                              "unchanged"
+                            ]
+                          },
+                          "url": {
+                            "type": "string"
+                          },
+                          "link": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    },
+                    "proposed": {
+                      "type": "integer"
+                    },
+                    "unchanged": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidBody"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "description": "Corpo inválido, ou a página já tem uma proposta de outra pessoa",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{projectKey}/docs/export.zip": {
+      "get": {
+        "summary": "Baixa a documentação em arquivos .md",
+        "description": "Uma pasta por página que tem outras dentro, um README.md com o índice e as imagens usadas. Os links entre páginas apontam para os arquivos.",
+        "parameters": [
+          {
+            "name": "projectKey",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Prefixo do projeto, como APP.",
+            "example": "APP"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Arquivo .zip",
+            "content": {
+              "application/zip": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      }
+    },
+    "/projects/{projectKey}/docs/attachments": {
+      "post": {
+        "summary": "Envia uma imagem para a documentação",
+        "description": "Envie no campo \"file\". A resposta traz em \"markdown\" o trecho pronto para colar no texto da página.",
+        "parameters": [
+          {
+            "name": "projectKey",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Prefixo do projeto, como APP.",
+            "example": "APP"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "file"
+                ],
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "format": "binary"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Imagem guardada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Attachment"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidBody"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "413": {
+            "$ref": "#/components/responses/TooLarge"
+          },
+          "422": {
+            "$ref": "#/components/responses/Invalid"
+          }
+        }
+      }
+    },
+    "/projects/{projectKey}/docs/changes": {
+      "get": {
+        "summary": "Linha do tempo das mudanças no sistema",
+        "description": "As mudanças no sistema registradas na documentação, da mais nova para a mais antiga, com as regras de negócio que cada uma alterou. Consulte antes de abrir um bug por um comportamento diferente do documentado: ele pode ter mudado de propósito.",
+        "parameters": [
+          {
+            "name": "projectKey",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Prefixo do projeto, como APP.",
+            "example": "APP"
+          },
+          {
+            "name": "tag",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Só as mudanças de páginas com esta tag."
+          },
+          {
+            "name": "path",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Só as de uma página e das que estão dentro dela."
+          },
+          {
+            "name": "system_version",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Só as que passaram a valer nesta versão do sistema."
+          },
+          {
+            "name": "since",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "A partir desta data, como 2026-12-01."
+          },
+          {
+            "name": "until",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Até esta data, inclusive."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Mudanças",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "changes": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/DocChange"
+                      }
+                    },
+                    "total": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "description": "Data inválida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{projectKey}/docs/rules": {
+      "get": {
+        "summary": "Cobertura das regras de negócio",
+        "description": "As regras numeradas da documentação aprovada, com os casos ativos que testam cada uma. Um caso testa uma regra quando tem a tag dela, como cupom:rn-02. Use covered=false para saber o que falta testar e crie cada caso com a tag que vem na resposta.",
+        "parameters": [
+          {
+            "name": "projectKey",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Prefixo do projeto, como APP.",
+            "example": "APP"
+          },
+          {
+            "name": "tag",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Só as regras das páginas com esta tag."
+          },
+          {
+            "name": "covered",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            },
+            "description": "false traz só as regras sem caso de teste, e true, só as que têm. total e covered continuam contando todas."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Regras, na ordem da documentação",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "rules": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/DocRule"
+                      }
+                    },
+                    "total": {
+                      "type": "integer",
+                      "description": "Quantas regras a documentação tem."
+                    },
+                    "covered": {
+                      "type": "integer",
+                      "description": "Quantas delas têm ao menos um caso."
+                    },
+                    "unknown_tags": {
+                      "type": "array",
+                      "description": "Tags de regra usadas em casos e que não levam a nenhuma: a regra saiu do texto, mudou de número ou a tag foi escrita errada.",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "tag": {
+                            "type": "string",
+                            "example": "cupom:rn-09"
+                          },
+                          "cases": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            },
+                            "example": [
+                              "APP-14"
+                            ]
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      }
+    },
+    "/projects/{projectKey}/docs/{docID}": {
+      "get": {
+        "summary": "Lê uma página da documentação",
+        "parameters": [
+          {
+            "name": "projectKey",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Prefixo do projeto, como APP.",
+            "example": "APP"
+          },
+          {
+            "name": "docID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            },
+            "description": "Identificador da página."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Página",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      }
+    },
+    "/projects/{projectKey}/docs/{docID}/versions": {
+      "get": {
+        "summary": "Lista as versões publicadas de uma página",
+        "description": "Da mais nova para a mais antiga, com o que cada uma mudou nas regras de negócio.",
+        "parameters": [
+          {
+            "name": "projectKey",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Prefixo do projeto, como APP.",
+            "example": "APP"
+          },
+          {
+            "name": "docID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            },
+            "description": "Identificador da página."
+          },
+          {
+            "name": "body",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            },
+            "description": "Traz também o texto de cada versão."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Versões",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "versions": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/DocVersion"
+                      }
+                    },
+                    "total": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      }
+    },
+    "/projects/{projectKey}/docs/{docID}/versions/{number}": {
+      "get": {
+        "summary": "Lê uma versão antiga de uma página",
+        "description": "O texto como estava naquela versão, para comparar o que o sistema fazia com o que ele faz hoje.",
+        "parameters": [
+          {
+            "name": "projectKey",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Prefixo do projeto, como APP.",
+            "example": "APP"
+          },
+          {
+            "name": "docID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            },
+            "description": "Identificador da página."
+          },
+          {
+            "name": "number",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            },
+            "description": "Número da versão."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Versão",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocVersion"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      }
+    },
+    "/projects/{projectKey}/cases": {
+      "get": {
+        "summary": "Procura casos de teste",
+        "description": "Sem os passos. Confira aqui o que já existe antes de criar.",
+        "parameters": [
+          {
+            "name": "projectKey",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Prefixo do projeto, como APP.",
+            "example": "APP"
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Título ou identificador."
+          },
+          {
+            "name": "suite",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Caminho da suíte, com as que estão dentro dela."
+          },
+          {
+            "name": "tag",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Tag."
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "draft",
+                "ready",
+                "obsolete"
+              ]
+            },
+            "description": "Situação."
+          },
+          {
+            "name": "priority",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "low",
+                "medium",
+                "high",
+                "critical"
+              ]
+            },
+            "description": "Prioridade."
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer"
+            },
+            "description": "Página, com 200 casos cada."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Casos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "cases": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/CaseSummary"
+                      }
+                    },
+                    "total": {
+                      "type": "integer",
+                      "description": "Quantos casos o filtro encontrou, somando todas as páginas."
+                    },
+                    "page": {
+                      "type": "integer"
+                    },
+                    "pages": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "description": "Filtro inválido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Cria casos de teste em rascunho",
+        "description": "Um caso no corpo ou uma lista em \"cases\". Se um tiver problema, nenhum entra. Um título que já existe na suíte não é criado de novo: volta com \"existing\". Aprovar o rascunho é decisão de uma pessoa, na tela.",
+        "parameters": [
+          {
+            "name": "projectKey",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Prefixo do projeto, como APP.",
+            "example": "APP"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/CaseInput"
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "cases": {
+                        "type": "array",
+                        "items": {
+                          "$ref": "#/components/schemas/CaseInput"
+                        }
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Casos criados",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "cases": {
+                      "type": "array",
+                      "description": "Na mesma ordem do pedido.",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "key": {
+                            "type": "string",
+                            "example": "APP-12"
+                          },
+                          "title": {
+                            "type": "string"
+                          },
+                          "status": {
+                            "type": "string",
+                            "enum": [
+                              "draft",
+                              "ready",
+                              "obsolete"
+                            ]
+                          },
+                          "url": {
+                            "type": "string",
+                            "description": "Endereço da tela."
+                          },
+                          "existing": {
+                            "type": "boolean",
+                            "description": "Já havia um caso com este título na suíte, e ele ficou como estava."
+                          }
+                        }
+                      }
+                    },
+                    "created": {
+                      "type": "integer",
+                      "description": "Quantos são novos."
+                    },
+                    "existing": {
+                      "type": "integer",
+                      "description": "Quantos já existiam."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidBody"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/Invalid"
+          }
+        }
+      }
+    },
+    "/projects/{projectKey}/cases/{caseKey}": {
+      "get": {
+        "summary": "Lê um caso com passos, dados e contas",
+        "parameters": [
+          {
+            "name": "projectKey",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Prefixo do projeto, como APP.",
+            "example": "APP"
+          },
+          {
+            "name": "caseKey",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Identificador do caso.",
+            "example": "APP-12"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Caso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Case"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      },
+      "put": {
+        "summary": "Troca o conteúdo de um caso",
+        "description": "Envie o caso completo. A versão pronta fica como está: a mudança vira um rascunho para alguém aprovar. Sem \"suite\", o caso fica onde está.",
+        "parameters": [
+          {
+            "name": "projectKey",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Prefixo do projeto, como APP.",
+            "example": "APP"
+          },
+          {
+            "name": "caseKey",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Identificador do caso.",
+            "example": "APP-12"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CaseInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Caso em rascunho",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Case"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidBody"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/Invalid"
+          }
+        }
+      }
+    },
+    "/projects/{projectKey}/results": {
+      "post": {
+        "summary": "Envia resultados de testes automatizados",
+        "description": "Reaproveita a run pelo nome e a execução aberta, então o pipeline manda sempre o mesmo corpo. Sem \"plan\", os casos enviados entram na run sozinhos. Casos desconhecidos voltam em \"ignored\" em vez de derrubar a rodada.",
+        "parameters": [
+          {
+            "name": "projectKey",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Prefixo do projeto, como APP.",
+            "example": "APP"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResultsRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Resultados gravados",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResultsResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidBody"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "description": "Corpo inválido ou run sem casos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{projectKey}/runs": {
+      "get": {
+        "summary": "Lista as runs ativas",
+        "description": "As 50 mais recentes, com a última execução de cada uma.",
+        "parameters": [
+          {
+            "name": "projectKey",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Prefixo do projeto, como APP.",
+            "example": "APP"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Runs",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "runs": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "name": {
+                            "type": "string"
+                          },
+                          "description": {
+                            "type": "string"
+                          },
+                          "environment": {
+                            "type": "string"
+                          },
+                          "build": {
+                            "type": "string",
+                            "example": "3.2.0"
+                          },
+                          "cases": {
+                            "type": "integer",
+                            "description": "Quantos casos a run tem."
+                          },
+                          "url": {
+                            "type": "string",
+                            "description": "Endereço da tela."
+                          },
+                          "execution": {
+                            "allOf": [
+                              {
+                                "$ref": "#/components/schemas/Execution"
+                              }
+                            ],
+                            "description": "A mais recente. Não vem se a run ainda não foi executada."
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      },
+      "post": {
+        "summary": "Abre uma run para executar caso a caso",
+        "description": "Cria a run ou reaproveita a de mesmo nome e devolve a execução com os casos. Escolha os casos por plano, lista, suíte ou tag. Só entram casos com versão pronta: os demais voltam em \"ignored\".",
+        "parameters": [
+          {
+            "name": "projectKey",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Prefixo do projeto, como APP.",
+            "example": "APP"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RunRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Execução aberta",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunExecution"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidBody"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/Invalid"
+          }
         }
       }
     },
@@ -219,12 +2829,806 @@
       "get": {
         "summary": "Consulta o andamento de uma execução",
         "parameters": [
-          { "name": "projectKey", "in": "path", "required": true, "schema": { "type": "string" }, "example": "APP" },
-          { "name": "executionID", "in": "path", "required": true, "schema": { "type": "integer" } }
+          {
+            "name": "projectKey",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Prefixo do projeto, como APP.",
+            "example": "APP"
+          },
+          {
+            "name": "executionID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            },
+            "description": "Execução, devolvida ao abrir a run."
+          }
         ],
         "responses": {
-          "200": { "description": "Execução com os resultados por caso" },
-          "404": { "description": "Execução não encontrada" }
+          "200": {
+            "description": "Execução com os resultados por caso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunExecution"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      }
+    },
+    "/projects/{projectKey}/executions/{executionID}/close": {
+      "post": {
+        "summary": "Encerra a execução",
+        "description": "Depois disso os resultados não mudam, e os webhooks são avisados.",
+        "parameters": [
+          {
+            "name": "projectKey",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Prefixo do projeto, como APP.",
+            "example": "APP"
+          },
+          {
+            "name": "executionID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            },
+            "description": "Execução, devolvida ao abrir a run."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Execução encerrada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunExecution"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/ExecutionClosed"
+          }
+        }
+      }
+    },
+    "/projects/{projectKey}/executions/{executionID}/cases/{caseKey}": {
+      "get": {
+        "summary": "Lê um caso da execução",
+        "description": "Na versão fixada na run, com o resultado já registrado e os bugs abertos para o caso, para não registrar o mesmo de novo.",
+        "parameters": [
+          {
+            "name": "projectKey",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Prefixo do projeto, como APP.",
+            "example": "APP"
+          },
+          {
+            "name": "executionID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            },
+            "description": "Execução, devolvida ao abrir a run."
+          },
+          {
+            "name": "caseKey",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Identificador do caso.",
+            "example": "APP-12"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Caso e resultado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/CaseVersion"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "key": {
+                          "type": "string",
+                          "example": "APP-12"
+                        },
+                        "result": {
+                          "type": "object",
+                          "properties": {
+                            "status": {
+                              "type": "string",
+                              "enum": [
+                                "passed",
+                                "failed",
+                                "blocked",
+                                "skipped",
+                                "not_run"
+                              ]
+                            },
+                            "comment": {
+                              "type": "string"
+                            },
+                            "steps": {
+                              "type": "array",
+                              "description": "Resultado de cada passo, na ordem do caso.",
+                              "items": {
+                                "type": "string",
+                                "enum": [
+                                  "passed",
+                                  "failed",
+                                  "blocked",
+                                  "skipped",
+                                  "not_run"
+                                ]
+                              }
+                            },
+                            "attachments": {
+                              "type": "array",
+                              "items": {
+                                "$ref": "#/components/schemas/Attachment"
+                              }
+                            }
+                          }
+                        },
+                        "bugs": {
+                          "type": "array",
+                          "description": "Bugs já registrados para o caso.",
+                          "items": {
+                            "$ref": "#/components/schemas/BugSummary"
+                          }
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      },
+      "put": {
+        "summary": "Registra o resultado de um caso",
+        "parameters": [
+          {
+            "name": "projectKey",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Prefixo do projeto, como APP.",
+            "example": "APP"
+          },
+          {
+            "name": "executionID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            },
+            "description": "Execução, devolvida ao abrir a run."
+          },
+          {
+            "name": "caseKey",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Identificador do caso.",
+            "example": "APP-12"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "status"
+                ],
+                "properties": {
+                  "status": {
+                    "type": "string",
+                    "enum": [
+                      "passed",
+                      "failed",
+                      "blocked",
+                      "skipped",
+                      "not_run"
+                    ]
+                  },
+                  "comment": {
+                    "type": "string",
+                    "description": "O que aconteceu."
+                  },
+                  "steps": {
+                    "type": "array",
+                    "description": "Resultado de cada passo, na ordem do caso.",
+                    "items": {
+                      "type": "string",
+                      "enum": [
+                        "passed",
+                        "failed",
+                        "blocked",
+                        "skipped",
+                        "not_run"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Resultado registrado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "case": {
+                      "type": "string",
+                      "example": "APP-12"
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "passed",
+                        "failed",
+                        "blocked",
+                        "skipped",
+                        "not_run"
+                      ]
+                    },
+                    "execution": {
+                      "$ref": "#/components/schemas/Execution"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidBody"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/ExecutionClosed"
+          },
+          "422": {
+            "$ref": "#/components/responses/Invalid"
+          }
+        }
+      }
+    },
+    "/projects/{projectKey}/executions/{executionID}/cases/{caseKey}/attachments": {
+      "post": {
+        "summary": "Anexa uma evidência ao resultado",
+        "description": "Envie no campo \"file\", como faz o curl -F \"file=@gravacao.mp4\". Um arquivo por chamada, até 100 MB.",
+        "parameters": [
+          {
+            "name": "projectKey",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Prefixo do projeto, como APP.",
+            "example": "APP"
+          },
+          {
+            "name": "executionID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            },
+            "description": "Execução, devolvida ao abrir a run."
+          },
+          {
+            "name": "caseKey",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Identificador do caso.",
+            "example": "APP-12"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "file"
+                ],
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "format": "binary"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Arquivo anexado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Attachment"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidBody"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/ExecutionClosed"
+          },
+          "413": {
+            "$ref": "#/components/responses/TooLarge"
+          },
+          "422": {
+            "$ref": "#/components/responses/Invalid"
+          }
+        }
+      }
+    },
+    "/projects/{projectKey}/bugs": {
+      "get": {
+        "summary": "Procura bugs",
+        "description": "Para retestar, use status=resolved.",
+        "parameters": [
+          {
+            "name": "projectKey",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Prefixo do projeto, como APP.",
+            "example": "APP"
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Título, descrição ou identificador."
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "open",
+                "in_progress",
+                "resolved",
+                "closed",
+                "not_a_bug"
+              ]
+            },
+            "description": "Situação."
+          },
+          {
+            "name": "severity",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "low",
+                "medium",
+                "high",
+                "critical"
+              ]
+            },
+            "description": "Gravidade."
+          },
+          {
+            "name": "tag",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Tag."
+          },
+          {
+            "name": "version",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Versão em que apareceu ou foi corrigido."
+          },
+          {
+            "name": "case",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Caso relacionado, como APP-12."
+          },
+          {
+            "name": "execution_id",
+            "in": "query",
+            "schema": {
+              "type": "integer"
+            },
+            "description": "Execução em que apareceu."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Bugs",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "bugs": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/BugSummary"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "description": "Filtro inválido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Registra um ou vários bugs",
+        "description": "Um bug no corpo ou uma lista em \"bugs\". Se um tiver problema, nenhum entra. Informe \"case\" e \"execution_id\" para ligar o bug ao teste que falhou.",
+        "parameters": [
+          {
+            "name": "projectKey",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Prefixo do projeto, como APP.",
+            "example": "APP"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/Bug"
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "bugs": {
+                        "type": "array",
+                        "items": {
+                          "$ref": "#/components/schemas/Bug"
+                        }
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Bugs criados",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "bugs": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/BugSummary"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidBody"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/Invalid"
+          }
+        }
+      }
+    },
+    "/projects/{projectKey}/bugs/{bugKey}": {
+      "get": {
+        "summary": "Lê um bug com evidências e histórico",
+        "parameters": [
+          {
+            "name": "projectKey",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Prefixo do projeto, como APP.",
+            "example": "APP"
+          },
+          {
+            "name": "bugKey",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Identificador do bug.",
+            "example": "APP-B7"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Bug",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BugDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      },
+      "patch": {
+        "summary": "Altera um bug",
+        "description": "Só os campos enviados mudam. Para o reteste, mande \"status\" e \"note\". Sem \"bugs.manage\", a pessoa edita só os bugs que registrou e marca como \"resolved\" os que estão com ela.",
+        "parameters": [
+          {
+            "name": "projectKey",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Prefixo do projeto, como APP.",
+            "example": "APP"
+          },
+          {
+            "name": "bugKey",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Identificador do bug.",
+            "example": "APP-B7"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BugPatch"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Bug alterado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BugDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidBody"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/Invalid"
+          }
+        }
+      }
+    },
+    "/projects/{projectKey}/bugs/{bugKey}/attachments": {
+      "post": {
+        "summary": "Anexa uma evidência a um bug",
+        "description": "Envie no campo \"file\", como faz o curl -F \"file=@gravacao.mp4\". Um arquivo por chamada, até 100 MB.",
+        "parameters": [
+          {
+            "name": "projectKey",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Prefixo do projeto, como APP.",
+            "example": "APP"
+          },
+          {
+            "name": "bugKey",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Identificador do bug.",
+            "example": "APP-B7"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "file"
+                ],
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "format": "binary"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Arquivo anexado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Attachment"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidBody"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "413": {
+            "$ref": "#/components/responses/TooLarge"
+          },
+          "422": {
+            "$ref": "#/components/responses/Invalid"
+          }
         }
       }
     }

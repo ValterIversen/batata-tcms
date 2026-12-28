@@ -20,7 +20,7 @@ func (s *Server) handleOrganizationForm(w http.ResponseWriter, r *http.Request) 
 		"locale":          p.Org.DefaultLocale,
 	})
 
-	s.render(w, r, view.OrganizationPage(p, form))
+	s.render(w, r, view.OrganizationPage(p, form, s.svc.CanSendCodes()))
 }
 
 func (s *Server) handleOrganizationSubmit(w http.ResponseWriter, r *http.Request) {
@@ -35,7 +35,7 @@ func (s *Server) handleOrganizationSubmit(w http.ResponseWriter, r *http.Request
 	logo, mime, err := uploadedImage(r, "logo")
 	if err != nil {
 		form.Errors["logo"] = "err.logo_format"
-		s.render(w, r, view.OrganizationPage(p, form))
+		s.render(w, r, view.OrganizationPage(p, form, s.svc.CanSendCodes()))
 		return
 	}
 
@@ -50,7 +50,7 @@ func (s *Server) handleOrganizationSubmit(w http.ResponseWriter, r *http.Request
 	}); err != nil {
 		var verr *domain.ValidationError
 		if errors.As(err, &verr) {
-			s.render(w, r, view.OrganizationPage(p, form.WithValidation(err)))
+			s.render(w, r, view.OrganizationPage(p, form.WithValidation(err), s.svc.CanSendCodes()))
 			return
 		}
 		s.fail(w, r, err)
@@ -71,21 +71,34 @@ func (s *Server) handleAccountForm(w http.ResponseWriter, r *http.Request) {
 		"theme":  p.User.Theme,
 	})
 
-	s.render(w, r, view.AccountPage(p, form))
+	s.render(w, r, view.AccountPage(p, form, s.svc.CanSendCodes()))
 }
 
 func (s *Server) handleAccountSubmit(w http.ResponseWriter, r *http.Request) {
 	p := s.page(w, r)
 	form := view.FormFrom(formValues(r, "name", "email", "locale", "theme"))
 
-	if _, err := s.svc.UpdateProfile(r.Context(), *p.User, p.User.ID,
-		form.Value("name"), form.Value("email"), form.Value("locale"), form.Value("theme")); err != nil {
+	user, err := s.svc.UpdateUser(r.Context(), *p.User, p.User.ID, service.UserInput{
+		Name:     form.Value("name"),
+		Email:    form.Value("email"),
+		Locale:   form.Value("locale"),
+		Theme:    form.Value("theme"),
+		Password: r.FormValue("current_password"),
+	})
+	if err != nil {
 		var verr *domain.ValidationError
 		if errors.As(err, &verr) {
-			s.render(w, r, view.AccountPage(p, form.WithValidation(err)))
+			s.render(w, r, view.AccountPage(p, form.WithValidation(err), s.svc.CanSendCodes()))
 			return
 		}
 		s.fail(w, r, err)
+		return
+	}
+
+	// O e-mail mudou e a segunda etapa foi desligada: já começa a ligá-la de novo,
+	// com um código para o endereço novo.
+	if p.User.TwoFactor && !user.TwoFactor && s.svc.CanSendCodes() {
+		s.startTwoFactor(w, r, user, "twofactor.new_email")
 		return
 	}
 

@@ -3,6 +3,7 @@ package view
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -91,7 +92,7 @@ func errorText(p Page, status int) string {
 
 func statusKey(status int) string {
 	switch status {
-	case 403, 404:
+	case 400, 403, 404:
 		return statusText(status)
 	default:
 		return "500"
@@ -180,6 +181,15 @@ func quoteJS(value string) string {
 	encoded, err := json.Marshal(value)
 	if err != nil {
 		return "''"
+	}
+	return string(encoded)
+}
+
+// toJSON leva dados do servidor para um script da página, num atributo data-.
+func toJSON(value any) string {
+	encoded, err := json.Marshal(value)
+	if err != nil {
+		return "null"
 	}
 	return string(encoded)
 }
@@ -350,11 +360,11 @@ func barStyle(part, total int) templ.SafeCSS {
 func resultBadgeClass(status domain.ResultStatus) string {
 	switch status {
 	case domain.ResultPassed:
-		return "bg-accent/15 text-accent"
+		return "bg-accent/15 text-accent-text"
 	case domain.ResultFailed:
 		return "bg-danger/10 text-danger"
 	case domain.ResultBlocked:
-		return "bg-brand/15 text-brand"
+		return "bg-brand/15 text-brand-text"
 	case domain.ResultSkipped:
 		return "bg-surface-3 text-muted"
 	default:
@@ -461,7 +471,36 @@ func indentStyle(depth int) templ.SafeCSS {
 
 func countLabel(n int) string { return strconv.Itoa(n) }
 
+func boolJS(v bool) string { return strconv.FormatBool(v) }
+
+// suitePanelJS abre o menu único das suítes junto do botão clicado. Perto do
+// fim da tela, o menu abre para cima.
+const suitePanelJS = `{
+	menu: null,
+	openSuiteMenu(el) {
+		if (this.menu && this.menu.id === el.dataset.id) { this.menu = null; return }
+		const r = el.getBoundingClientRect()
+		this.menu = {
+			id: el.dataset.id, name: el.dataset.name,
+			archived: !!el.dataset.archived, deletable: !!el.dataset.deletable,
+			top: r.bottom + 240 > window.innerHeight ? Math.max(8, r.top - 244) : r.bottom + 4,
+			left: Math.max(8, r.right - 256),
+		}
+		this.$nextTick(() => this.$refs.suiteMenu.querySelector('input[type=text]')?.focus())
+	},
+}`
+
 // hasFilters diz se algum filtro está ativo, para mostrar o botão de limpar.
+// tagOptions são as tags de um filtro. As de regra ficam de fora, porque são
+// muitas, menos quando foi por uma delas que a pessoa chegou à lista.
+func tagOptions(tags []string, selected string) []string {
+	options := domain.ModuleTags(tags)
+	if domain.IsRuleTag(selected) {
+		options = append(slices.Clone(options), selected)
+	}
+	return options
+}
+
 func hasFilters(filter domain.CaseFilter) bool {
 	return filter.Query != "" || filter.Status != "" || filter.Priority != "" ||
 		filter.TypeID != 0 || filter.Tag != "" || filter.IncludeArchived
@@ -490,4 +529,13 @@ func newBugFromResultURL(projectID, executionID, caseID int64) string {
 	return bugsURL(projectID, "new") +
 		"?execution=" + strconv.FormatInt(executionID, 10) +
 		"&case=" + strconv.FormatInt(caseID, 10)
+}
+
+// assigneeNames lista os responsáveis da run em uma linha.
+func assigneeNames(assignees []domain.Assignee) string {
+	names := make([]string, 0, len(assignees))
+	for _, assignee := range assignees {
+		names = append(names, assignee.Name)
+	}
+	return strings.Join(names, ", ")
 }

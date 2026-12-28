@@ -25,7 +25,31 @@ func (s *Store) GetRun(ctx context.Context, id int64) (domain.Run, error) {
 	}
 	run.CaseCount = int(count)
 
+	assignees, err := s.q.ListRunAssignees(ctx, id)
+	if err != nil {
+		return domain.Run{}, translate(err)
+	}
+	for _, assignee := range assignees {
+		run.Assignees = append(run.Assignees, domain.Assignee{ID: assignee.ID, Name: assignee.Name})
+	}
+
 	return run, nil
+}
+
+// SetRunAssignees troca a lista de responsáveis da run.
+func (s *Store) SetRunAssignees(ctx context.Context, runID int64, userIDs []int64) error {
+	return s.inTx(ctx, func(tx *sql.Tx) error {
+		q := s.q.WithTx(tx)
+		if err := q.DeleteRunAssignees(ctx, runID); err != nil {
+			return err
+		}
+		for _, userID := range userIDs {
+			if err := q.AddRunAssignee(ctx, sqlcgen.AddRunAssigneeParams{RunID: runID, UserID: userID}); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
 }
 
 func (s *Store) ListRuns(ctx context.Context, projectID int64, includeArchived bool) ([]domain.Run, error) {
@@ -121,6 +145,42 @@ func (s *Store) AddRunCase(ctx context.Context, runID, caseID, versionID int64) 
 	}))
 }
 
+// PinnedCase é um caso com a versão que vai valer na run.
+type PinnedCase struct {
+	CaseID    int64
+	VersionID int64
+}
+
+// AddRunCases inclui vários casos de uma vez e devolve quantos são novos na run.
+func (s *Store) AddRunCases(ctx context.Context, runID int64, cases []PinnedCase) (int, error) {
+	added := 0
+	err := s.inTx(ctx, func(tx *sql.Tx) error {
+		q := s.q.WithTx(tx)
+		before, err := q.CountRunCases(ctx, runID)
+		if err != nil {
+			return err
+		}
+		position, err := q.NextRunCasePosition(ctx, runID)
+		if err != nil {
+			return err
+		}
+		for i, pinned := range cases {
+			if err := q.AddRunCase(ctx, sqlcgen.AddRunCaseParams{
+				RunID:     runID,
+				CaseID:    pinned.CaseID,
+				VersionID: pinned.VersionID,
+				Position:  position + int64(i),
+			}); err != nil {
+				return err
+			}
+		}
+		after, err := q.CountRunCases(ctx, runID)
+		added = int(after - before)
+		return err
+	})
+	return added, err
+}
+
 func (s *Store) RemoveRunCase(ctx context.Context, runID, caseID int64) error {
 	return translate(s.q.RemoveRunCase(ctx, sqlcgen.RemoveRunCaseParams{
 		RunID:  runID,
@@ -157,7 +217,7 @@ func (s *Store) ListRunCases(ctx context.Context, runID int64) ([]domain.RunCase
 
 // CreateExecution abre uma execução numerada e já cria as linhas de resultado
 // de todos os casos da run, tudo em uma transação.
-func (s *Store) CreateExecution(ctx context.Context, runID int64, createdBy *int64, now time.Time) (domain.Execution, error) {
+func (s *Store) CreateExecution(ctx context.Context, runID int64, build string, createdBy *int64, now time.Time) (domain.Execution, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return domain.Execution{}, err
@@ -174,6 +234,7 @@ func (s *Store) CreateExecution(ctx context.Context, runID int64, createdBy *int
 	row, err := q.CreateExecution(ctx, sqlcgen.CreateExecutionParams{
 		RunID:     runID,
 		Number:    number,
+		Build:     build,
 		CreatedBy: nullInt(createdBy),
 		CreatedAt: now.Unix(),
 		UpdatedAt: now.Unix(),
@@ -187,12 +248,23 @@ func (s *Store) CreateExecution(ctx context.Context, runID int64, createdBy *int
 		return domain.Execution{}, translate(err)
 	}
 
-	for _, runCase := range runCases {
+	// Com responsáveis na run, os casos são divididos em rodízio entre eles.
+	assignees, err := q.ListRunAssignees(ctx, runID)
+	if err != nil {
+		return domain.Execution{}, translate(err)
+	}
+
+	for i, runCase := range runCases {
+		var assignee *int64
+		if len(assignees) > 0 {
+			assignee = &assignees[i%len(assignees)].ID
+		}
 		if err := q.CreateExecutionResult(ctx, sqlcgen.CreateExecutionResultParams{
 			ExecutionID: row.ID,
 			CaseID:      runCase.CaseID,
 			VersionID:   runCase.VersionID,
 			Position:    runCase.Position,
+			AssigneeID:  nullInt(assignee),
 			CreatedAt:   now.Unix(),
 			UpdatedAt:   now.Unix(),
 		}); err != nil {
@@ -308,6 +380,7 @@ func (s *Store) ListResults(ctx context.Context, executionID int64) ([]domain.Re
 			AssigneeName:   row.AssigneeName,
 			ExecutedByName: row.ExecutedByName,
 			ExecutedAt:     nullTime(row.ExecutedAt),
+			Via:            row.Via,
 			UpdatedAt:      toTime(row.UpdatedAt),
 			Seq:            row.Seq,
 			Version:        row.Version,
@@ -330,7 +403,7 @@ func (s *Store) ListResults(ctx context.Context, executionID int64) ([]domain.Re
 }
 
 // RecordResult grava o status, o comentário e os resultados por passo.
-func (s *Store) RecordResult(ctx context.Context, resultID int64, status domain.ResultStatus, comment string, steps []domain.StepResult, executedBy *int64, now time.Time) error {
+func (s *Store) RecordResult(ctx context.Context, resultID int64, status domain.ResultStatus, comment string, steps []domain.StepResult, executedBy *int64, via string, now time.Time) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -350,6 +423,7 @@ func (s *Store) RecordResult(ctx context.Context, resultID int64, status domain.
 		Comment:    comment,
 		ExecutedBy: nullInt(executedBy),
 		ExecutedAt: executedAt,
+		Via:        via,
 		UpdatedAt:  now.Unix(),
 	}); err != nil {
 		return translate(err)
@@ -499,6 +573,7 @@ func executionFromRow(row sqlcgen.Execution) domain.Execution {
 		RunID:     row.RunID,
 		Number:    row.Number,
 		Status:    domain.ExecutionStatus(row.Status),
+		Build:     row.Build,
 		ClosedAt:  nullTime(row.ClosedAt),
 		CreatedAt: toTime(row.CreatedAt),
 		UpdatedAt: toTime(row.UpdatedAt),
@@ -520,6 +595,7 @@ func resultFromRow(row sqlcgen.ExecutionResult) domain.Result {
 		Status:      domain.ResultStatus(row.Status),
 		Comment:     row.Comment,
 		ExecutedAt:  nullTime(row.ExecutedAt),
+		Via:         row.Via,
 		UpdatedAt:   toTime(row.UpdatedAt),
 	}
 	if row.AssigneeID.Valid {
@@ -549,4 +625,64 @@ func attachmentFromRow(row sqlcgen.Attachment) domain.Attachment {
 		attachment.UploadedBy = &id
 	}
 	return attachment
+}
+
+// AttachmentScope escolhe de onde vêm os anexos em AttachmentsIn.
+type AttachmentScope string
+
+const (
+	// RunAttachments são os anexos dos resultados de uma run.
+	RunAttachments AttachmentScope = `
+		owner_type = 'result' AND owner_id IN (
+			SELECT er.id FROM execution_results er
+			JOIN executions e ON e.id = er.execution_id
+			WHERE e.run_id = ?1
+		)`
+	// ProjectAttachments são todos os anexos de um projeto.
+	ProjectAttachments AttachmentScope = `
+		(owner_type = 'result' AND owner_id IN (
+			SELECT er.id FROM execution_results er
+			JOIN executions e ON e.id = er.execution_id
+			JOIN runs r ON r.id = e.run_id
+			WHERE r.project_id = ?1
+		)) OR (owner_type = 'bug' AND owner_id IN (
+			SELECT id FROM bugs WHERE project_id = ?1
+		)) OR (owner_type = 'doc' AND owner_id = ?1)`
+)
+
+// AttachmentsIn lista o id e o arquivo dos anexos de uma run ou de um projeto.
+func (s *Store) AttachmentsIn(ctx context.Context, scope AttachmentScope, id int64) ([]domain.Attachment, error) {
+	rows, err := s.db.QueryContext(ctx, "SELECT id, storage_key FROM attachments WHERE "+string(scope), id)
+	if err != nil {
+		return nil, translate(err)
+	}
+	defer rows.Close()
+
+	attachments := []domain.Attachment{}
+	for rows.Next() {
+		var attachment domain.Attachment
+		if err := rows.Scan(&attachment.ID, &attachment.StorageKey); err != nil {
+			return nil, err
+		}
+		attachments = append(attachments, attachment)
+	}
+	return attachments, rows.Err()
+}
+
+// AddMissingResults inclui casos em uma execução já aberta, pulando os que ela já
+// tem.
+func (s *Store) AddMissingResults(ctx context.Context, executionID int64, cases []PinnedCase, now time.Time) error {
+	return s.inTx(ctx, func(tx *sql.Tx) error {
+		for _, pinned := range cases {
+			if _, err := tx.ExecContext(ctx, `
+				INSERT INTO execution_results (execution_id, case_id, version_id, position, status, created_at, updated_at)
+				SELECT ?1, ?2, ?3, COALESCE(MAX(position), -1) + 1, 'not_run', ?4, ?4
+				FROM execution_results WHERE execution_id = ?1
+				ON CONFLICT (execution_id, case_id) DO NOTHING`,
+				executionID, pinned.CaseID, pinned.VersionID, now.Unix()); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
 }

@@ -29,22 +29,33 @@ func (s *Server) handleUserList(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleUserNew(w http.ResponseWriter, r *http.Request) {
-	s.render(w, r, view.UserFormPage(s.page(w, r), view.NewForm(), nil))
+	s.renderNewUser(w, r, s.page(w, r), view.NewForm())
+}
+
+func (s *Server) renderNewUser(w http.ResponseWriter, r *http.Request, p view.Page, form view.Form) {
+	profiles, err := s.svc.ListProfiles(r.Context())
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	s.render(w, r, view.UserFormPage(p, form, nil, profiles))
 }
 
 func (s *Server) handleUserCreate(w http.ResponseWriter, r *http.Request) {
 	p := s.page(w, r)
-	form := view.FormFrom(formValues(r, "name", "email", "locale"))
+	form := view.FormFrom(formValues(r, "name", "email", "locale", "project_id", "profile_id"))
 
 	user, temp, err := s.svc.CreateUser(r.Context(), *p.User, service.CreateUserInput{
-		Name:   form.Value("name"),
-		Email:  form.Value("email"),
-		Locale: form.Value("locale"),
+		Name:      form.Value("name"),
+		Email:     form.Value("email"),
+		Locale:    form.Value("locale"),
+		ProjectID: form.ID("project_id"),
+		ProfileID: form.ID("profile_id"),
 	})
 	if err != nil {
 		var verr *domain.ValidationError
 		if errors.As(err, &verr) {
-			s.render(w, r, view.UserFormPage(p, form.WithValidation(err), nil))
+			s.renderNewUser(w, r, p, form.WithValidation(err))
 			return
 		}
 		s.fail(w, r, err)
@@ -63,6 +74,13 @@ func (s *Server) handleUserEdit(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// Os próprios dados ficam em Minha conta, que sabe pedir a senha para trocar o
+	// e-mail.
+	if id == p.User.ID {
+		http.Redirect(w, r, "/account", http.StatusSeeOther)
+		return
+	}
+
 	user, err := s.svc.Store().GetUser(r.Context(), id)
 	if err != nil {
 		s.fail(w, r, err)
@@ -75,7 +93,7 @@ func (s *Server) handleUserEdit(w http.ResponseWriter, r *http.Request) {
 		"locale": user.Locale,
 	})
 
-	s.render(w, r, view.UserFormPage(p, form, &user))
+	s.render(w, r, view.UserFormPage(p, form, &user, nil))
 }
 
 func (s *Server) handleUserUpdate(w http.ResponseWriter, r *http.Request) {
@@ -95,10 +113,15 @@ func (s *Server) handleUserUpdate(w http.ResponseWriter, r *http.Request) {
 
 	form := view.FormFrom(formValues(r, "name", "email", "locale"))
 
-	if _, err := s.svc.UpdateProfile(r.Context(), *p.User, id, form.Value("name"), form.Value("email"), form.Value("locale"), current.Theme); err != nil {
+	if _, err := s.svc.UpdateUser(r.Context(), *p.User, id, service.UserInput{
+		Name:   form.Value("name"),
+		Email:  form.Value("email"),
+		Locale: form.Value("locale"),
+		Theme:  current.Theme,
+	}); err != nil {
 		var verr *domain.ValidationError
 		if errors.As(err, &verr) {
-			s.render(w, r, view.UserFormPage(p, form.WithValidation(err), &current))
+			s.render(w, r, view.UserFormPage(p, form.WithValidation(err), &current, nil))
 			return
 		}
 		s.fail(w, r, err)

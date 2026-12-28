@@ -1,0 +1,237 @@
+package view
+
+import (
+	"github.com/valteriversen/batata-tcms/internal/domain"
+	"net/url"
+)
+
+// RulesData é a cobertura das regras de negócio do projeto.
+type RulesData struct {
+	DocsFrame
+	Rules   []domain.RuleCoverage
+	Unknown []domain.UnknownRule
+	Tag     string
+}
+
+// pages junta as regras de cada página, na ordem da documentação.
+func (d RulesData) pages() [][]domain.RuleCoverage {
+	groups := [][]domain.RuleCoverage{}
+	for i, rule := range d.Rules {
+		if i == 0 || rule.Page.ID != d.Rules[i-1].Page.ID {
+			groups = append(groups, nil)
+		}
+		groups[len(groups)-1] = append(groups[len(groups)-1], rule)
+	}
+	return groups
+}
+
+// pendingRules são as que pedem atenção: sem caso de teste ou com bug em aberto.
+func pendingRules(rules []domain.RuleCoverage) []domain.RuleCoverage {
+	pending := []domain.RuleCoverage{}
+	for _, rule := range rules {
+		if !rule.Covered() || rule.OpenBugs > 0 {
+			pending = append(pending, rule)
+		}
+	}
+	return pending
+}
+
+// sharedRule é a primeira regra cujo código se repete em outra página da tag.
+func sharedRule(rules []domain.RuleCoverage) *domain.RuleCoverage {
+	for i := range rules {
+		if rules[i].Shared {
+			return &rules[i]
+		}
+	}
+	return nil
+}
+
+// docRuleURL leva à regra dentro da página.
+func docRuleURL(projectID int64, rule domain.RuleCoverage) string {
+	return docURL(projectID, rule.Page.ID) + "#" + rule.ID
+}
+
+// newRuleCaseURL abre um caso novo já com a tag da regra.
+func newRuleCaseURL(projectID int64, tag string) string {
+	return projectURL(projectID, "cases/new") + "?tags=" + url.QueryEscape(tag)
+}
+
+// maxRuleCases é quantos casos aparecem ao lado da regra. O resto fica na lista
+// de casos, filtrada pela tag.
+const maxRuleCases = 4
+
+// RulesPage mostra o que falta testar: as regras sem caso de teste, página por
+// página.
+templ RulesPage(p Page, data RulesData) {
+	@docsLayout(p, p.T.T("rules.title"), data.DocsFrame, nil) {
+		@BackLink(docsURL(data.Project.ID), p.T.T("docs.title"))
+		<div class="card mb-4 p-5">
+			<h2 class="text-lg font-semibold">{ p.T.T("rules.title") }</h2>
+			<p class="mt-1 text-sm text-muted">{ p.T.T("rules.intro") }</p>
+			if len(data.Rules) > 0 {
+				<div class="mt-4 max-w-md">
+					@rulesMeter(p, data.Rules)
+				</div>
+			}
+			if tags := data.tags(); len(tags) > 1 {
+				<form method="get" class="mt-4 flex flex-wrap items-center gap-2">
+					<select name="tag" class="input w-auto" aria-label={ p.T.T("cases.tags") }>
+						<option value="">{ p.T.T("cases.all_tags") }</option>
+						for _, tag := range tags {
+							<option value={ tag } selected?={ data.Tag == tag }>{ tag }</option>
+						}
+					</select>
+					<button type="submit" class="btn-secondary">{ p.T.T("reports.apply") }</button>
+					if data.Tag != "" {
+						<a href={ templ.SafeURL(docsURL(data.Project.ID, "rules")) } class="btn-secondary">{ p.T.T("cases.clear_filters") }</a>
+					}
+				</form>
+			}
+		</div>
+		if len(data.Rules) == 0 {
+			@EmptyState(p.T.T("rules.empty"), p.T.T("rules.empty_hint")) {
+			}
+		} else {
+			<div class="space-y-4">
+				for _, rules := range data.pages() {
+					<section class="card">
+						<div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-5 py-3">
+							<h3 class="min-w-0 text-sm font-semibold">
+								<a href={ templ.SafeURL(docURL(data.Project.ID, rules[0].Page.ID)) } class="hover:underline">{ data.Paths[rules[0].Page.ID] }</a>
+							</h3>
+							<div class="w-full sm:w-56">
+								@rulesMeter(p, rules)
+							</div>
+						</div>
+						if pending := pendingRules(rules); len(pending) > 0 {
+							<div class="border-line border-t px-5 py-1.5">
+								@ruleList(p, data.DocsFrame, pending)
+							</div>
+						}
+					</section>
+				}
+			</div>
+		}
+		@unknownRules(p, data)
+	}
+}
+
+// unknownRules avisa dos casos que citam uma regra que não está na documentação.
+templ unknownRules(p Page, data RulesData) {
+	if len(data.Unknown) > 0 {
+		<section class="card mt-4">
+			<div class="border-line border-b px-5 py-3">
+				<h3 class="text-sm font-semibold">{ p.T.T("rules.unknown") }</h3>
+				<p class="mt-0.5 text-xs text-muted">{ p.T.T("rules.unknown_hint") }</p>
+			</div>
+			<ul class="divide-line divide-y px-5">
+				for _, rule := range data.Unknown {
+					<li class="flex flex-wrap items-center justify-between gap-2 py-2.5">
+						@tagBadges([]string{rule.Tag})
+						@ruleCases(p, data.Project, rule.Cases, rule.Tag)
+					</li>
+				}
+			</ul>
+		</section>
+	}
+}
+
+// docRules é a cobertura na própria página: cada regra com os casos que a testam.
+templ docRules(p Page, data DocDetailData) {
+	if len(data.Rules) > 0 {
+		<section class="border-line mt-8 border-t pt-5 print:hidden">
+			<div class="mb-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+				<h3 class="text-xs font-semibold uppercase tracking-wide text-muted">{ p.T.T("rules.title") }</h3>
+				<div class="w-full sm:w-56">
+					@rulesMeter(p, data.Rules)
+				</div>
+			</div>
+			@ruleList(p, data.DocsFrame, data.Rules)
+		</section>
+	}
+}
+
+// rulesMeter diz quantas regras têm caso de teste, em número e em barra.
+templ rulesMeter(p Page, rules []domain.RuleCoverage) {
+	{{ covered := domain.CountCovered(rules) }}
+	<div>
+		<p class="text-xs text-muted">{ p.T.T("rules.covered", covered, len(rules)) }</p>
+		<div class="mt-1 h-1.5 overflow-hidden rounded-full bg-surface-3" aria-hidden="true">
+			<div class="bg-accent h-full" style={ barStyle(covered, len(rules)) }></div>
+		</div>
+	</div>
+}
+
+// ruleList lista as regras de uma página. Antes delas vem o que impede a conta de
+// funcionar: a página sem tag ou com códigos repetidos em outra.
+templ ruleList(p Page, frame DocsFrame, rules []domain.RuleCoverage) {
+	if rules[0].Tag() == "" {
+		<p class="my-2 rounded-lg bg-surface-2 px-3.5 py-2.5 text-sm">
+			{ p.T.T("rules.no_tag") }
+			if frame.Access.Can(domain.WriteDocs) {
+				<a href={ templ.SafeURL(docURL(frame.Project.ID, rules[0].Page.ID, "edit")) } class="text-brand-text hover:underline">{ p.T.T("docs.edit") }</a>
+			}
+		</p>
+	} else if shared := sharedRule(rules); shared != nil {
+		<p class="my-2 rounded-lg bg-surface-2 px-3.5 py-2.5 text-sm">
+			{ p.T.T("rules.shared", shared.Tag()) }
+			if frame.Access.Can(domain.WriteDocs) {
+				<a href={ templ.SafeURL(docURL(frame.Project.ID, shared.Page.ID, "edit")) } class="text-brand-text hover:underline">{ p.T.T("docs.edit") }</a>
+			}
+		</p>
+	}
+	<ul class="divide-line divide-y">
+		for _, rule := range rules {
+			<li class="flex flex-wrap items-baseline gap-x-3 gap-y-1.5 py-2.5 text-sm">
+				<a href={ templ.SafeURL(docRuleURL(frame.Project.ID, rule)) } class="w-14 shrink-0 font-mono text-xs font-semibold hover:underline">{ rule.Code }</a>
+				<p class="line-clamp-2 min-w-0 flex-1 basis-60">{ rule.Statement() }</p>
+				<div class="flex flex-wrap items-center gap-1.5 text-xs">
+					if rule.OpenBugs > 0 {
+						<a href={ templ.SafeURL(tagURL(bugsURL(frame.Project.ID), rule.Tag())) } class="badge bg-danger/10 text-danger hover:underline">
+							{ countOpenBugs(p, rule.OpenBugs) }
+						</a>
+					}
+					if len(rule.Cases) > 0 {
+						@ruleCases(p, frame.Project, rule.Cases, rule.Tag())
+					} else {
+						<span class="badge bg-brand/15 text-brand-text">{ p.T.T("rules.no_case") }</span>
+						if rule.Tag() != "" && frame.Access.Can(domain.ManageCases) {
+							<a href={ templ.SafeURL(newRuleCaseURL(frame.Project.ID, rule.Tag())) } class="font-medium text-brand-text hover:underline">
+								{ p.T.T("rules.new_case") }<span class="sr-only">: { rule.Code }</span>
+							</a>
+						}
+					}
+				</div>
+			</li>
+		}
+	</ul>
+}
+
+// ruleCases são os casos de uma regra, cada um a um clique.
+templ ruleCases(p Page, project domain.Project, cases []domain.CaseRef, tag string) {
+	<span class="flex flex-wrap items-center gap-1.5 text-xs">
+		for _, ref := range cases[:min(len(cases), maxRuleCases)] {
+			<a href={ templ.SafeURL(caseURL(project.ID, ref.ID)) } class="badge bg-surface-3 font-mono text-muted hover:text-body" title={ ref.Title }>
+				{ domain.CaseKey(project.Key, ref.Seq) }
+			</a>
+		}
+		if more := len(cases) - maxRuleCases; more > 0 {
+			<a href={ templ.SafeURL(tagURL(projectURL(project.ID, "cases"), tag)) } class="text-muted hover:text-body hover:underline">{ p.T.T("rules.more_cases", more) }</a>
+		}
+	</span>
+}
+
+// citedRules mostra o texto das regras que um caso ou um bug cita, para quem
+// testa não precisar abrir a página.
+templ citedRules(projectID int64, rules []domain.RuleCoverage) {
+	if len(rules) > 0 {
+		<ul class="mt-2 space-y-1 text-sm">
+			for _, rule := range rules {
+				<li class="flex items-baseline gap-2">
+					<a href={ templ.SafeURL(docRuleURL(projectID, rule)) } class="shrink-0 font-mono text-xs font-semibold text-brand-text hover:underline" title={ rule.Page.Title }>{ rule.Code }</a>
+					<span class="line-clamp-2 text-muted">{ rule.Statement() }</span>
+				</li>
+			}
+		</ul>
+	}
+}

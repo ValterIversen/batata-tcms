@@ -26,6 +26,7 @@ func readyCase(t *testing.T, svc *service.Services, actor domain.User, projectID
 }
 
 func TestCreateTestPlan(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	svc, root := setupWithRoot(t)
 	project, _ := projectWithSuite(t, svc, root)
@@ -53,6 +54,7 @@ func TestCreateTestPlan(t *testing.T) {
 }
 
 func TestPlanAcceptsOnlyReadyVersions(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	svc, root := setupWithRoot(t)
 	project, suite := projectWithSuite(t, svc, root)
@@ -87,6 +89,7 @@ func TestPlanAcceptsOnlyReadyVersions(t *testing.T) {
 }
 
 func TestPlanKeepsPinnedVersionWhenCaseChanges(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	svc, root := setupWithRoot(t)
 	project, suite := projectWithSuite(t, svc, root)
@@ -139,6 +142,7 @@ func TestPlanKeepsPinnedVersionWhenCaseChanges(t *testing.T) {
 }
 
 func TestAddCaseWithExplicitVersion(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	svc, root := setupWithRoot(t)
 	project, suite := projectWithSuite(t, svc, root)
@@ -169,6 +173,7 @@ func TestAddCaseWithExplicitVersion(t *testing.T) {
 }
 
 func TestRemoveCaseFromPlan(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	svc, root := setupWithRoot(t)
 	project, suite := projectWithSuite(t, svc, root)
@@ -190,6 +195,7 @@ func TestRemoveCaseFromPlan(t *testing.T) {
 }
 
 func TestReadyCasesForPlanExcludesAlreadyAdded(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	svc, root := setupWithRoot(t)
 	project, suite := projectWithSuite(t, svc, root)
@@ -207,8 +213,8 @@ func TestReadyCasesForPlanExcludesAlreadyAdded(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ReadyCasesForPlan: %v", err)
 	}
-	if len(disponiveis) != 2 {
-		t.Fatalf("esperados 2 casos prontos, obtidos %d", len(disponiveis))
+	if disponiveis.Total != 2 {
+		t.Fatalf("esperados 2 casos prontos, obtidos %d", disponiveis.Total)
 	}
 
 	if err := svc.AddCaseToPlan(ctx, root, plan.ID, primeiro.ID, 0); err != nil {
@@ -216,22 +222,23 @@ func TestReadyCasesForPlanExcludesAlreadyAdded(t *testing.T) {
 	}
 
 	disponiveis, _ = svc.ReadyCasesForPlan(ctx, root, plan.ID)
-	if len(disponiveis) != 1 {
-		t.Fatalf("o caso já incluído não deveria aparecer, obtidos %d", len(disponiveis))
+	if disponiveis.Total != 1 {
+		t.Fatalf("o caso já incluído não deveria aparecer, obtidos %d", disponiveis.Total)
 	}
 }
 
 func TestPlanPermissions(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	svc, root := setupWithRoot(t)
 	project, suite := projectWithSuite(t, svc, root)
 
 	leitor := newMember(t, svc, root, "Leitor", "leitor@batata.test")
-	if err := svc.SetProjectMember(ctx, root, project.ID, leitor.ID, domain.RoleViewer); err != nil {
+	if err := svc.SetProjectMember(ctx, root, project.ID, leitor.ID, profileID(t, svc, "Leitor")); err != nil {
 		t.Fatalf("SetProjectMember: %v", err)
 	}
 	membro := newMember(t, svc, root, "Membro", "membro@batata.test")
-	if err := svc.SetProjectMember(ctx, root, project.ID, membro.ID, domain.RoleMember); err != nil {
+	if err := svc.SetProjectMember(ctx, root, project.ID, membro.ID, profileID(t, svc, "QA")); err != nil {
 		t.Fatalf("SetProjectMember: %v", err)
 	}
 
@@ -262,6 +269,7 @@ func TestPlanPermissions(t *testing.T) {
 }
 
 func TestInactivePlansAreFiltered(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	svc, root := setupWithRoot(t)
 	project, _ := projectWithSuite(t, svc, root)

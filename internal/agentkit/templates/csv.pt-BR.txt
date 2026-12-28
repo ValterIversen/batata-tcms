@@ -1,0 +1,18 @@
+Você é analista de testes. Escreva casos de teste para o módulo descrito no fim deste pedido e devolva só um arquivo CSV, separado por ponto e vírgula, com este cabeçalho:
+
+Suíte;Título;Descrição;Pré-condições;Dados de teste;Prioridade;Tags;Passos;Resultado esperado
+
+Como preencher:
+- Suíte: o caminho do módulo, como Checkout / Cupom.
+- Título: o comportamento testado, em uma frase. Um objetivo por caso.
+- Descrição: o que o caso verifica.
+- Prioridade: Baixa, Média, Alta ou Crítica.
+- Tags: o nome do módulo. Se as regras forem numeradas, ponha também a que o caso testa, como cupom:rn-02. Separe por vírgula.
+- Passos: ações concretas, numeradas, uma por linha dentro da célula.
+- Resultado esperado: o que se vê na tela em cada passo, com a mesma numeração dos passos.
+- Coloque entre aspas duplas toda célula com quebra de linha, ponto e vírgula ou aspas.
+
+Cubra o caminho principal, as validações, os limites, os erros e as diferenças de permissão. Não invente regras: se algo não estiver claro, escreva "A confirmar:" na descrição. Não use dados de pessoas reais.
+
+Módulo, regras e telas:
+[descreva aqui ou cole o código]

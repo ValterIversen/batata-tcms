@@ -1,22 +1,28 @@
 services:
   batata:
+    # Sem a imagem publicada, o Compose constrói a partir deste código.
     image: ghcr.io/valteriversen/batata-tcms:latest
-    # Para construir a partir do código local, troque a linha acima por:
-    # build: .
+    build: .
     restart: unless-stopped
+    ports:
+      - "${BATATA_BIND:-8080}:8080"
     environment:
-      # Informe a URL pública para que os cookies usem HTTPS.
-      BATATA_URL: ${BATATA_URL:-http://localhost:8080}
+      BATATA_URL: ${BATATA_URL:-}
+      # Fuso das datas exibidas.
+      TZ: ${TZ:-America/Sao_Paulo}
+      # E-mail opcional, para recuperar a senha e confirmar a entrada.
+      BATATA_SMTP_HOST: ${BATATA_SMTP_HOST:-}
+      BATATA_SMTP_USER: ${BATATA_SMTP_USER:-}
+      BATATA_SMTP_PASSWORD: ${BATATA_SMTP_PASSWORD:-}
+      BATATA_SMTP_FROM: ${BATATA_SMTP_FROM:-}
     volumes:
       - batata-data:/data
-    # Sem o Caddy (acesso direto na porta 8080), descomente:
-    # ports:
-    #   - "8080:8080"
 
-  # HTTPS automático com Let's Encrypt. Aponte seu domínio para este servidor
-  # e defina BATATA_DOMAIN no arquivo .env.
+  # HTTPS automático com Let's Encrypt. Só sobe com COMPOSE_PROFILES=https no
+  # arquivo .env; veja o .env.example.
   caddy:
     image: caddy:2-alpine
+    profiles: [https]
     restart: unless-stopped
     ports:
       - "80:80"

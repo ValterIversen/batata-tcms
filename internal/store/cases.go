@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"strconv"
 	"strings"
 	"time"
 
@@ -168,7 +169,9 @@ func (s *Store) UpdateCaseVersion(ctx context.Context, versionID int64, version 
 	row, err := q.UpdateCaseVersion(ctx, sqlcgen.UpdateCaseVersionParams{
 		ID:            versionID,
 		Title:         version.Title,
+		Description:   version.Description,
 		Preconditions: version.Preconditions,
+		TestData:      version.TestData,
 		Priority:      string(version.Priority),
 		TypeID:        nullInt(version.TypeID),
 		Automated:     boolToInt(version.Automated),
@@ -178,7 +181,7 @@ func (s *Store) UpdateCaseVersion(ctx context.Context, versionID int64, version 
 		return domain.CaseVersion{}, translate(err)
 	}
 
-	if err := replaceStepsAndTags(ctx, q, versionID, version); err != nil {
+	if err := replaceVersionContent(ctx, q, versionID, version); err != nil {
 		return domain.CaseVersion{}, err
 	}
 
@@ -193,6 +196,7 @@ func (s *Store) UpdateCaseVersion(ctx context.Context, versionID int64, version 
 	result := versionFromRow(row)
 	result.Steps = version.Steps
 	result.Tags = version.Tags
+	result.Accounts = version.Accounts
 	return result, nil
 }
 
@@ -202,11 +206,14 @@ func insertVersion(ctx context.Context, q *sqlcgen.Queries, caseID, number int64
 		Version:       number,
 		Status:        string(version.Status),
 		Title:         version.Title,
+		Description:   version.Description,
 		Preconditions: version.Preconditions,
+		TestData:      version.TestData,
 		Priority:      string(version.Priority),
 		TypeID:        nullInt(version.TypeID),
 		Automated:     boolToInt(version.Automated),
 		CreatedBy:     nullInt(version.CreatedBy),
+		Via:           version.Via,
 		CreatedAt:     now.Unix(),
 		UpdatedAt:     now.Unix(),
 	})
@@ -214,17 +221,18 @@ func insertVersion(ctx context.Context, q *sqlcgen.Queries, caseID, number int64
 		return domain.CaseVersion{}, translate(err)
 	}
 
-	if err := replaceStepsAndTags(ctx, q, row.ID, version); err != nil {
+	if err := replaceVersionContent(ctx, q, row.ID, version); err != nil {
 		return domain.CaseVersion{}, err
 	}
 
 	created := versionFromRow(row)
 	created.Steps = version.Steps
 	created.Tags = version.Tags
+	created.Accounts = version.Accounts
 	return created, nil
 }
 
-func replaceStepsAndTags(ctx context.Context, q *sqlcgen.Queries, versionID int64, version domain.CaseVersion) error {
+func replaceVersionContent(ctx context.Context, q *sqlcgen.Queries, versionID int64, version domain.CaseVersion) error {
 	if err := q.DeleteCaseSteps(ctx, versionID); err != nil {
 		return translate(err)
 	}
@@ -244,6 +252,15 @@ func replaceStepsAndTags(ctx context.Context, q *sqlcgen.Queries, versionID int6
 	}
 	for _, tag := range version.Tags {
 		if err := q.CreateCaseTag(ctx, sqlcgen.CreateCaseTagParams{VersionID: versionID, Tag: tag}); err != nil {
+			return translate(err)
+		}
+	}
+
+	if err := q.DeleteCaseAccounts(ctx, versionID); err != nil {
+		return translate(err)
+	}
+	for _, account := range version.Accounts {
+		if err := q.AddCaseAccount(ctx, sqlcgen.AddCaseAccountParams{VersionID: versionID, AccountID: account.ID}); err != nil {
 			return translate(err)
 		}
 	}
@@ -328,6 +345,15 @@ func (s *Store) hydrateVersion(ctx context.Context, version domain.CaseVersion) 
 	}
 	version.Tags = tags
 
+	accounts, err := s.q.ListCaseAccounts(ctx, version.ID)
+	if err != nil {
+		return version, translate(err)
+	}
+	version.Accounts = make([]domain.TestAccount, 0, len(accounts))
+	for _, row := range accounts {
+		version.Accounts = append(version.Accounts, accountFromRow(row))
+	}
+
 	if version.TypeID != nil {
 		if caseType, err := s.GetCaseType(ctx, *version.TypeID); err == nil {
 			version.TypeName = caseType.Name
@@ -372,57 +398,53 @@ func (s *Store) ListProjectTags(ctx context.Context, projectID int64) ([]string,
 	return tags, translate(err)
 }
 
+// CaseTags lista as tags de uma versão.
+func (s *Store) CaseTags(ctx context.Context, versionID int64) ([]string, error) {
+	tags, err := s.q.ListCaseTags(ctx, versionID)
+	return tags, translate(err)
+}
+
+// ListProjectBugTags lista as tags usadas nos bugs do projeto.
+func (s *Store) ListProjectBugTags(ctx context.Context, projectID int64) ([]string, error) {
+	tags, err := s.q.ListProjectBugTags(ctx, projectID)
+	return tags, translate(err)
+}
+
 // ListCases devolve cada caso com a sua versão mais recente. A consulta é
 // escrita à mão porque os filtros são dinâmicos.
 func (s *Store) ListCases(ctx context.Context, projectID int64, filter domain.CaseFilter) ([]domain.CaseSummary, error) {
 	var sb strings.Builder
-	args := []any{projectID}
 
 	sb.WriteString(`
 		SELECT
 			c.id, c.project_id, c.suite_id, c.seq, c.position, c.archived_at,
 			c.created_at, c.updated_at,
-			v.id, v.version, v.status, v.title, v.preconditions,
+			v.id, v.version, v.status, v.title, v.description, v.preconditions, v.test_data,
 			v.priority, v.type_id, v.automated, v.created_at, v.updated_at,
 			COALESCE(t.name, '')
-		FROM test_cases c
-		JOIN case_versions v ON v.id = (
-			SELECT id FROM case_versions WHERE case_id = c.id ORDER BY version DESC LIMIT 1
-		)
-		LEFT JOIN case_types t ON t.id = v.type_id
-		WHERE c.project_id = ?`)
-
-	if !filter.IncludeArchived {
-		sb.WriteString(" AND c.archived_at IS NULL")
+		`)
+	var args []any
+	if filter.Limit > 0 && !filter.ByVersion() {
+		// Sem filtro que olhe para a versão, a página é escolhida só no índice
+		// dos casos, e a versão é buscada apenas para as linhas que aparecem.
+		// Antes, pular até a última página lia a versão de todos os casos.
+		sb.WriteString("FROM (SELECT c.id FROM test_cases c")
+		args = caseWhereSQL(&sb, projectID, filter)
+		sb.WriteString(" ORDER BY c.suite_id, c.position, c.seq LIMIT ? OFFSET ?) page")
+		args = append(args, filter.Limit, filter.Offset)
+		sb.WriteString(`
+			JOIN test_cases c ON c.id = page.id
+			JOIN case_versions v ON v.id = ` + latestVersion + `
+			LEFT JOIN case_types t ON t.id = v.type_id
+			ORDER BY c.suite_id, c.position, c.seq`)
+	} else {
+		args = caseFilterSQL(&sb, projectID, filter)
+		sb.WriteString(" ORDER BY c.suite_id, c.position, c.seq")
+		if filter.Limit > 0 {
+			sb.WriteString(" LIMIT ? OFFSET ?")
+			args = append(args, filter.Limit, filter.Offset)
+		}
 	}
-	if filter.SuiteID != 0 {
-		sb.WriteString(" AND c.suite_id = ?")
-		args = append(args, filter.SuiteID)
-	}
-	if filter.Status != "" {
-		sb.WriteString(" AND v.status = ?")
-		args = append(args, string(filter.Status))
-	}
-	if filter.Priority != "" {
-		sb.WriteString(" AND v.priority = ?")
-		args = append(args, string(filter.Priority))
-	}
-	if filter.TypeID != 0 {
-		sb.WriteString(" AND v.type_id = ?")
-		args = append(args, filter.TypeID)
-	}
-	if filter.Tag != "" {
-		sb.WriteString(" AND EXISTS (SELECT 1 FROM case_tags ct WHERE ct.version_id = v.id AND ct.tag = ?)")
-		args = append(args, filter.Tag)
-	}
-	if query := strings.TrimSpace(filter.Query); query != "" {
-		// Busca pelo título ou pelo número do caso (o usuário digita "123" ou
-		// "APP-123").
-		sb.WriteString(" AND (lower(v.title) LIKE '%' || lower(?) || '%' OR CAST(c.seq AS TEXT) = ?)")
-		args = append(args, query, strings.TrimPrefix(query, "#"))
-	}
-
-	sb.WriteString(" ORDER BY c.suite_id, c.position, c.seq")
 
 	rows, err := s.db.QueryContext(ctx, sb.String(), args...)
 	if err != nil {
@@ -450,7 +472,7 @@ func (s *Store) ListCases(ctx context.Context, projectID int64, filter domain.Ca
 		if err := rows.Scan(
 			&c.ID, &c.ProjectID, &c.SuiteID, &c.Seq, &c.Position, &archivedAt,
 			&createdAt, &updatedAt,
-			&v.ID, &v.Version, &status, &v.Title, &v.Preconditions,
+			&v.ID, &v.Version, &status, &v.Title, &v.Description, &v.Preconditions, &v.TestData,
 			&priority, &typeID, &automated, &vCreated, &vUpdated,
 			&typeName,
 		); err != nil {
@@ -480,6 +502,126 @@ func (s *Store) ListCases(ctx context.Context, projectID int64, filter domain.Ca
 	return summaries, rows.Err()
 }
 
+// CountCases conta os casos do filtro, ignorando a paginação.
+func (s *Store) CountCases(ctx context.Context, projectID int64, filter domain.CaseFilter) (int, error) {
+	var sb strings.Builder
+	sb.WriteString("SELECT COUNT(*) ")
+	filter.Limit, filter.Offset = 0, 0
+
+	// Sem filtro sobre o conteúdo da versão, contar dispensa a junção com ela,
+	// que é a parte cara em projetos grandes. "Só prontos" vira uma consulta
+	// ao índice das versões.
+	content := filter
+	content.OnlyReady = false
+	var args []any
+	if !content.ByVersion() {
+		sb.WriteString("FROM test_cases c")
+		args = caseWhereSQL(&sb, projectID, filter)
+		if filter.OnlyReady {
+			sb.WriteString(" AND EXISTS (SELECT 1 FROM case_versions WHERE case_id = c.id AND status = 'ready')")
+		}
+	} else {
+		args = caseFilterSQL(&sb, projectID, filter)
+	}
+
+	var total int
+	err := s.db.QueryRowContext(ctx, sb.String(), args...).Scan(&total)
+	return total, translate(err)
+}
+
+// caseFilterSQL escreve o FROM e o WHERE comuns à listagem e à contagem.
+func caseFilterSQL(sb *strings.Builder, projectID int64, filter domain.CaseFilter) []any {
+	ready := ""
+	if filter.OnlyReady {
+		ready = " AND status = 'ready'"
+	}
+	sb.WriteString(`FROM test_cases c
+		JOIN case_versions v ON v.id = (
+			SELECT id FROM case_versions WHERE case_id = c.id` + ready + ` ORDER BY version DESC LIMIT 1
+		)
+		LEFT JOIN case_types t ON t.id = v.type_id`)
+	return caseWhereSQL(sb, projectID, filter)
+}
+
+// caseWhereSQL escreve o WHERE do filtro. As condições sobre a versão usam o
+// apelido v, então só valem junto com o FROM de caseFilterSQL.
+func caseWhereSQL(sb *strings.Builder, projectID int64, filter domain.CaseFilter) []any {
+	args := []any{projectID}
+	sb.WriteString(" WHERE c.project_id = ?")
+
+	if !filter.IncludeArchived {
+		sb.WriteString(" AND c.archived_at IS NULL")
+	}
+	if filter.SuiteID != 0 {
+		if filter.IncludeSubSuites {
+			sb.WriteString(" AND c.suite_id IN (" + suiteTreeCTE + " SELECT id FROM tree)")
+		} else {
+			sb.WriteString(" AND c.suite_id = ?")
+		}
+		args = append(args, filter.SuiteID)
+	}
+	if filter.ExcludeRunID != 0 {
+		sb.WriteString(" AND c.id NOT IN (SELECT case_id FROM run_cases WHERE run_id = ?)")
+		args = append(args, filter.ExcludeRunID)
+	}
+	if filter.ExcludePlanID != 0 {
+		sb.WriteString(" AND c.id NOT IN (SELECT case_id FROM test_plan_items WHERE plan_id = ?)")
+		args = append(args, filter.ExcludePlanID)
+	}
+	if filter.Status != "" {
+		sb.WriteString(" AND v.status = ?")
+		args = append(args, string(filter.Status))
+	}
+	if filter.Priority != "" {
+		sb.WriteString(" AND v.priority = ?")
+		args = append(args, string(filter.Priority))
+	}
+	if filter.TypeID != 0 {
+		sb.WriteString(" AND v.type_id = ?")
+		args = append(args, filter.TypeID)
+	}
+	if filter.Tag != "" {
+		sb.WriteString(" AND EXISTS (SELECT 1 FROM case_tags ct WHERE ct.version_id = v.id AND ct.tag = ?)")
+		args = append(args, filter.Tag)
+	}
+	if query := strings.TrimSpace(filter.Query); query != "" {
+		// Busca pelo título ou pelo número do caso (o usuário digita "123",
+		// "#123" ou "APP-123"). O LIKE do SQLite já ignora maiúsculas, e o
+		// número só entra na conta quando o texto tem cara de número.
+		sb.WriteString(` AND (v.title LIKE '%' || ? || '%' ESCAPE '\'`)
+		args = append(args, escapeLike(query))
+		if prefix, seq, ok := caseRef(query); ok {
+			sb.WriteString(" OR (c.seq = ? AND ? IN ('', (SELECT upper(key) FROM projects WHERE id = ?)))")
+			args = append(args, seq, prefix, projectID)
+		}
+		sb.WriteString(")")
+	}
+
+	return args
+}
+
+// escapeLike faz o % e o _ digitados valerem como texto no LIKE.
+func escapeLike(text string) string {
+	return strings.NewReplacer(`\`, `\\`, "%", `\%`, "_", `\_`).Replace(text)
+}
+
+// caseRef lê o número de um caso digitado como "123", "#123" ou "APP-123",
+// devolvendo a chave do projeto em maiúsculas (vazia quando não veio).
+func caseRef(query string) (prefix string, seq int64, ok bool) {
+	ref := strings.TrimPrefix(query, "#")
+	if i := strings.LastIndex(ref, "-"); i >= 0 {
+		prefix, ref = strings.ToUpper(ref[:i]), ref[i+1:]
+		if prefix == "" {
+			return "", 0, false
+		}
+	}
+	seq, err := strconv.ParseInt(ref, 10, 64)
+	if err != nil || seq <= 0 || strings.HasPrefix(ref, "+") {
+		return "", 0, false
+	}
+	return prefix, seq, true
+}
+
 func testCaseFromRow(row sqlcgen.TestCase) domain.TestCase {
 	return domain.TestCase{
 		ID:         row.ID,
@@ -501,9 +643,12 @@ func versionFromRow(row sqlcgen.CaseVersion) domain.CaseVersion {
 		Version:       row.Version,
 		Status:        domain.CaseStatus(row.Status),
 		Title:         row.Title,
+		Description:   row.Description,
 		Preconditions: row.Preconditions,
+		TestData:      row.TestData,
 		Priority:      domain.Priority(row.Priority),
 		Automated:     intToBool(row.Automated),
+		Via:           row.Via,
 		CreatedAt:     toTime(row.CreatedAt),
 		UpdatedAt:     toTime(row.UpdatedAt),
 	}
@@ -515,5 +660,21 @@ func versionFromRow(row sqlcgen.CaseVersion) domain.CaseVersion {
 		id := row.CreatedBy.Int64
 		version.CreatedBy = &id
 	}
+	version.DocsCheckedAt = nullTime(row.DocsCheckedAt)
 	return version
+}
+
+// CheckCaseVersionDocs registra que a versão continua certa depois das mudanças
+// no sistema registradas até agora.
+func (s *Store) CheckCaseVersionDocs(ctx context.Context, versionID int64, now time.Time) error {
+	return translate(s.q.CheckCaseVersionDocs(ctx, sqlcgen.CheckCaseVersionDocsParams{
+		ID:            versionID,
+		DocsCheckedAt: sql.NullInt64{Int64: now.Unix(), Valid: true},
+	}))
+}
+
+// CaseHasResults diz se o caso já entrou em alguma execução.
+func (s *Store) CaseHasResults(ctx context.Context, caseID int64) (bool, error) {
+	count, err := s.q.CountCaseResults(ctx, caseID)
+	return count > 0, translate(err)
 }

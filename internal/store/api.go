@@ -256,3 +256,12 @@ func webhookFromRow(row sqlcgen.Webhook) domain.Webhook {
 	}
 	return hook
 }
+
+// BugBySeq encontra o bug pelo número dentro do projeto.
+func (s *Store) BugBySeq(ctx context.Context, projectID, seq int64) (domain.Bug, error) {
+	var id int64
+	if err := s.db.QueryRowContext(ctx, "SELECT id FROM bugs WHERE project_id = ? AND seq = ?", projectID, seq).Scan(&id); err != nil {
+		return domain.Bug{}, translate(err)
+	}
+	return s.GetBug(ctx, id)
+}

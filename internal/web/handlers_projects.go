@@ -5,19 +5,24 @@ import (
 	"net/http"
 
 	"github.com/valteriversen/batata-tcms/internal/domain"
+	"github.com/valteriversen/batata-tcms/internal/service"
 	"github.com/valteriversen/batata-tcms/internal/web/view"
 )
 
 func (s *Server) handleDashboard(w http.ResponseWriter, r *http.Request) {
 	p := s.page(w, r)
 
-	projects, err := s.svc.ListProjects(r.Context(), *p.User, false)
+	data, err := s.svc.Dashboard(r.Context(), *p.User)
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
 
-	s.render(w, r, view.DashboardPage(p, projects))
+	s.render(w, r, view.DashboardPage(p, view.DashboardData{
+		Projects:   data.Projects,
+		Executions: data.Executions,
+		Bugs:       data.Bugs,
+	}))
 }
 
 func (s *Server) handleProjectList(w http.ResponseWriter, r *http.Request) {
@@ -34,7 +39,12 @@ func (s *Server) handleProjectList(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleProjectNew(w http.ResponseWriter, r *http.Request) {
-	s.render(w, r, view.ProjectFormPage(s.page(w, r), view.NewForm(), nil))
+	p := s.page(w, r)
+	if !p.CanCreateProjects {
+		s.renderStatus(w, r, http.StatusForbidden)
+		return
+	}
+	s.render(w, r, view.ProjectFormPage(p, view.NewForm(), nil))
 }
 
 func (s *Server) handleProjectCreate(w http.ResponseWriter, r *http.Request) {
@@ -71,17 +81,28 @@ func (s *Server) handleProjectDetail(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	members, err := s.svc.ListProjectMembers(r.Context(), *p.User, id)
+	s.renderProject(w, r, p, project, access, view.NewForm())
+}
+
+// renderProject mostra o projeto com quem participa dele. O formulário é o de
+// cadastrar uma pessoa, que volta preenchido quando algo está errado.
+func (s *Server) renderProject(w http.ResponseWriter, r *http.Request, p view.Page, project domain.Project, access domain.Access, person view.Form) {
+	members, err := s.svc.ListProjectMembers(r.Context(), *p.User, project.ID)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	profiles, err := s.svc.ListProfiles(r.Context())
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
 
-	// A lista de quem pode ser adicionado só é montada para quem administra o
+	// A lista de quem pode ser adicionado só é montada para quem gerencia o
 	// projeto.
 	var candidates []domain.User
-	if access.CanAdmin() {
-		candidates, err = s.candidateMembers(r, *p.User, id, members)
+	if access.Can(domain.ManageProject) {
+		candidates, err = s.candidateMembers(r, *p.User, project.ID, members)
 		if err != nil {
 			s.fail(w, r, err)
 			return
@@ -90,7 +111,16 @@ func (s *Server) handleProjectDetail(w http.ResponseWriter, r *http.Request) {
 
 	label, secret := s.oneshot.take(r.URL.Query().Get("tp"))
 
-	s.render(w, r, view.ProjectDetailPage(p, project, access, members, candidates, view.NewForm(), secret, label))
+	s.render(w, r, view.ProjectDetailPage(p, view.ProjectDetailData{
+		Project:      project,
+		Access:       access,
+		Members:      members,
+		Profiles:     profiles,
+		Candidates:   candidates,
+		Person:       person,
+		TempUser:     label,
+		TempPassword: secret,
+	}))
 }
 
 // candidateMembers lista quem ainda não participa do projeto.
@@ -128,7 +158,7 @@ func (s *Server) handleProjectEdit(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	if !access.CanAdmin() {
+	if !access.Can(domain.ManageProject) {
 		s.renderStatus(w, r, http.StatusForbidden)
 		return
 	}
@@ -239,9 +269,10 @@ func (s *Server) handleProjectMemberSet(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
-	role := domain.Role(r.FormValue("role"))
+	// Um perfil inválido é recusado pelo serviço, com a mensagem certa.
+	profileID, _ := formID(r, "profile_id")
 
-	if err := s.svc.SetProjectMember(r.Context(), *p.User, projectID, userID, role); err != nil {
+	if err := s.svc.SetProjectMember(r.Context(), *p.User, projectID, userID, profileID); err != nil {
 		var verr *domain.ValidationError
 		if errors.As(err, &verr) {
 			s.setFlash(w, "error", firstErrorKey(verr))
@@ -252,8 +283,47 @@ func (s *Server) handleProjectMemberSet(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
-	s.setFlash(w, "success", "projects.member_added")
+	s.setFlash(w, "success", "projects.member_saved")
 	http.Redirect(w, r, projectPath(projectID), http.StatusSeeOther)
+}
+
+// handleProjectPersonCreate cadastra alguém e já põe no projeto, com a senha
+// temporária mostrada uma única vez.
+func (s *Server) handleProjectPersonCreate(w http.ResponseWriter, r *http.Request) {
+	p := s.page(w, r)
+
+	projectID, err := idParam(r, "projectID")
+	if err != nil {
+		s.renderStatus(w, r, http.StatusNotFound)
+		return
+	}
+
+	project, access, err := s.svc.GetProject(r.Context(), *p.User, projectID)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+
+	form := view.FormFrom(formValues(r, "name", "email", "profile_id"))
+
+	user, temp, err := s.svc.CreateUser(r.Context(), *p.User, service.CreateUserInput{
+		Name:      form.Value("name"),
+		Email:     form.Value("email"),
+		Locale:    p.Org.DefaultLocale,
+		ProjectID: project.ID,
+		ProfileID: form.ID("profile_id"),
+	})
+	if err != nil {
+		var verr *domain.ValidationError
+		if errors.As(err, &verr) {
+			s.renderProject(w, r, p, project, access, form.WithValidation(err))
+			return
+		}
+		s.fail(w, r, err)
+		return
+	}
+
+	s.redirectWithSecret(w, r, projectPath(project.ID), user.Name, temp, "users.created")
 }
 
 func (s *Server) handleProjectMemberRemove(w http.ResponseWriter, r *http.Request) {

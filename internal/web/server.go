@@ -15,6 +15,7 @@ import (
 	"github.com/valteriversen/batata-tcms/internal/auth"
 	"github.com/valteriversen/batata-tcms/internal/config"
 	"github.com/valteriversen/batata-tcms/internal/domain"
+	"github.com/valteriversen/batata-tcms/internal/files"
 	"github.com/valteriversen/batata-tcms/internal/i18n"
 	"github.com/valteriversen/batata-tcms/internal/service"
 	"github.com/valteriversen/batata-tcms/internal/web/view"
@@ -66,6 +67,7 @@ func (s *Server) Routes() http.Handler {
 	r.Use(middleware.RealIP)
 	r.Use(middleware.Recoverer)
 	r.Use(middleware.Compress(5))
+	r.Use(limitBody)
 
 	// A API REST fica fora do grupo das telas: sem sessão e sem CSRF, porque a
 	// autenticação dela é por token.
@@ -83,6 +85,7 @@ func (s *Server) Routes() http.Handler {
 
 	r.Group(func(r chi.Router) {
 		r.Use(s.sessions.Load)
+		r.Use(limitAnonymous)
 		r.Use(auth.VerifyCSRF)
 		r.Use(s.requireSetup)
 
@@ -91,7 +94,14 @@ func (s *Server) Routes() http.Handler {
 		r.Post("/setup", s.handleSetupSubmit)
 		r.Get("/login", s.handleLoginForm)
 		r.Post("/login", s.handleLoginSubmit)
+		r.Get(loginCode.path, s.handleLoginCodeForm)
+		r.Post(loginCode.path, s.handleLoginCodeSubmit)
+		r.Post(loginCode.path+"/resend", s.handleCodeResend(loginCode))
 		r.Post("/logout", s.handleLogout)
+		r.Get("/forgot-password", s.handleForgotForm)
+		r.Post("/forgot-password", s.handleForgotSubmit)
+		r.Get("/reset-password", s.handleResetForm)
+		r.Post("/reset-password", s.handleResetSubmit)
 
 		// Telas autenticadas.
 		r.Group(func(r chi.Router) {
@@ -103,6 +113,11 @@ func (s *Server) Routes() http.Handler {
 			r.Post("/account", s.handleAccountSubmit)
 			r.Get(passwordPath, s.handlePasswordForm)
 			r.Post(passwordPath, s.handlePasswordSubmit)
+			r.Get(enableCode.path, s.handleTwoFactorForm)
+			r.Post(enableCode.path, s.handleTwoFactorStart)
+			r.Post(enableCode.path+"/resend", s.handleCodeResend(enableCode))
+			r.Post(enableCode.path+"/enable", s.handleTwoFactorEnable)
+			r.Post(enableCode.path+"/disable", s.handleTwoFactorDisable)
 
 			r.Get("/account/tokens", s.handleTokenList)
 			r.Post("/account/tokens", s.handleTokenCreate)
@@ -112,19 +127,22 @@ func (s *Server) Routes() http.Handler {
 
 			r.Route("/projects", func(r chi.Router) {
 				r.Get("/", s.handleProjectList)
-				r.With(auth.RequireRoot).Get("/new", s.handleProjectNew)
-				r.With(auth.RequireRoot).Post("/", s.handleProjectCreate)
+				r.Get("/new", s.handleProjectNew)
+				r.Post("/", s.handleProjectCreate)
 				r.Route("/{projectID}", func(r chi.Router) {
 					r.Get("/", s.handleProjectDetail)
 					r.Get("/edit", s.handleProjectEdit)
 					r.Post("/edit", s.handleProjectUpdate)
 					r.Post("/members", s.handleProjectMemberSet)
+					r.Post("/members/new", s.handleProjectPersonCreate)
 					r.Post("/members/remove", s.handleProjectMemberRemove)
 
 					// Suítes e casos de teste vivem dentro do projeto.
 					r.Post("/suites", s.handleSuiteCreate)
 					r.Post("/suites/{suiteID}/rename", s.handleSuiteRename)
 					r.Post("/suites/{suiteID}/move", s.handleSuiteMove)
+					r.Post("/suites/{suiteID}/archive", s.handleSuiteArchive)
+					r.Post("/suites/{suiteID}/restore", s.handleSuiteRestore)
 					r.Post("/suites/{suiteID}/delete", s.handleSuiteDelete)
 
 					r.Route("/runs", func(r chi.Router) {
@@ -140,7 +158,7 @@ func (s *Server) Routes() http.Handler {
 						r.Post("/{runID}/cases", s.handleRunAddCase)
 						r.Post("/{runID}/cases/{caseID}/remove", s.handleRunRemoveCase)
 						r.Post("/{runID}/plans", s.handleRunAddPlan)
-						r.Post("/{runID}/suites", s.handleRunAddSuite)
+						r.Post("/{runID}/cases/filter", s.handleRunAddFilter)
 
 						// Execuções da run.
 						r.Post("/{runID}/executions", s.handleExecutionStart)
@@ -153,6 +171,17 @@ func (s *Server) Routes() http.Handler {
 						r.Get("/{runID}/executions/{executionID}/summary", s.handleExecutionSummary)
 						r.Get("/{runID}/executions/{executionID}/summary/export.csv", s.handleExecutionSummaryCSV)
 					})
+
+					r.Get("/accounts", s.handleAccountList)
+					r.Post("/accounts", s.handleAccountCreate)
+					r.Post("/accounts/{accountID}", s.handleAccountUpdate)
+					r.Post("/accounts/{accountID}/delete", s.handleAccountDelete)
+
+					r.Get("/tags", s.handleTagList)
+					r.Post("/tags/delete", s.handleTagDelete)
+
+					r.Get("/agent", s.handleAgent)
+					r.Get("/agent/skill.zip", s.handleAgentSkill)
 
 					r.Get("/webhooks", s.handleWebhookList)
 					r.Post("/webhooks", s.handleWebhookCreate)
@@ -169,8 +198,34 @@ func (s *Server) Routes() http.Handler {
 						r.Get("/{bugID}", s.handleBugDetail)
 						r.Get("/{bugID}/edit", s.handleBugEdit)
 						r.Post("/{bugID}/edit", s.handleBugUpdate)
+						r.Post("/{bugID}/status", s.handleBugStatus)
 						r.Post("/{bugID}/delete", s.handleBugDelete)
 						r.Post("/{bugID}/attachments", s.handleBugAttach)
+					})
+
+					r.Route("/docs", func(r chi.Router) {
+						r.Get("/", s.handleDocHome)
+						r.Get("/new", s.handleDocNew)
+						r.Post("/", s.handleDocCreate)
+						r.Post("/preview", s.handleDocPreview)
+						r.Post("/attachments", s.handleDocAttach)
+						r.Get("/export.zip", s.handleDocExport)
+						r.Get("/changes", s.handleDocChanges)
+						r.Get("/rules", s.handleDocRules)
+						r.Get("/{docID}", s.handleDocDetail)
+						r.Get("/{docID}/edit", s.handleDocEdit)
+						r.Post("/{docID}/edit", s.handleDocUpdate)
+						r.Post("/{docID}/move", s.handleDocMove)
+						r.Post("/{docID}/shift", s.handleDocShift)
+						r.Post("/{docID}/review", s.handleDocReview)
+						r.Post("/{docID}/archive", s.handleDocArchive)
+						r.Post("/{docID}/restore", s.handleDocRestore)
+						r.Post("/{docID}/delete", s.handleDocDelete)
+						r.Get("/{docID}/history", s.handleDocHistory)
+						r.Post("/{docID}/history/{number}/restore", s.handleDocVersionRestore)
+						r.Get("/{docID}/proposal", s.handleDocProposal)
+						r.Post("/{docID}/proposal/approve", s.handleDocApprove)
+						r.Post("/{docID}/proposal/discard", s.handleDocDiscard)
 					})
 
 					r.Route("/plans", func(r chi.Router) {
@@ -182,6 +237,7 @@ func (s *Server) Routes() http.Handler {
 						r.Post("/{planID}/edit", s.handlePlanUpdate)
 						r.Post("/{planID}/delete", s.handlePlanDelete)
 						r.Post("/{planID}/cases", s.handlePlanAddCase)
+						r.Post("/{planID}/cases/filter", s.handlePlanAddFilter)
 						r.Post("/{planID}/cases/{caseID}/remove", s.handlePlanRemoveCase)
 						r.Post("/{planID}/cases/{caseID}/sync", s.handlePlanSyncCase)
 					})
@@ -190,6 +246,10 @@ func (s *Server) Routes() http.Handler {
 						r.Get("/", s.handleCaseList)
 						r.Get("/new", s.handleCaseNew)
 						r.Post("/", s.handleCaseCreate)
+						r.Post("/bulk", s.handleCaseBulk)
+						r.Get("/import", s.handleImportForm)
+						r.Post("/import", s.handleImport)
+						r.Get("/import/template.csv", s.handleImportTemplate)
 						r.Get("/{caseID}", s.handleCaseDetail)
 						r.Post("/{caseID}/move", s.handleCaseMove)
 						r.Post("/{caseID}/duplicate", s.handleCaseDuplicate)
@@ -200,9 +260,10 @@ func (s *Server) Routes() http.Handler {
 						r.Post("/{caseID}/versions/{versionID}", s.handleCaseUpdate)
 						r.Post("/{caseID}/versions/{versionID}/ready", s.handleCaseMarkReady)
 						r.Post("/{caseID}/versions/{versionID}/draft", s.handleCaseNewDraft)
+						r.Post("/{caseID}/versions/{versionID}/docs-checked", s.handleCaseDocsChecked)
 					})
-					r.With(auth.RequireRoot).Post("/archive", s.handleProjectArchive)
-					r.With(auth.RequireRoot).Post("/restore", s.handleProjectRestore)
+					r.Post("/archive", s.handleProjectArchive)
+					r.Post("/restore", s.handleProjectRestore)
 					r.With(auth.RequireRoot).Post("/delete", s.handleProjectDelete)
 				})
 			})
@@ -219,8 +280,19 @@ func (s *Server) Routes() http.Handler {
 				r.Post("/{userID}/reset-password", s.handleUserResetPassword)
 			})
 
+			r.Route("/profiles", func(r chi.Router) {
+				r.Use(auth.RequireRoot)
+				r.Get("/", s.handleProfileList)
+				r.Get("/new", s.handleProfileNew)
+				r.Post("/", s.handleProfileCreate)
+				r.Get("/{profileID}/edit", s.handleProfileEdit)
+				r.Post("/{profileID}", s.handleProfileUpdate)
+				r.Post("/{profileID}/delete", s.handleProfileDelete)
+			})
+
 			r.With(auth.RequireRoot).Get("/organization", s.handleOrganizationForm)
 			r.With(auth.RequireRoot).Post("/organization", s.handleOrganizationSubmit)
+			r.With(auth.RequireRoot).Post("/organization/two-factor", s.handleTwoFactorRequire)
 
 			// Anexos são acessados por id, com a permissão resolvida a partir do
 			// projeto dono.
@@ -307,10 +379,20 @@ func (s *Server) page(w http.ResponseWriter, r *http.Request) view.Page {
 func (s *Server) attachProject(w http.ResponseWriter, r *http.Request, page *view.Page, user domain.User) {
 	ctx := r.Context()
 
-	memberships, err := s.svc.ListProjects(ctx, user, false)
+	all, err := s.svc.ListProjects(ctx, user, true)
 	if err != nil {
 		s.log.WarnContext(ctx, "falha ao listar projetos para a navegação", "erro", err)
 		return
+	}
+	// Os arquivados ficam fora da navegação, mas quem gerencia só um deles ainda
+	// pode criar outro projeto.
+	page.CanCreateProjects = user.IsRoot
+	memberships := make([]domain.ProjectMembership, 0, len(all))
+	for _, membership := range all {
+		page.CanCreateProjects = page.CanCreateProjects || membership.Access.Can(domain.ManageProject)
+		if !membership.Project.Archived {
+			memberships = append(memberships, membership)
+		}
 	}
 	page.Projects = memberships
 	page.Section = sectionFromPath(r.URL.Path)
@@ -397,11 +479,32 @@ func sectionFromPath(path string) string {
 		return "overview"
 	}
 	switch parts[1] {
-	case "cases", "plans", "runs", "bugs", "reports", "webhooks":
+	case "cases", "plans", "runs", "bugs", "docs", "reports", "webhooks", "accounts", "agent":
 		return parts[1]
 	default:
 		return "overview"
 	}
+}
+
+// limitBody barra corpos maiores que o maior upload aceito. Vale para todas as
+// rotas porque o formulário é lido já na checagem de CSRF, antes do login. A
+// folga cobre os demais campos do formulário.
+func limitBody(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		r.Body = http.MaxBytesReader(w, r.Body, files.MaxSize+1<<20)
+		next.ServeHTTP(w, r)
+	})
+}
+
+// limitAnonymous aperta o limite para quem não entrou: sem sessão, o maior envio
+// é a logo da configuração inicial.
+func limitAnonymous(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if auth.UserFrom(r.Context()) == nil {
+			r.Body = http.MaxBytesReader(w, r.Body, 2*maxLogoBytes)
+		}
+		next.ServeHTTP(w, r)
+	})
 }
 
 // render escreve um componente templ na resposta.
@@ -419,6 +522,9 @@ func (s *Server) fail(w http.ResponseWriter, r *http.Request, err error) {
 		s.renderStatus(w, r, http.StatusNotFound)
 	case errors.Is(err, domain.ErrForbidden):
 		s.renderStatus(w, r, http.StatusForbidden)
+	case errors.Is(err, http.ErrNotMultipart):
+		// Um arquivo que não veio como arquivo é erro de quem enviou.
+		s.renderStatus(w, r, http.StatusBadRequest)
 	default:
 		s.log.ErrorContext(r.Context(), "erro interno", "erro", err, "rota", r.URL.Path)
 		s.renderStatus(w, r, http.StatusInternalServerError)

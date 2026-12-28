@@ -45,15 +45,16 @@ func (q *Queries) CountPlanItems(ctx context.Context, planID int64) (int64, erro
 }
 
 const createTestPlan = `-- name: CreateTestPlan :one
-INSERT INTO test_plans (project_id, name, description, active, created_at, updated_at)
-VALUES (?, ?, ?, 1, ?, ?)
-RETURNING id, project_id, name, description, active, created_at, updated_at
+INSERT INTO test_plans (project_id, name, description, active, created_by, created_at, updated_at)
+VALUES (?, ?, ?, 1, ?, ?, ?)
+RETURNING id, project_id, name, description, active, created_at, updated_at, created_by
 `
 
 type CreateTestPlanParams struct {
 	ProjectID   int64
 	Name        string
 	Description string
+	CreatedBy   sql.NullInt64
 	CreatedAt   int64
 	UpdatedAt   int64
 }
@@ -63,6 +64,7 @@ func (q *Queries) CreateTestPlan(ctx context.Context, arg CreateTestPlanParams) 
 		arg.ProjectID,
 		arg.Name,
 		arg.Description,
+		arg.CreatedBy,
 		arg.CreatedAt,
 		arg.UpdatedAt,
 	)
@@ -75,6 +77,7 @@ func (q *Queries) CreateTestPlan(ctx context.Context, arg CreateTestPlanParams) 
 		&i.Active,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.CreatedBy,
 	)
 	return i, err
 }
@@ -89,7 +92,7 @@ func (q *Queries) DeleteTestPlan(ctx context.Context, id int64) error {
 }
 
 const getTestPlan = `-- name: GetTestPlan :one
-SELECT id, project_id, name, description, active, created_at, updated_at FROM test_plans WHERE id = ?
+SELECT id, project_id, name, description, active, created_at, updated_at, created_by FROM test_plans WHERE id = ?
 `
 
 func (q *Queries) GetTestPlan(ctx context.Context, id int64) (TestPlan, error) {
@@ -103,12 +106,13 @@ func (q *Queries) GetTestPlan(ctx context.Context, id int64) (TestPlan, error) {
 		&i.Active,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.CreatedBy,
 	)
 	return i, err
 }
 
 const listActiveTestPlans = `-- name: ListActiveTestPlans :many
-SELECT id, project_id, name, description, active, created_at, updated_at FROM test_plans WHERE project_id = ? AND active = 1 ORDER BY name COLLATE NOCASE
+SELECT id, project_id, name, description, active, created_at, updated_at, created_by FROM test_plans WHERE project_id = ? AND active = 1 ORDER BY name COLLATE NOCASE
 `
 
 func (q *Queries) ListActiveTestPlans(ctx context.Context, projectID int64) ([]TestPlan, error) {
@@ -128,6 +132,7 @@ func (q *Queries) ListActiveTestPlans(ctx context.Context, projectID int64) ([]T
 			&i.Active,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.CreatedBy,
 		); err != nil {
 			return nil, err
 		}
@@ -213,7 +218,7 @@ func (q *Queries) ListPlanItems(ctx context.Context, planID int64) ([]ListPlanIt
 }
 
 const listTestPlans = `-- name: ListTestPlans :many
-SELECT id, project_id, name, description, active, created_at, updated_at FROM test_plans WHERE project_id = ? ORDER BY name COLLATE NOCASE
+SELECT id, project_id, name, description, active, created_at, updated_at, created_by FROM test_plans WHERE project_id = ? ORDER BY name COLLATE NOCASE
 `
 
 func (q *Queries) ListTestPlans(ctx context.Context, projectID int64) ([]TestPlan, error) {
@@ -233,6 +238,7 @@ func (q *Queries) ListTestPlans(ctx context.Context, projectID int64) ([]TestPla
 			&i.Active,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.CreatedBy,
 		); err != nil {
 			return nil, err
 		}
@@ -275,7 +281,7 @@ func (q *Queries) RemovePlanItem(ctx context.Context, arg RemovePlanItemParams) 
 const updateTestPlan = `-- name: UpdateTestPlan :one
 UPDATE test_plans SET name = ?, description = ?, active = ?, updated_at = ?
 WHERE id = ?
-RETURNING id, project_id, name, description, active, created_at, updated_at
+RETURNING id, project_id, name, description, active, created_at, updated_at, created_by
 `
 
 type UpdateTestPlanParams struct {
@@ -303,6 +309,7 @@ func (q *Queries) UpdateTestPlan(ctx context.Context, arg UpdateTestPlanParams) 
 		&i.Active,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.CreatedBy,
 	)
 	return i, err
 }

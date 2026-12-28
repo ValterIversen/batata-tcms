@@ -49,6 +49,19 @@ LEFT JOIN case_types t ON t.id = v.type_id
 WHERE rc.run_id = ?
 ORDER BY rc.position, c.seq;
 
+-- name: ListRunAssignees :many
+SELECT u.id, u.name
+FROM run_assignees ra
+JOIN users u ON u.id = ra.user_id
+WHERE ra.run_id = ? AND u.active = 1
+ORDER BY u.name COLLATE NOCASE;
+
+-- name: DeleteRunAssignees :exec
+DELETE FROM run_assignees WHERE run_id = ?;
+
+-- name: AddRunAssignee :exec
+INSERT INTO run_assignees (run_id, user_id) VALUES (?, ?);
+
 -- name: GetExecution :one
 SELECT * FROM executions WHERE id = ?;
 
@@ -59,8 +72,8 @@ SELECT * FROM executions WHERE run_id = ? ORDER BY number DESC;
 SELECT COALESCE(MAX(number), 0) + 1 FROM executions WHERE run_id = ?;
 
 -- name: CreateExecution :one
-INSERT INTO executions (run_id, number, status, created_by, created_at, updated_at)
-VALUES (?, ?, 'open', ?, ?, ?)
+INSERT INTO executions (run_id, number, status, build, created_by, created_at, updated_at)
+VALUES (?, ?, 'open', ?, ?, ?, ?)
 RETURNING *;
 
 -- name: CloseExecution :exec
@@ -68,8 +81,8 @@ UPDATE executions SET status = 'closed', closed_at = ?, updated_at = ? WHERE id 
 
 -- name: CreateExecutionResult :exec
 INSERT INTO execution_results (
-    execution_id, case_id, version_id, position, status, created_at, updated_at
-) VALUES (?, ?, ?, ?, 'not_run', ?, ?);
+    execution_id, case_id, version_id, position, status, assignee_id, created_at, updated_at
+) VALUES (?, ?, ?, ?, 'not_run', ?, ?, ?);
 
 -- name: GetExecutionResult :one
 SELECT * FROM execution_results WHERE id = ?;
@@ -83,6 +96,7 @@ UPDATE execution_results SET
     comment = ?,
     executed_by = ?,
     executed_at = ?,
+    via = ?,
     updated_at = ?
 WHERE id = ?;
 
@@ -92,7 +106,7 @@ UPDATE execution_results SET assignee_id = ?, updated_at = ? WHERE id = ?;
 -- name: ListExecutionResults :many
 SELECT
     r.id, r.execution_id, r.case_id, r.version_id, r.position, r.status,
-    r.comment, r.assignee_id, r.executed_by, r.executed_at, r.updated_at,
+    r.comment, r.assignee_id, r.executed_by, r.executed_at, r.via, r.updated_at,
     c.seq,
     v.version, v.title, v.priority, v.automated,
     COALESCE(u.name, '') AS assignee_name,

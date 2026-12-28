@@ -16,16 +16,23 @@ import (
 	"github.com/valteriversen/batata-tcms/internal/config"
 	"github.com/valteriversen/batata-tcms/internal/files"
 	"github.com/valteriversen/batata-tcms/internal/i18n"
+	"github.com/valteriversen/batata-tcms/internal/mail"
 	"github.com/valteriversen/batata-tcms/internal/service"
 	"github.com/valteriversen/batata-tcms/internal/store"
 	"github.com/valteriversen/batata-tcms/internal/web"
 	"github.com/valteriversen/batata-tcms/internal/web/view"
 )
 
-// version é preenchida no build pelo GoReleaser.
+// version é preenchida no build, a partir da tag.
 var version = "dev"
 
 func main() {
+	// Com argumentos, o binário vira ferramenta de linha de comando; sem nenhum,
+	// sobe o servidor.
+	if len(os.Args) > 1 {
+		os.Exit(runCommand(os.Args[1:], os.Stdout, os.Stderr))
+	}
+
 	log := slog.New(slog.NewTextHandler(os.Stdout, &slog.HandlerOptions{Level: slog.LevelInfo}))
 
 	if err := run(log); err != nil {
@@ -65,7 +72,23 @@ func run(log *slog.Logger) error {
 
 	// O cliente dos webhooks tem tempo limite próprio: um destino lento não
 	// pode segurar a aplicação.
-	svc = svc.WithWebhooks(&http.Client{Timeout: 15 * time.Second}, log)
+	svc = svc.WithWebhooks(&http.Client{Timeout: 15 * time.Second}, log).
+		WithMessages(bundle, cfg.BaseURL)
+
+	if cfg.SMTPHost != "" {
+		mailer, err := mail.New(cfg.SMTPHost, cfg.SMTPUser, cfg.SMTPPassword, cfg.SMTPFrom)
+		if err != nil {
+			return err
+		}
+		svc = svc.WithMailer(mailer)
+		if cfg.BaseURL == "" {
+			log.Warn("SMTP configurado sem BATATA_URL: a recuperação de senha por e-mail fica desligada")
+		}
+	} else if inUse, err := st.TwoFactorInUse(context.Background()); err != nil {
+		return err
+	} else if inUse {
+		log.Warn("sem BATATA_SMTP_HOST, a confirmação em duas etapas fica suspensa: só a senha é pedida")
+	}
 
 	sessions := auth.NewManager(st, cfg.SessionTTL, cfg.SecureCookie)
 	server := web.NewServer(svc, bundle, sessions, staticFS, log, cfg).
@@ -75,9 +98,10 @@ func run(log *slog.Logger) error {
 		Addr:              ":" + cfg.Port,
 		Handler:           server.Routes(),
 		ReadHeaderTimeout: 10 * time.Second,
-		ReadTimeout:       30 * time.Second,
-		WriteTimeout:      60 * time.Second,
-		IdleTimeout:       2 * time.Minute,
+		// Um vídeo de 25 MB em uma internet lenta leva alguns minutos.
+		ReadTimeout:  5 * time.Minute,
+		WriteTimeout: 5 * time.Minute,
+		IdleTimeout:  2 * time.Minute,
 	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -123,6 +147,13 @@ func cleanupLoop(ctx context.Context, st *store.Store, log *slog.Logger) {
 		}
 		if err := st.DeleteOldLoginAttempts(ctx, now.Add(-24*time.Hour)); err != nil {
 			log.Warn("falha ao limpar tentativas de login", "erro", err)
+		}
+		if err := st.DeleteExpiredPasswordResets(ctx, now); err != nil {
+			log.Warn("falha ao limpar pedidos de recuperação de senha", "erro", err)
+		}
+		// Uma hora cobre a validade do código e a contagem dos envios recentes.
+		if err := st.DeleteOldLoginCodes(ctx, now.Add(-time.Hour)); err != nil {
+			log.Warn("falha ao limpar códigos de entrada", "erro", err)
 		}
 	}
 

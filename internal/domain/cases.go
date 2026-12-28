@@ -2,6 +2,7 @@ package domain
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 )
@@ -58,6 +59,7 @@ type Suite struct {
 	ParentID  *int64
 	Name      string
 	Position  int64
+	Archived  bool
 	CreatedAt time.Time
 	UpdatedAt time.Time
 }
@@ -104,16 +106,50 @@ type CaseVersion struct {
 	Version       int64
 	Status        CaseStatus
 	Title         string
+	Description   string
 	Preconditions string
-	Priority      Priority
-	TypeID        *int64
-	TypeName      string
-	Automated     bool
-	CreatedBy     *int64
-	CreatedAt     time.Time
-	UpdatedAt     time.Time
+	// TestData são os registros usados nos passos, como um pedido ou um cupom.
+	TestData  string
+	Priority  Priority
+	TypeID    *int64
+	TypeName  string
+	Automated bool
+	CreatedBy *int64
+	Via       string
+	CreatedAt time.Time
+	UpdatedAt time.Time
+	// DocsCheckedAt é quando alguém confirmou que a versão continua certa depois
+	// de uma mudança no sistema registrada na documentação.
+	DocsCheckedAt time.Time
 	Steps         []Step
 	Tags          []string
+	Accounts      []TestAccount
+}
+
+// LastReview é a última vez que alguém mexeu na versão ou confirmou que ela
+// continua certa. Uma mudança no sistema depois disso pede uma conferida.
+func (v CaseVersion) LastReview() time.Time {
+	if v.DocsCheckedAt.After(v.UpdatedAt) {
+		return v.DocsCheckedAt
+	}
+	return v.UpdatedAt
+}
+
+// TestAccount é um usuário do sistema testado, para quem executa o caso entrar
+// com ele. A senha fica legível, então só devem entrar contas de teste.
+type TestAccount struct {
+	ID          int64
+	ProjectID   int64
+	Name        string
+	Login       string
+	Password    string
+	Environment string
+	Notes       string
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
+
+	// CaseCount é quantos casos usam a conta.
+	CaseCount int
 }
 
 // CaseSummary junta o caso e a sua versão mais recente, que é o que as listas
@@ -132,6 +168,26 @@ type CaseFilter struct {
 	Tag             string
 	Query           string
 	IncludeArchived bool
+
+	// IncludeSubSuites estende o filtro de suíte às pastas de dentro dela.
+	IncludeSubSuites bool
+	// OnlyReady usa a última versão pronta de cada caso, em vez da mais recente,
+	// e deixa de fora quem não tem nenhuma. É o recorte de planos e runs.
+	OnlyReady bool
+	// ExcludeRunID e ExcludePlanID deixam de fora o que já está neles.
+	ExcludeRunID  int64
+	ExcludePlanID int64
+
+	// Limit igual a zero traz tudo.
+	Limit  int
+	Offset int
+}
+
+// ByVersion diz se o filtro olha para a versão do caso (situação, prioridade,
+// tipo, tag ou texto), e não só para onde o caso está.
+func (f CaseFilter) ByVersion() bool {
+	return f.OnlyReady || f.Status != "" || f.Priority != "" || f.TypeID != 0 || f.Tag != "" ||
+		strings.TrimSpace(f.Query) != ""
 }
 
 // CaseKey monta o identificador visível do caso, como APP-123.
@@ -140,22 +196,40 @@ func CaseKey(projectKey string, seq int64) string {
 }
 
 // NormalizeTags limpa, deixa em minúsculas e remove repetições, preservando a
-// ordem em que foram digitadas.
+// ordem em que foram digitadas. A tag de uma regra traz junto a do módulo, para o
+// caso aparecer também em quem filtra só pelo módulo.
 func NormalizeTags(raw string) []string {
-	seen := map[string]bool{}
 	tags := []string{}
-
+	add := func(tag string) {
+		if tag != "" && !slices.Contains(tags, tag) {
+			tags = append(tags, tag)
+		}
+	}
 	for _, part := range strings.FieldsFunc(raw, func(r rune) bool { return r == ',' || r == '\n' }) {
 		tag := strings.ToLower(strings.TrimSpace(part))
-		if tag == "" || seen[tag] {
-			continue
+		if module, ruleID, ok := parseRuleTag(tag); ok {
+			add(module)
+			tag = RuleTag(module, ruleID)
 		}
-		seen[tag] = true
-		tags = append(tags, tag)
+		add(tag)
 	}
-
 	return tags
 }
+
+// SuitePath separa o caminho escrito de uma suíte, como "Produto / Cupom", nos
+// nomes de cada nível.
+func SuitePath(raw string) []string {
+	path := []string{}
+	for _, part := range strings.Split(raw, "/") {
+		if name := strings.TrimSpace(part); name != "" {
+			path = append(path, name)
+		}
+	}
+	return path
+}
+
+// SuitePaths monta o caminho escrito de cada suíte, pelo id.
+func SuitePaths(suites []Suite) map[int64]string { return treePaths(suiteBranches(suites)) }
 
 // CleanSteps descarta passos totalmente vazios e renumera os que sobraram.
 func CleanSteps(steps []Step) []Step {
@@ -175,6 +249,40 @@ func CleanSteps(steps []Step) []Step {
 	}
 
 	return cleaned
+}
+
+// ActiveSuites devolve as suítes não arquivadas da árvore numa lista só, na
+// ordem em que aparecem, para preencher campos de seleção.
+func ActiveSuites(nodes []*SuiteNode) []*SuiteNode {
+	flat := []*SuiteNode{}
+	for _, node := range nodes {
+		if node.Suite.Archived {
+			continue
+		}
+		flat = append(flat, node)
+		flat = append(flat, ActiveSuites(node.Children)...)
+	}
+	return flat
+}
+
+// SuiteAncestors devolve a suíte e as que estão acima dela na árvore: o
+// caminho que precisa ficar aberto para ela aparecer.
+func SuiteAncestors(nodes []*SuiteNode, id int64) map[int64]bool {
+	path := map[int64]bool{}
+	var walk func(nodes []*SuiteNode) bool
+	walk = func(nodes []*SuiteNode) bool {
+		for _, node := range nodes {
+			if node.Suite.ID == id || walk(node.Children) {
+				path[node.Suite.ID] = true
+				return true
+			}
+		}
+		return false
+	}
+	if id != 0 {
+		walk(nodes)
+	}
+	return path
 }
 
 // BuildSuiteTree monta a árvore a partir da lista plana vinda do banco.
@@ -215,26 +323,13 @@ func BuildSuiteTree(suites []Suite, caseCounts map[int64]int) []*SuiteNode {
 // SuiteDescendants devolve os IDs da suíte e de tudo abaixo dela, usado para
 // impedir que uma pasta seja movida para dentro de si mesma.
 func SuiteDescendants(suites []Suite, rootID int64) map[int64]bool {
-	childrenOf := map[int64][]int64{}
-	for _, s := range suites {
-		if s.ParentID != nil {
-			childrenOf[*s.ParentID] = append(childrenOf[*s.ParentID], s.ID)
-		}
+	return treeDescendants(suiteBranches(suites), rootID)
+}
+
+func suiteBranches(suites []Suite) []branch {
+	branches := make([]branch, 0, len(suites))
+	for _, suite := range suites {
+		branches = append(branches, branch{id: suite.ID, parent: suite.ParentID, name: suite.Name})
 	}
-
-	result := map[int64]bool{rootID: true}
-	queue := []int64{rootID}
-
-	for len(queue) > 0 {
-		current := queue[0]
-		queue = queue[1:]
-		for _, child := range childrenOf[current] {
-			if !result[child] {
-				result[child] = true
-				queue = append(queue, child)
-			}
-		}
-	}
-
-	return result
+	return branches
 }

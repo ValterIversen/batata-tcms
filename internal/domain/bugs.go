@@ -27,6 +27,9 @@ func ValidSeverity(s string) bool {
 	return false
 }
 
+// Severe diz se a gravidade pede atenção antes das demais.
+func (s Severity) Severe() bool { return s == SeverityHigh || s == SeverityCritical }
+
 // BugStatus é o andamento da correção.
 type BugStatus string
 
@@ -53,6 +56,41 @@ func ValidBugStatus(s string) bool {
 // Pending diz se o bug ainda demanda ação do time de desenvolvimento.
 func (s BugStatus) Pending() bool { return s == BugOpen || s == BugInProgress }
 
+// Fixed diz se o defeito foi corrigido, retestado ou não.
+func (s BugStatus) Fixed() bool { return s == BugResolved || s == BugClosed }
+
+// Next lista as situações que fazem sentido a partir da atual, na ordem em que
+// a tela oferece. Um bug resolvido espera o reteste: passou, fecha; falhou,
+// reabre.
+func (s BugStatus) Next() []BugStatus {
+	switch s {
+	case BugOpen:
+		return []BugStatus{BugInProgress, BugResolved, BugNotABug}
+	case BugInProgress:
+		return []BugStatus{BugResolved, BugNotABug}
+	case BugResolved:
+		return []BugStatus{BugClosed, BugOpen}
+	default:
+		return []BugStatus{BugOpen}
+	}
+}
+
+// BugEvent é uma mudança de situação do bug.
+type BugEvent struct {
+	From      BugStatus
+	To        BugStatus
+	UserName  string
+	Note      string
+	Via       string
+	CreatedAt time.Time
+}
+
+// Created diz se o evento é a abertura do bug.
+func (e BugEvent) Created() bool { return e.From == "" }
+
+// Reopened diz se o bug voltou a precisar de correção.
+func (e BugEvent) Reopened() bool { return !e.Created() && !e.From.Pending() && e.To.Pending() }
+
 // Bug é um defeito encontrado, ligado ou não a um caso e a uma execução.
 type Bug struct {
 	ID           int64
@@ -67,6 +105,11 @@ type Bug struct {
 	Status       BugStatus
 	Environment  string
 	ExternalLink string
+	Tags         []string
+
+	// FoundVersion é onde o defeito apareceu; FixedVersion, onde foi corrigido.
+	FoundVersion string
+	FixedVersion string
 
 	CaseID      *int64
 	CaseSeq     int64
@@ -94,7 +137,14 @@ type BugFilter struct {
 	Severity    Severity
 	AssigneeID  int64
 	ExecutionID int64
+	CaseID      int64
+	Tag         string
+	Version     string
 	Query       string
+
+	// Limit igual a zero traz tudo.
+	Limit  int
+	Offset int
 }
 
 // BugSummary é a contagem de bugs por gravidade e por status, usada no
@@ -109,18 +159,20 @@ type BugSummary struct {
 // SummarizeBugs monta o resumo a partir de uma lista de bugs.
 func SummarizeBugs(bugs []Bug) BugSummary {
 	summary := BugSummary{
-		Total:      len(bugs),
 		BySeverity: map[Severity]int{},
 		ByStatus:   map[BugStatus]int{},
 	}
-
 	for _, bug := range bugs {
-		summary.BySeverity[bug.Severity]++
-		summary.ByStatus[bug.Status]++
-		if bug.Status.Pending() {
-			summary.PendingCount++
-		}
+		summary.add(bug)
 	}
-
 	return summary
+}
+
+func (s *BugSummary) add(bug Bug) {
+	s.Total++
+	s.BySeverity[bug.Severity]++
+	s.ByStatus[bug.Status]++
+	if bug.Status.Pending() {
+		s.PendingCount++
+	}
 }

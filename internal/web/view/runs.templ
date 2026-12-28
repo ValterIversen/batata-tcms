@@ -23,7 +23,7 @@ templ RunsPage(p Page, data RunsData) {
 					/>
 					{ p.T.T("runs.show_archived") }
 				</label>
-				if data.Access.CanEdit() {
+				if data.Access.Can(domain.RunTests) {
 					<a href={ templ.SafeURL(runsURL(data.Project.ID, "new")) } class="btn-primary btn-sm">
 						@iconPlus()
 						{ p.T.T("runs.new") }
@@ -33,7 +33,7 @@ templ RunsPage(p Page, data RunsData) {
 		}
 		if len(data.Runs) == 0 {
 			@EmptyState(p.T.T("runs.empty"), p.T.T("runs.empty_hint")) {
-				if data.Access.CanEdit() {
+				if data.Access.Can(domain.RunTests) {
 					<a href={ templ.SafeURL(runsURL(data.Project.ID, "new")) } class="btn-primary mt-3">
 						@iconPlus()
 						{ p.T.T("runs.new") }
@@ -74,7 +74,20 @@ templ RunsPage(p Page, data RunsData) {
 	}
 }
 
-templ RunFormPage(p Page, project domain.Project, form Form, run *domain.Run) {
+// RunFormData alimenta o formulário de criação e de edição da run.
+type RunFormData struct {
+	Project domain.Project
+	Form    Form
+	// Run é nula na criação.
+	Run *domain.Run
+	// Candidates são os que podem executar; Assigned, os já marcados.
+	Candidates []domain.Assignee
+	Assigned   map[int64]bool
+	Versions   []string
+}
+
+templ RunFormPage(p Page, data RunFormData) {
+	{{ project, form, run := data.Project, data.Form, data.Run }}
 	@AppLayout(p, runFormTitle(p, run)) {
 		<div class="max-w-lg">
 			<form method="post" action={ templ.SafeURL(runFormAction(project.ID, run)) } class="card p-6">
@@ -108,14 +121,7 @@ templ RunFormPage(p Page, project domain.Project, form Form, run *domain.Run) {
 						</div>
 						<div>
 							<label class="label" for="build">{ p.T.T("runs.build") }</label>
-							<input
-								id="build"
-								name="build"
-								type="text"
-								class={ form.InputClass("build") }
-								value={ form.Value("build") }
-								placeholder="3.2.0"
-							/>
+							@versionInput("build", form.Value("build"), data.Versions, form.InputClass("build"))
 						</div>
 					</div>
 					<div>
@@ -125,6 +131,29 @@ templ RunFormPage(p Page, project domain.Project, form Form, run *domain.Run) {
 						</label>
 						<textarea id="description" name="description" rows="3" class={ form.InputClass("description") }>{ form.Value("description") }</textarea>
 					</div>
+					if len(data.Candidates) > 0 {
+						<fieldset>
+							<legend class="label">
+								{ p.T.T("runs.assignees") }
+								<span class="font-normal text-muted">({ p.T.T("common.optional") })</span>
+							</legend>
+							<div class="flex flex-wrap gap-x-4 gap-y-2">
+								for _, person := range data.Candidates {
+									<label class="flex cursor-pointer items-center gap-2 text-sm">
+										<input
+											type="checkbox"
+											name="assignee_ids"
+											value={ idString(person.ID) }
+											class="rounded border-line"
+											checked?={ data.Assigned[person.ID] }
+										/>
+										{ person.Name }
+									</label>
+								}
+							</div>
+							<p class="hint">{ p.T.T("runs.assignees_hint") }</p>
+						</fieldset>
+					}
 				</div>
 				<div class="mt-6 flex gap-2">
 					<button type="submit" class="btn-primary">{ p.T.T("common.save") }</button>
@@ -142,9 +171,9 @@ type RunDetailData struct {
 	Run        domain.Run
 	Cases      []domain.RunCase
 	Executions []domain.Execution
-	Available  []domain.CaseSummary
 	Plans      []domain.TestPlan
-	Suites     []*domain.SuiteNode
+	Picker     CasePicker
+	Versions   []string
 }
 
 templ RunDetailPage(p Page, data RunDetailData) {
@@ -166,11 +195,18 @@ templ RunDetailPage(p Page, data RunDetailData) {
 				if data.Run.Description != "" {
 					<p class="mt-2 max-w-2xl text-sm text-muted">{ data.Run.Description }</p>
 				}
+				if len(data.Run.Assignees) > 0 {
+					<p class="mt-2 text-xs text-muted">
+						{ p.T.T("runs.assignees") }: { assigneeNames(data.Run.Assignees) }
+					</p>
+				}
 			</div>
-			if data.Access.CanEdit() {
+			if data.Access.Can(domain.RunTests) {
 				<div class="flex flex-wrap gap-2">
-					<form method="post" action={ templ.SafeURL(runURL(data.Project.ID, data.Run.ID, "executions")) }>
+					<form method="post" action={ templ.SafeURL(runURL(data.Project.ID, data.Run.ID, "executions")) } class="flex items-center gap-2">
 						<input type="hidden" name="_csrf" value={ p.CSRF }/>
+						<label class="text-xs text-muted" for="build">{ p.T.T("runs.build") }</label>
+						@versionInput("build", nextBuild(data), data.Versions, "input w-28 py-1 text-sm")
 						<button type="submit" class="btn-primary btn-sm" disabled?={ data.Run.CaseCount == 0 }>
 							{ p.T.T("runs.start_execution") }
 						</button>
@@ -195,7 +231,7 @@ templ runArchiveButtons(p Page, data RunDetailData) {
 			<input type="hidden" name="_csrf" value={ p.CSRF }/>
 			<button type="submit" class="btn-secondary btn-sm">{ p.T.T("common.restore") }</button>
 		</form>
-		if data.Access.CanAdmin() {
+		if data.Access.Can(domain.ManageProject) {
 			<form
 				method="post"
 				action={ templ.SafeURL(runURL(data.Project.ID, data.Run.ID, "delete")) }
@@ -242,7 +278,7 @@ templ runCaseList(p Page, data RunDetailData) {
 								</div>
 							</td>
 							<td class="table-cell w-24 text-right">
-								if data.Access.CanEdit() {
+								if data.Access.Can(domain.RunTests) {
 									<form method="post" action={ templ.SafeURL(runURL(data.Project.ID, data.Run.ID, "cases/"+idString(runCase.CaseID)+"/remove")) }>
 										<input type="hidden" name="_csrf" value={ p.CSRF }/>
 										<button type="submit" class="btn-secondary btn-sm">{ p.T.T("common.remove") }</button>
@@ -254,8 +290,8 @@ templ runCaseList(p Page, data RunDetailData) {
 				</tbody>
 			</table>
 		}
-		if data.Access.CanEdit() {
-			<div class="border-line space-y-3 border-t bg-surface-2 px-4 py-4">
+		if data.Access.Can(domain.RunTests) {
+			<div class="border-line space-y-4 border-t bg-surface-2 px-4 py-4">
 				@addToRunForms(p, data)
 			</div>
 		}
@@ -263,55 +299,22 @@ templ runCaseList(p Page, data RunDetailData) {
 }
 
 templ addToRunForms(p Page, data RunDetailData) {
-	if len(data.Available) > 0 {
-		<form method="post" action={ templ.SafeURL(runURL(data.Project.ID, data.Run.ID, "cases")) } class="flex flex-wrap items-end gap-2">
+	if len(data.Plans) > 0 {
+		<form method="post" action={ templ.SafeURL(runURL(data.Project.ID, data.Run.ID, "plans")) } class="flex items-end gap-2">
 			<input type="hidden" name="_csrf" value={ p.CSRF }/>
-			<div class="min-w-56 flex-1">
-				<label class="label text-xs" for="case_id">{ p.T.T("runs.add_case") }</label>
-				<select id="case_id" name="case_id" class="input" required>
-					<option value="">{ p.T.T("plans.select_case") }</option>
-					for _, summary := range data.Available {
-						<option value={ idString(summary.Case.ID) }>
-							{ domain.CaseKey(data.Project.Key, summary.Case.Seq) } — { summary.Version.Title }
-						</option>
+			<div class="min-w-32 flex-1">
+				<label class="label text-xs" for="plan_id">{ p.T.T("runs.add_plan") }</label>
+				<select id="plan_id" name="plan_id" class="input" required>
+					<option value="">{ p.T.T("runs.select_plan") }</option>
+					for _, plan := range data.Plans {
+						<option value={ idString(plan.ID) }>{ plan.Name }</option>
 					}
 				</select>
 			</div>
-			<button type="submit" class="btn-secondary">{ p.T.T("runs.add_case") }</button>
+			<button type="submit" class="btn-secondary">{ p.T.T("common.add") }</button>
 		</form>
 	}
-	<div class="grid gap-3 sm:grid-cols-2">
-		if len(data.Plans) > 0 {
-			<form method="post" action={ templ.SafeURL(runURL(data.Project.ID, data.Run.ID, "plans")) } class="flex items-end gap-2">
-				<input type="hidden" name="_csrf" value={ p.CSRF }/>
-				<div class="min-w-32 flex-1">
-					<label class="label text-xs" for="plan_id">{ p.T.T("runs.add_plan") }</label>
-					<select id="plan_id" name="plan_id" class="input" required>
-						<option value="">{ p.T.T("runs.select_plan") }</option>
-						for _, plan := range data.Plans {
-							<option value={ idString(plan.ID) }>{ plan.Name }</option>
-						}
-					</select>
-				</div>
-				<button type="submit" class="btn-secondary">{ p.T.T("common.add") }</button>
-			</form>
-		}
-		if len(data.Suites) > 0 {
-			<form method="post" action={ templ.SafeURL(runURL(data.Project.ID, data.Run.ID, "suites")) } class="flex items-end gap-2">
-				<input type="hidden" name="_csrf" value={ p.CSRF }/>
-				<div class="min-w-32 flex-1">
-					<label class="label text-xs" for="suite_id">{ p.T.T("runs.add_suite") }</label>
-					<select id="suite_id" name="suite_id" class="input" required>
-						<option value="">{ p.T.T("runs.select_suite") }</option>
-						for _, node := range data.Suites {
-							<option value={ idString(node.Suite.ID) }>{ suiteOptionLabel(node) }</option>
-						}
-					</select>
-				</div>
-				<button type="submit" class="btn-secondary">{ p.T.T("common.add") }</button>
-			</form>
-		}
-	</div>
+	@casePicker(p, data.Picker)
 }
 
 templ runExecutionList(p Page, data RunDetailData) {
@@ -329,9 +332,12 @@ templ runExecutionList(p Page, data RunDetailData) {
 							<div class="flex items-center justify-between gap-2">
 								<span class="text-sm font-medium">
 									{ p.T.T("runs.execution_number", execution.Number) }
+									if execution.Build != "" {
+										<span class="badge ml-1 bg-surface-3 font-mono font-normal text-muted">{ execution.Build }</span>
+									}
 								</span>
 								if execution.Open() {
-									<span class="badge bg-brand/15 text-brand">{ p.T.T("exec.open") }</span>
+									<span class="badge bg-brand/15 text-brand-text">{ p.T.T("exec.open") }</span>
 								} else {
 									<span class="badge bg-surface-3 text-muted">{ p.T.T("exec.closed") }</span>
 								}

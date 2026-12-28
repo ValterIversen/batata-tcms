@@ -16,6 +16,13 @@ type Config struct {
 	BaseURL      string
 	SessionTTL   time.Duration
 	SecureCookie bool
+
+	// E-mail é opcional; serve para recuperar a senha e para a confirmação em duas
+	// etapas.
+	SMTPHost     string
+	SMTPUser     string
+	SMTPPassword string
+	SMTPFrom     string
 }
 
 // Load lê o ambiente aplicando valores padrão que funcionam sem configuração
@@ -26,6 +33,11 @@ func Load() Config {
 		DataDir:    env("BATATA_DATA_DIR", "./data"),
 		BaseURL:    strings.TrimSuffix(env("BATATA_URL", ""), "/"),
 		SessionTTL: envDuration("BATATA_SESSION_TTL", 7*24*time.Hour),
+
+		SMTPHost:     env("BATATA_SMTP_HOST", ""),
+		SMTPUser:     env("BATATA_SMTP_USER", ""),
+		SMTPPassword: os.Getenv("BATATA_SMTP_PASSWORD"),
+		SMTPFrom:     env("BATATA_SMTP_FROM", ""),
 	}
 	// Cookies só recebem a marca Secure quando o site é servido por HTTPS,
 	// senão o login quebraria em instalações locais via http://.

@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"database/sql"
 	"time"
 
 	"github.com/valteriversen/batata-tcms/internal/domain"
@@ -52,11 +53,12 @@ func (s *Store) ListTestPlans(ctx context.Context, projectID int64, onlyActive b
 	return plans, nil
 }
 
-func (s *Store) CreateTestPlan(ctx context.Context, projectID int64, name, description string, now time.Time) (domain.TestPlan, error) {
+func (s *Store) CreateTestPlan(ctx context.Context, projectID int64, name, description string, createdBy int64, now time.Time) (domain.TestPlan, error) {
 	row, err := s.q.CreateTestPlan(ctx, sqlcgen.CreateTestPlanParams{
 		ProjectID:   projectID,
 		Name:        name,
 		Description: description,
+		CreatedBy:   nullInt(&createdBy),
 		CreatedAt:   now.Unix(),
 		UpdatedAt:   now.Unix(),
 	})
@@ -100,6 +102,28 @@ func (s *Store) AddPlanItem(ctx context.Context, planID, caseID, versionID int64
 	}))
 }
 
+// AddPlanItems inclui vários casos de uma vez.
+func (s *Store) AddPlanItems(ctx context.Context, planID int64, cases []PinnedCase) error {
+	return s.inTx(ctx, func(tx *sql.Tx) error {
+		q := s.q.WithTx(tx)
+		position, err := q.NextPlanItemPosition(ctx, planID)
+		if err != nil {
+			return err
+		}
+		for i, pinned := range cases {
+			if err := q.AddPlanItem(ctx, sqlcgen.AddPlanItemParams{
+				PlanID:    planID,
+				CaseID:    pinned.CaseID,
+				VersionID: pinned.VersionID,
+				Position:  position + int64(i),
+			}); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
 func (s *Store) RemovePlanItem(ctx context.Context, planID, caseID int64) error {
 	return translate(s.q.RemovePlanItem(ctx, sqlcgen.RemovePlanItemParams{
 		PlanID: planID,
@@ -136,7 +160,7 @@ func (s *Store) ListPlanItems(ctx context.Context, planID int64) ([]domain.PlanI
 }
 
 func planFromRow(row sqlcgen.TestPlan) domain.TestPlan {
-	return domain.TestPlan{
+	plan := domain.TestPlan{
 		ID:          row.ID,
 		ProjectID:   row.ProjectID,
 		Name:        row.Name,
@@ -145,6 +169,10 @@ func planFromRow(row sqlcgen.TestPlan) domain.TestPlan {
 		CreatedAt:   toTime(row.CreatedAt),
 		UpdatedAt:   toTime(row.UpdatedAt),
 	}
+	if row.CreatedBy.Valid {
+		plan.CreatedBy = &row.CreatedBy.Int64
+	}
+	return plan
 }
 
 // asInt64 lida com colunas agregadas, que o sqlc tipa como interface{} no

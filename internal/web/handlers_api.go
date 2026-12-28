@@ -209,7 +209,7 @@ func (s *Server) handleAPIDocs(w http.ResponseWriter, r *http.Request) {
 	}
 
 	s.render(w, r, view.APIDocsPage(p, view.APIDocsData{
-		BaseURL:   s.cfg.BaseURL + "/api/v1",
+		BaseURL:   api.BaseURL(s.cfg.BaseURL, r) + "/api/v1",
 		Endpoints: endpoints,
 	}))
 }

@@ -18,13 +18,20 @@ func FS() (fs.FS, error) {
 	return fs.Sub(static, "static")
 }
 
-// Version resume o conteúdo do CSS em um hash curto, usado para invalidar o
+// Version resume o conteúdo dos arquivos em um hash curto, usado para invalidar o
 // cache do navegador a cada build.
 func Version() string {
-	data, err := static.ReadFile("static/app.css")
+	sum := sha256.New()
+	err := fs.WalkDir(static, "static", func(path string, entry fs.DirEntry, err error) error {
+		if err != nil || entry.IsDir() {
+			return err
+		}
+		data, err := static.ReadFile(path)
+		sum.Write(data)
+		return err
+	})
 	if err != nil {
 		return "dev"
 	}
-	sum := sha256.Sum256(data)
-	return hex.EncodeToString(sum[:])[:12]
+	return hex.EncodeToString(sum.Sum(nil))[:12]
 }

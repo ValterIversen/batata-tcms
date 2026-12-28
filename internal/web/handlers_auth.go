@@ -3,6 +3,7 @@ package web
 import (
 	"errors"
 	"net/http"
+	"strings"
 
 	"github.com/valteriversen/batata-tcms/internal/auth"
 	"github.com/valteriversen/batata-tcms/internal/domain"
@@ -86,6 +87,16 @@ func (s *Server) handleLoginSubmit(w http.ResponseWriter, r *http.Request) {
 	form := view.FormFrom(formValues(r, "email"))
 
 	user, err := s.svc.Authenticate(r.Context(), form.Value("email"), r.FormValue("password"), r.RemoteAddr)
+	if errors.Is(err, service.ErrNeedsCode) {
+		token, err := s.svc.SendLoginCode(r.Context(), user)
+		if err != nil {
+			s.failCode(w, r, err, codeScreen{path: "/login", restart: "/login"})
+			return
+		}
+		s.sessions.SetCode(w, token)
+		http.Redirect(w, r, loginCode.path, http.StatusSeeOther)
+		return
+	}
 	if err != nil {
 		page := s.page(w, r)
 		switch {
@@ -104,11 +115,15 @@ func (s *Server) handleLoginSubmit(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	s.enter(w, r, user)
+}
+
+// enter abre a sessão de quem passou por todas as etapas.
+func (s *Server) enter(w http.ResponseWriter, r *http.Request, user domain.User) {
 	if err := s.sessions.Start(r.Context(), w, r, user); err != nil {
 		s.fail(w, r, err)
 		return
 	}
-
 	if user.MustChangePassword {
 		http.Redirect(w, r, passwordPath, http.StatusSeeOther)
 		return
@@ -152,7 +167,64 @@ func (s *Server) handlePasswordSubmit(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	// As outras sessões da conta acabaram; esta recomeça.
+	if err := s.sessions.Start(r.Context(), w, r, *p.User); err != nil {
+		s.fail(w, r, err)
+		return
+	}
 
-	s.setFlash(w, "success", "password.changed")
+	message := "password.changed"
+	if !p.User.MustChangePassword {
+		message = "password.changed_everywhere"
+	}
+	s.setFlash(w, "success", message)
 	http.Redirect(w, r, "/account", http.StatusSeeOther)
+}
+
+func (s *Server) handleForgotForm(w http.ResponseWriter, r *http.Request) {
+	s.render(w, r, view.ForgotPasswordPage(s.page(w, r), s.svc.CanRecoverByEmail()))
+}
+
+// handleForgotSubmit responde sempre igual, para não revelar quais contas
+// existem.
+func (s *Server) handleForgotSubmit(w http.ResponseWriter, r *http.Request) {
+	if err := s.svc.RequestPasswordReset(r.Context(), strings.TrimSpace(r.FormValue("email"))); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	s.setFlash(w, "success", "recover.sent")
+	http.Redirect(w, r, "/login", http.StatusSeeOther)
+}
+
+func (s *Server) handleResetForm(w http.ResponseWriter, r *http.Request) {
+	// O link carrega o token: ele não pode vazar para outros sites.
+	w.Header().Set("Referrer-Policy", "no-referrer")
+	s.render(w, r, view.ResetPasswordPage(s.page(w, r), view.NewForm(), r.URL.Query().Get("token")))
+}
+
+func (s *Server) handleResetSubmit(w http.ResponseWriter, r *http.Request) {
+	token := r.FormValue("token")
+	next := r.FormValue("new_password")
+
+	if next != r.FormValue("confirm_password") {
+		form := view.NewForm()
+		form.Errors["confirm_password"] = "err.password_mismatch"
+		s.render(w, r, view.ResetPasswordPage(s.page(w, r), form, token))
+		return
+	}
+
+	err := s.svc.ResetPasswordWithLink(r.Context(), token, next)
+	var verr *domain.ValidationError
+	switch {
+	case errors.As(err, &verr):
+		s.render(w, r, view.ResetPasswordPage(s.page(w, r), view.NewForm().WithValidation(err), token))
+	case errors.Is(err, service.ErrInvalidResetLink):
+		s.setFlash(w, "error", "recover.invalid")
+		http.Redirect(w, r, "/forgot-password", http.StatusSeeOther)
+	case err != nil:
+		s.fail(w, r, err)
+	default:
+		s.setFlash(w, "success", "recover.done")
+		http.Redirect(w, r, "/login", http.StatusSeeOther)
+	}
 }

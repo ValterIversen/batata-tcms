@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"strings"
@@ -41,9 +42,44 @@ func (s *Server) Routes() http.Handler {
 
 		r.Get("/me", s.handleMe)
 		r.Get("/projects", s.handleProjects)
-		r.Post("/projects/{projectKey}/results", s.handleResults)
-		r.Post("/projects/{projectKey}/bugs", s.handleBugs)
-		r.Get("/projects/{projectKey}/executions/{executionID}", s.handleExecution)
+		r.Get("/attachments/{attachmentID}", s.handleAttachment)
+
+		r.Route("/projects/{projectKey}", func(r chi.Router) {
+			r.Get("/", s.handleProject)
+			r.Get("/accounts", s.handleAccounts)
+
+			r.Get("/docs", s.handleDocList)
+			r.Post("/docs", s.handleDocPropose)
+			r.Get("/docs/export.zip", s.handleDocExport)
+			r.Post("/docs/attachments", s.handleDocAttachment)
+			r.Get("/docs/changes", s.handleDocChanges)
+			r.Get("/docs/rules", s.handleDocRules)
+			r.Get("/docs/{docID}", s.handleDoc)
+			r.Get("/docs/{docID}/versions", s.handleDocVersions)
+			r.Get("/docs/{docID}/versions/{number}", s.handleDocVersion)
+
+			r.Get("/cases", s.handleCaseList)
+			r.Post("/cases", s.handleCaseCreate)
+			r.Get("/cases/{caseKey}", s.handleCase)
+			r.Put("/cases/{caseKey}", s.handleCaseUpdate)
+
+			// O pipeline manda tudo de uma vez em /results. Quem executa caso a
+			// caso abre a run e usa os endpoints da execução.
+			r.Post("/results", s.handleResults)
+			r.Get("/runs", s.handleRunList)
+			r.Post("/runs", s.handleRunOpen)
+			r.Get("/executions/{executionID}", s.handleExecution)
+			r.Post("/executions/{executionID}/close", s.handleExecutionClose)
+			r.Get("/executions/{executionID}/cases/{caseKey}", s.handleExecutionCase)
+			r.Put("/executions/{executionID}/cases/{caseKey}", s.handleExecutionRecord)
+			r.Post("/executions/{executionID}/cases/{caseKey}/attachments", s.handleExecutionAttachment)
+
+			r.Get("/bugs", s.handleBugList)
+			r.Post("/bugs", s.handleBugs)
+			r.Get("/bugs/{bugKey}", s.handleBug)
+			r.Patch("/bugs/{bugKey}", s.handleBugUpdate)
+			r.Post("/bugs/{bugKey}/attachments", s.handleBugAttachment)
+		})
 	})
 
 	r.NotFound(func(w http.ResponseWriter, r *http.Request) {
@@ -103,7 +139,7 @@ func (s *Server) fail(w http.ResponseWriter, r *http.Request, err error) {
 	case errors.Is(err, service.ErrExecutionClosed):
 		writeError(w, http.StatusConflict, "execution_closed", "execução encerrada não pode ser alterada")
 	case errors.Is(err, service.ErrRunEmpty):
-		writeError(w, http.StatusUnprocessableEntity, "run_empty", "a run não tem casos: informe um plano de teste")
+		writeError(w, http.StatusUnprocessableEntity, "run_empty", "nenhum dos casos enviados tem versão pronta neste projeto")
 	case errors.Is(err, service.ErrCaseNotReady):
 		writeError(w, http.StatusUnprocessableEntity, "case_not_ready", "apenas casos com versão pronta entram em uma run")
 	default:
@@ -122,6 +158,33 @@ func decode(r *http.Request, target any) error {
 		return err
 	}
 	return nil
+}
+
+// BaseURL é o endereço público da instalação: o configurado ou, na falta dele,
+// o mesmo pelo qual a requisição chegou.
+func BaseURL(configured string, r *http.Request) string {
+	if configured != "" {
+		return configured
+	}
+	scheme := "http"
+	if r.TLS != nil || r.Header.Get("X-Forwarded-Proto") == "https" {
+		scheme = "https"
+	}
+	return scheme + "://" + r.Host
+}
+
+// link monta o endereço de uma tela, para quem usa a API mostrar às pessoas.
+func (s *Server) link(r *http.Request, format string, args ...any) string {
+	return BaseURL(s.svc.BaseURL(), r) + fmt.Sprintf(format, args...)
+}
+
+// readBody lê o JSON e já responde o erro, se houver.
+func readBody(w http.ResponseWriter, r *http.Request, target any) bool {
+	if err := decode(r, target); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid_body", "JSON inválido: "+err.Error())
+		return false
+	}
+	return true
 }
 
 func writeJSON(w http.ResponseWriter, status int, payload any) {

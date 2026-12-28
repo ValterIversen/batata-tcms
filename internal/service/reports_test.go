@@ -3,13 +3,16 @@ package service_test
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
+	"time"
 
 	"github.com/valteriversen/batata-tcms/internal/domain"
 	"github.com/valteriversen/batata-tcms/internal/service"
 )
 
 func TestProjectReportCountsCasesAndCoverage(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	svc, root := setupWithRoot(t)
 	project, suite := projectWithSuite(t, svc, root)
@@ -21,7 +24,7 @@ func TestProjectReportCountsCasesAndCoverage(t *testing.T) {
 		t.Fatalf("CreateCase: %v", err)
 	}
 
-	report, err := svc.ProjectReport(ctx, root, project.ID)
+	report, err := svc.ProjectReport(ctx, root, project.ID, domain.ReportFilter{})
 	if err != nil {
 		t.Fatalf("ProjectReport: %v", err)
 	}
@@ -45,30 +48,31 @@ func TestProjectReportCountsCasesAndCoverage(t *testing.T) {
 	if err := svc.AddCaseToRun(ctx, root, run.ID, pronto.ID, 0); err != nil {
 		t.Fatalf("AddCaseToRun: %v", err)
 	}
-	execution, _ := svc.StartExecution(ctx, root, run.ID)
+	execution, _ := svc.StartExecution(ctx, root, run.ID, "")
 	if err := svc.RecordResult(ctx, root, execution.ID, pronto.ID, service.RecordInput{Status: domain.ResultPassed}); err != nil {
 		t.Fatalf("RecordResult: %v", err)
 	}
 
-	report, _ = svc.ProjectReport(ctx, root, project.ID)
+	report, _ = svc.ProjectReport(ctx, root, project.ID, domain.ReportFilter{})
 	if report.CoveredCases != 1 {
 		t.Fatalf("cobertura esperada 1 caso, obtida %d", report.CoveredCases)
 	}
 	if report.Coverage() != 33 {
 		t.Errorf("cobertura esperada 33%%, obtida %d%%", report.Coverage())
 	}
-	if report.TotalRuns != 1 || report.TotalExecutions != 1 || report.OpenExecutions != 1 {
-		t.Errorf("contagem de runs/execuções inesperada: %+v", report)
+	if len(report.Executions) != 1 || report.OpenExecutions != 1 {
+		t.Errorf("contagem de execuções inesperada: %+v", report.Executions)
 	}
 }
 
 func TestProjectReportHistoryIsChronological(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	svc, root := setupWithRoot(t)
 	_, run, cases := runWithCases(t, svc, root)
 
 	// Primeira execução: um passou, um falhou → 50%.
-	primeira, _ := svc.StartExecution(ctx, root, run.ID)
+	primeira, _ := svc.StartExecution(ctx, root, run.ID, "")
 	if err := svc.RecordResult(ctx, root, primeira.ID, cases[0].ID, service.RecordInput{Status: domain.ResultPassed}); err != nil {
 		t.Fatalf("RecordResult: %v", err)
 	}
@@ -80,37 +84,38 @@ func TestProjectReportHistoryIsChronological(t *testing.T) {
 	}
 
 	// Segunda execução: os dois passaram → 100%.
-	segunda, _ := svc.StartExecution(ctx, root, run.ID)
+	segunda, _ := svc.StartExecution(ctx, root, run.ID, "")
 	for _, testCase := range cases {
 		if err := svc.RecordResult(ctx, root, segunda.ID, testCase.ID, service.RecordInput{Status: domain.ResultPassed}); err != nil {
 			t.Fatalf("RecordResult: %v", err)
 		}
 	}
 
-	report, err := svc.ProjectReport(ctx, root, run.ProjectID)
+	report, err := svc.ProjectReport(ctx, root, run.ProjectID, domain.ReportFilter{})
 	if err != nil {
 		t.Fatalf("ProjectReport: %v", err)
 	}
 
-	if len(report.History) != 2 {
-		t.Fatalf("esperados 2 pontos no histórico, obtidos %d", len(report.History))
+	if len(report.History()) != 2 {
+		t.Fatalf("esperados 2 pontos no histórico, obtidos %d", len(report.History()))
 	}
 	// Da mais antiga para a mais recente.
-	if report.History[0].Number != 1 || report.History[1].Number != 2 {
-		t.Fatalf("histórico fora de ordem: %d, %d", report.History[0].Number, report.History[1].Number)
+	if report.History()[0].Number != 1 || report.History()[1].Number != 2 {
+		t.Fatalf("histórico fora de ordem: %d, %d", report.History()[0].Number, report.History()[1].Number)
 	}
-	if report.History[0].PassRate() != 50 {
-		t.Errorf("primeira execução esperada 50%%, obtida %d%%", report.History[0].PassRate())
+	if report.History()[0].PassRate() != 50 {
+		t.Errorf("primeira execução esperada 50%%, obtida %d%%", report.History()[0].PassRate())
 	}
-	if report.History[1].PassRate() != 100 {
-		t.Errorf("segunda execução esperada 100%%, obtida %d%%", report.History[1].PassRate())
+	if report.History()[1].PassRate() != 100 {
+		t.Errorf("segunda execução esperada 100%%, obtida %d%%", report.History()[1].PassRate())
 	}
-	if report.History[0].RunName != run.Name {
-		t.Errorf("o ponto deveria identificar a run, obtido %q", report.History[0].RunName)
+	if report.History()[0].RunName != run.Name {
+		t.Errorf("o ponto deveria identificar a run, obtido %q", report.History()[0].RunName)
 	}
 }
 
 func TestProjectReportBugSummary(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	svc, root := setupWithRoot(t)
 	project, _ := projectWithSuite(t, svc, root)
@@ -131,7 +136,7 @@ func TestProjectReportBugSummary(t *testing.T) {
 		}
 	}
 
-	report, err := svc.ProjectReport(ctx, root, project.ID)
+	report, err := svc.ProjectReport(ctx, root, project.ID, domain.ReportFilter{})
 	if err != nil {
 		t.Fatalf("ProjectReport: %v", err)
 	}
@@ -150,21 +155,110 @@ func TestProjectReportBugSummary(t *testing.T) {
 		t.Errorf("em correção esperado 1, obtido %d", report.Bugs.ByStatus[domain.BugInProgress])
 	}
 
-	// A série semanal cobre as 8 últimas semanas e soma os 3 bugs de hoje.
-	if len(report.BugsPerWeek) != 8 {
-		t.Fatalf("esperadas 8 semanas, obtidas %d", len(report.BugsPerWeek))
+	if n := len(report.BugsPerMonth); n != 1 || report.BugsPerMonth[0].Created != 3 {
+		t.Errorf("os 3 bugs são deste mês: %+v", report.BugsPerMonth)
 	}
-	if ultima := report.BugsPerWeek[7]; ultima.Count != 3 {
-		t.Errorf("a semana atual deveria ter 3 bugs, obtida %d", ultima.Count)
+}
+
+// Percorre o banco de verdade com os três filtros: o cálculo já é coberto no
+// domínio, aqui interessa o que cada consulta traz.
+func TestProjectReportFilters(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	svc, root := setupWithRoot(t)
+	project, suite := projectWithSuite(t, svc, root)
+	dev := newViewer(t, svc, root, project.ID)
+
+	clock := time.Date(2026, 9, 10, 12, 0, 0, 0, time.Local)
+	svc.WithClock(func() time.Time { return clock })
+
+	newCase := func(title, tag string) domain.TestCase {
+		in := caseInput(title)
+		in.Tags = tag
+		testCase, version, err := svc.CreateCase(ctx, root, project.ID, suite.ID, in)
+		must(t, err)
+		must(t, svc.MarkVersionReady(ctx, root, testCase.ID, version.ID))
+		return testCase
+	}
+	cart := newCase("Aplicar cupom", "carrinho")
+	login := newCase("Entrar", "login")
+
+	execute := func(name, build string, results map[int64]domain.ResultStatus) {
+		run, err := svc.CreateRun(ctx, root, project.ID, service.RunInput{Name: name, Build: build})
+		must(t, err)
+		for id := range results {
+			must(t, svc.AddCaseToRun(ctx, root, run.ID, id, 0))
+		}
+		execution, err := svc.StartExecution(ctx, root, run.ID, build)
+		must(t, err)
+		for id, status := range results {
+			must(t, svc.RecordResult(ctx, root, execution.ID, id, service.RecordInput{Status: status}))
+		}
+	}
+
+	// Setembro, versão 1.0: o cupom falha e vira bug do dev.
+	execute("Setembro", "1.0", map[int64]domain.ResultStatus{
+		cart.ID: domain.ResultFailed, login.ID: domain.ResultPassed,
+	})
+	in := bugInput("Cupom vencido é aceito")
+	in.Tags, in.FoundVersion, in.AssigneeID = "carrinho", "1.0", dev.ID
+	bug, err := svc.CreateBug(ctx, root, project.ID, in)
+	must(t, err)
+
+	// Dezembro, versão 2.0: corrigido três meses depois, e o cupom passa.
+	clock = time.Date(2026, 12, 10, 12, 0, 0, 0, time.Local)
+	_, err = svc.ChangeBugStatus(ctx, root, bug.ID, domain.BugResolved, "2.0", "")
+	must(t, err)
+	execute("Dezembro", "2.0", map[int64]domain.ResultStatus{cart.ID: domain.ResultPassed})
+
+	// Voltar à versão antiga não a põe na frente da nova.
+	clock = clock.Add(time.Hour)
+	execute("Conferência", "1.0", map[int64]domain.ResultStatus{login.ID: domain.ResultPassed})
+
+	type numbers struct{ cases, covered, executions, passRate, bugs, fixed int }
+	for name, test := range map[string]struct {
+		filter domain.ReportFilter
+		want   numbers
+	}{
+		"tudo":        {domain.ReportFilter{Period: domain.PeriodAll}, numbers{2, 2, 3, 75, 1, 1}},
+		"este mês":    {domain.ReportFilter{Period: domain.PeriodThisMonth}, numbers{2, 2, 2, 100, 0, 1}},
+		"versão 1.0":  {domain.ReportFilter{Version: "1.0"}, numbers{2, 2, 2, 66, 1, 1}},
+		"versão 2.0":  {domain.ReportFilter{Version: "2.0"}, numbers{2, 1, 1, 100, 0, 0}},
+		"carrinho":    {domain.ReportFilter{Tag: "carrinho"}, numbers{1, 1, 2, 50, 1, 1}},
+		"login":       {domain.ReportFilter{Tag: "login"}, numbers{1, 1, 2, 100, 0, 0}},
+		"inexistente": {domain.ReportFilter{Tag: "nada", Version: "9.9"}, numbers{2, 2, 3, 75, 1, 1}},
+	} {
+		report, err := svc.ProjectReport(ctx, dev, project.ID, test.filter)
+		must(t, err)
+		got := numbers{
+			report.TotalCases, report.CoveredCases, len(report.Executions),
+			report.Results.PassRate(), report.Bugs.Total, report.FixedBugs,
+		}
+		if got != test.want {
+			t.Errorf("%s: %+v, esperado %+v", name, got, test.want)
+		}
+	}
+
+	report, err := svc.ProjectReport(ctx, dev, project.ID, domain.ReportFilter{Tag: "nada", Version: "9.9"})
+	must(t, err)
+	if report.Filter != (domain.ReportFilter{}) {
+		t.Errorf("filtro que não existe deveria ser desfeito: %+v", report.Filter)
+	}
+	if !slices.Equal(report.Tags, []string{"carrinho", "login"}) || !slices.Equal(report.Versions, []string{"2.0", "1.0"}) {
+		t.Errorf("opções: %v e %v", report.Tags, report.Versions)
+	}
+	if len(report.ByAssignee) != 1 || report.ByAssignee[0].Name != dev.Name || report.ByAssignee[0].Fixed != 1 {
+		t.Errorf("responsáveis: %+v", report.ByAssignee)
 	}
 }
 
 func TestExecutionReportLinksFailuresToBugs(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	svc, root := setupWithRoot(t)
 	_, run, cases := runWithCases(t, svc, root)
 
-	execution, _ := svc.StartExecution(ctx, root, run.ID)
+	execution, _ := svc.StartExecution(ctx, root, run.ID, "")
 
 	if err := svc.RecordResult(ctx, root, execution.ID, cases[0].ID, service.RecordInput{
 		Status:  domain.ResultFailed,
@@ -212,20 +306,21 @@ func TestExecutionReportLinksFailuresToBugs(t *testing.T) {
 }
 
 func TestReportsRespectProjectAccess(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	svc, root := setupWithRoot(t)
 	project, run, _ := runWithCases(t, svc, root)
 
-	execution, _ := svc.StartExecution(ctx, root, run.ID)
+	execution, _ := svc.StartExecution(ctx, root, run.ID, "")
 
 	leitor := newMember(t, svc, root, "Leitor", "leitor@batata.test")
-	if err := svc.SetProjectMember(ctx, root, project.ID, leitor.ID, domain.RoleViewer); err != nil {
+	if err := svc.SetProjectMember(ctx, root, project.ID, leitor.ID, profileID(t, svc, "Leitor")); err != nil {
 		t.Fatalf("SetProjectMember: %v", err)
 	}
 	deFora := newMember(t, svc, root, "De fora", "fora@batata.test")
 
 	// Leitor vê relatórios, que é o objetivo do papel.
-	if _, err := svc.ProjectReport(ctx, leitor, project.ID); err != nil {
+	if _, err := svc.ProjectReport(ctx, leitor, project.ID, domain.ReportFilter{}); err != nil {
 		t.Fatalf("o leitor deveria ver o relatório do projeto: %v", err)
 	}
 	if _, err := svc.ExecutionReport(ctx, leitor, execution.ID); err != nil {
@@ -233,7 +328,7 @@ func TestReportsRespectProjectAccess(t *testing.T) {
 	}
 
 	// Quem não participa, não.
-	if _, err := svc.ProjectReport(ctx, deFora, project.ID); !errors.Is(err, domain.ErrForbidden) {
+	if _, err := svc.ProjectReport(ctx, deFora, project.ID, domain.ReportFilter{}); !errors.Is(err, domain.ErrForbidden) {
 		t.Fatalf("esperado ErrForbidden, obtido %v", err)
 	}
 	if _, err := svc.ExecutionReport(ctx, deFora, execution.ID); !errors.Is(err, domain.ErrForbidden) {

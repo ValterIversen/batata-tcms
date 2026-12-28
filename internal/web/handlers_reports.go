@@ -9,6 +9,16 @@ import (
 	"github.com/valteriversen/batata-tcms/internal/web/view"
 )
 
+// reportFilter lê o recorte do relatório da URL.
+func reportFilter(r *http.Request) domain.ReportFilter {
+	query := r.URL.Query()
+	return domain.ReportFilter{
+		Period:  domain.ParseReportPeriod(query.Get("period")),
+		Version: query.Get("version"),
+		Tag:     query.Get("tag"),
+	}
+}
+
 func (s *Server) handleProjectReport(w http.ResponseWriter, r *http.Request) {
 	p := s.page(w, r)
 
@@ -18,7 +28,7 @@ func (s *Server) handleProjectReport(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	report, err := s.svc.ProjectReport(r.Context(), *p.User, project.ID)
+	report, err := s.svc.ProjectReport(r.Context(), *p.User, project.ID, reportFilter(r))
 	if err != nil {
 		s.fail(w, r, err)
 		return
@@ -31,8 +41,8 @@ func (s *Server) handleProjectReport(w http.ResponseWriter, r *http.Request) {
 	}))
 }
 
-// handleProjectReportCSV exporta uma linha por execução, para quem quer cruzar
-// os números em planilha.
+// handleProjectReportCSV exporta uma linha por execução do recorte, para quem
+// quer cruzar os números em planilha.
 func (s *Server) handleProjectReportCSV(w http.ResponseWriter, r *http.Request) {
 	p := s.page(w, r)
 
@@ -42,7 +52,7 @@ func (s *Server) handleProjectReportCSV(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
-	report, err := s.svc.ProjectReport(r.Context(), *p.User, project.ID)
+	report, err := s.svc.ProjectReport(r.Context(), *p.User, project.ID, reportFilter(r))
 	if err != nil {
 		s.fail(w, r, err)
 		return
@@ -52,14 +62,14 @@ func (s *Server) handleProjectReportCSV(w http.ResponseWriter, r *http.Request) 
 
 	_ = writer.Write([]string{
 		"run", "execucao", "data", "total", "passou", "falhou",
-		"bloqueado", "pulado", "nao_executado", "taxa_aprovacao",
+		"bloqueado", "pulado", "nao_executado", "taxa_aprovacao", "versao",
 	})
 
-	for _, point := range report.History {
+	for _, point := range report.Executions {
 		_ = writer.Write([]string{
 			point.RunName,
 			strconv.FormatInt(point.Number, 10),
-			point.Date.Format("2006-01-02"),
+			point.Date.Local().Format("2006-01-02"),
 			strconv.Itoa(point.Progress.Total),
 			strconv.Itoa(point.Progress.Passed),
 			strconv.Itoa(point.Progress.Failed),
@@ -67,6 +77,7 @@ func (s *Server) handleProjectReportCSV(w http.ResponseWriter, r *http.Request) 
 			strconv.Itoa(point.Progress.Skipped),
 			strconv.Itoa(point.Progress.NotRun),
 			strconv.Itoa(point.Progress.PassRate()),
+			point.Build,
 		})
 	}
 

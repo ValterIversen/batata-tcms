@@ -130,9 +130,10 @@ func (q *Queries) ListProjects(ctx context.Context, includeArchived interface{})
 }
 
 const listProjectsForUser = `-- name: ListProjectsForUser :many
-SELECT p.id, p."key", p.name, p.description, p.archived_at, p.created_at, p.updated_at, m.role
+SELECT p.id, p."key", p.name, p.description, p.archived_at, p.created_at, p.updated_at, m.profile_id, f.name AS profile_name, f.permissions
 FROM projects p
 JOIN project_members m ON m.project_id = p.id
+JOIN profiles f ON f.id = m.profile_id
 WHERE m.user_id = ?
   AND (?2 = 1 OR p.archived_at IS NULL)
 ORDER BY p.name COLLATE NOCASE
@@ -151,7 +152,9 @@ type ListProjectsForUserRow struct {
 	ArchivedAt  sql.NullInt64
 	CreatedAt   int64
 	UpdatedAt   int64
-	Role        string
+	ProfileID   int64
+	ProfileName string
+	Permissions string
 }
 
 func (q *Queries) ListProjectsForUser(ctx context.Context, arg ListProjectsForUserParams) ([]ListProjectsForUserRow, error) {
@@ -171,7 +174,9 @@ func (q *Queries) ListProjectsForUser(ctx context.Context, arg ListProjectsForUs
 			&i.ArchivedAt,
 			&i.CreatedAt,
 			&i.UpdatedAt,
-			&i.Role,
+			&i.ProfileID,
+			&i.ProfileName,
+			&i.Permissions,
 		); err != nil {
 			return nil, err
 		}

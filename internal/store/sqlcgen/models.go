@@ -50,6 +50,29 @@ type Bug struct {
 	AssigneeID   sql.NullInt64
 	CreatedAt    int64
 	UpdatedAt    int64
+	FoundVersion string
+	FixedVersion string
+}
+
+type BugEvent struct {
+	ID         int64
+	BugID      int64
+	UserID     sql.NullInt64
+	FromStatus string
+	ToStatus   string
+	Note       string
+	Via        string
+	CreatedAt  int64
+}
+
+type BugTag struct {
+	BugID int64
+	Tag   string
+}
+
+type CaseAccount struct {
+	VersionID int64
+	AccountID int64
 }
 
 type CaseStep struct {
@@ -86,6 +109,47 @@ type CaseVersion struct {
 	CreatedBy     sql.NullInt64
 	CreatedAt     int64
 	UpdatedAt     int64
+	Description   string
+	TestData      string
+	Via           string
+	DocsCheckedAt sql.NullInt64
+}
+
+type DocPage struct {
+	ID         int64
+	ProjectID  int64
+	ParentID   sql.NullInt64
+	Title      string
+	Body       string
+	Position   int64
+	Version    int64
+	ReviewedAt sql.NullInt64
+	ReviewedBy sql.NullInt64
+	ArchivedAt sql.NullInt64
+	CreatedAt  int64
+	UpdatedAt  int64
+}
+
+type DocTag struct {
+	PageID int64
+	Tag    string
+}
+
+type DocVersion struct {
+	ID            int64
+	PageID        int64
+	Number        sql.NullInt64
+	Base          int64
+	Title         string
+	Body          string
+	Tags          string
+	Note          string
+	AuthorID      sql.NullInt64
+	Via           string
+	ApprovedBy    sql.NullInt64
+	CreatedAt     int64
+	Behavior      int64
+	SystemVersion string
 }
 
 type Execution struct {
@@ -97,6 +161,7 @@ type Execution struct {
 	ClosedAt  sql.NullInt64
 	CreatedAt int64
 	UpdatedAt int64
+	Build     string
 }
 
 type ExecutionResult struct {
@@ -112,6 +177,7 @@ type ExecutionResult struct {
 	ExecutedAt  sql.NullInt64
 	CreatedAt   int64
 	UpdatedAt   int64
+	Via         string
 }
 
 type ExecutionStepResult struct {
@@ -127,17 +193,42 @@ type LoginAttempt struct {
 	At    int64
 }
 
+type LoginCode struct {
+	TokenHash string
+	UserID    int64
+	Purpose   string
+	CodeHash  string
+	ExpiresAt int64
+	CreatedAt int64
+}
+
 type Organization struct {
-	ID             int64
-	Name           string
-	Logo           []byte
-	LogoMime       sql.NullString
-	ColorPrimary   string
-	ColorSecondary string
-	ColorAccent    string
-	DefaultLocale  string
-	CreatedAt      int64
-	UpdatedAt      int64
+	ID               int64
+	Name             string
+	Logo             []byte
+	LogoMime         sql.NullString
+	ColorPrimary     string
+	ColorSecondary   string
+	ColorAccent      string
+	DefaultLocale    string
+	CreatedAt        int64
+	UpdatedAt        int64
+	RequireTwoFactor int64
+}
+
+type PasswordReset struct {
+	TokenHash string
+	UserID    int64
+	ExpiresAt int64
+	CreatedAt int64
+}
+
+type Profile struct {
+	ID          int64
+	Name        string
+	Permissions string
+	CreatedAt   int64
+	UpdatedAt   int64
 }
 
 type Project struct {
@@ -153,7 +244,7 @@ type Project struct {
 type ProjectMember struct {
 	ProjectID int64
 	UserID    int64
-	Role      string
+	ProfileID int64
 	CreatedAt int64
 }
 
@@ -168,6 +259,11 @@ type Run struct {
 	ArchivedAt  sql.NullInt64
 	CreatedAt   int64
 	UpdatedAt   int64
+}
+
+type RunAssignee struct {
+	RunID  int64
+	UserID int64
 }
 
 type RunCase struct {
@@ -187,13 +283,33 @@ type Session struct {
 }
 
 type Suite struct {
+	ID         int64
+	ProjectID  int64
+	ParentID   sql.NullInt64
+	Name       string
+	Position   int64
+	CreatedAt  int64
+	UpdatedAt  int64
+	ArchivedAt sql.NullInt64
+}
+
+type Tag struct {
 	ID        int64
 	ProjectID int64
-	ParentID  sql.NullInt64
 	Name      string
-	Position  int64
 	CreatedAt int64
-	UpdatedAt int64
+}
+
+type TestAccount struct {
+	ID          int64
+	ProjectID   int64
+	Name        string
+	Login       string
+	Password    string
+	Environment string
+	Notes       string
+	CreatedAt   int64
+	UpdatedAt   int64
 }
 
 type TestCase struct {
@@ -215,6 +331,7 @@ type TestPlan struct {
 	Active      int64
 	CreatedAt   int64
 	UpdatedAt   int64
+	CreatedBy   sql.NullInt64
 }
 
 type TestPlanItem struct {
@@ -236,6 +353,7 @@ type User struct {
 	Active             int64
 	CreatedAt          int64
 	UpdatedAt          int64
+	TwoFactor          int64
 }
 
 type Webhook struct {

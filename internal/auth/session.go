@@ -15,7 +15,13 @@ const (
 	SessionCookie = "batata_session"
 	CSRFCookie    = "batata_csrf"
 	CSRFField     = "_csrf"
+	// CodeCookie guarda o pedido de código de quem está confirmando o e-mail.
+	CodeCookie = "batata_code"
 )
+
+// codeCookieTTL passa da validade do código de propósito: quem demora precisa
+// ler que ele venceu, e não voltar ao começo sem explicação.
+const codeCookieTTL = time.Hour
 
 type ctxKey int
 
@@ -46,7 +52,7 @@ func (m *Manager) Start(ctx context.Context, w http.ResponseWriter, r *http.Requ
 	now := time.Now().UTC()
 	expires := now.Add(m.ttl)
 
-	if err := m.store.CreateSession(ctx, id, user.ID, expires, clientIP(r), r.UserAgent(), now); err != nil {
+	if err := m.store.CreateSession(ctx, HashToken(id), user.ID, expires, clientIP(r), r.UserAgent(), now); err != nil {
 		return err
 	}
 
@@ -54,10 +60,25 @@ func (m *Manager) Start(ctx context.Context, w http.ResponseWriter, r *http.Requ
 	return nil
 }
 
+// SetCode guarda no navegador o pedido de código, até ele ser digitado.
+func (m *Manager) SetCode(w http.ResponseWriter, token string) {
+	m.setCookie(w, CodeCookie, token, time.Now().UTC().Add(codeCookieTTL), true)
+}
+
+// Code devolve o pedido de código deste navegador, ou vazio.
+func (m *Manager) Code(r *http.Request) string {
+	if c, err := r.Cookie(CodeCookie); err == nil {
+		return c.Value
+	}
+	return ""
+}
+
+func (m *Manager) ClearCode(w http.ResponseWriter) { m.clearCookie(w, CodeCookie) }
+
 // End encerra a sessão atual e limpa os cookies.
 func (m *Manager) End(ctx context.Context, w http.ResponseWriter, r *http.Request) error {
 	if c, err := r.Cookie(SessionCookie); err == nil && c.Value != "" {
-		if err := m.store.DeleteSession(ctx, c.Value); err != nil {
+		if err := m.store.DeleteSession(ctx, HashToken(c.Value)); err != nil {
 			return err
 		}
 	}
@@ -73,13 +94,13 @@ func (m *Manager) Load(next http.Handler) http.Handler {
 		ctx := r.Context()
 
 		if c, err := r.Cookie(SessionCookie); err == nil && c.Value != "" {
-			user, err := m.store.SessionUser(ctx, c.Value, time.Now().UTC())
+			user, err := m.store.SessionUser(ctx, HashToken(c.Value), time.Now().UTC())
 			switch {
 			case err == nil && user.Active:
 				ctx = context.WithValue(ctx, ctxUser, &user)
 			case err == nil && !user.Active:
 				// Conta desativada: a sessão deixa de valer imediatamente.
-				_ = m.store.DeleteSession(ctx, c.Value)
+				_ = m.store.DeleteSession(ctx, HashToken(c.Value))
 				m.clearCookie(w, SessionCookie)
 			case errors.Is(err, domain.ErrNotFound):
 				m.clearCookie(w, SessionCookie)
@@ -133,7 +154,7 @@ func (m *Manager) clearCookie(w http.ResponseWriter, name string) {
 		Value:    "",
 		Path:     "/",
 		MaxAge:   -1,
-		HttpOnly: name == SessionCookie,
+		HttpOnly: name != CSRFCookie,
 		Secure:   m.secure,
 		SameSite: http.SameSiteLaxMode,
 	})

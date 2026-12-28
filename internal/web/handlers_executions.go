@@ -20,7 +20,7 @@ func (s *Server) handleExecutionStart(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	execution, err := s.svc.StartExecution(r.Context(), *p.User, runID)
+	execution, err := s.svc.StartExecution(r.Context(), *p.User, runID, r.FormValue("build"))
 	if err != nil {
 		if errors.Is(err, service.ErrRunEmpty) {
 			s.setFlash(w, "error", "err.run_empty")
@@ -67,10 +67,15 @@ func (s *Server) handleExecutionDetail(w http.ResponseWriter, r *http.Request) {
 		Results:   results,
 	}
 
+	if data.Bugs, err = s.svc.ListBugs(r.Context(), *p.User, project.ID, domain.BugFilter{ExecutionID: executionID}); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+
 	// Sem caso na URL, abre no primeiro pendente para o QA já começar.
 	caseID, _ := strconv.ParseInt(r.URL.Query().Get("case"), 10, 64)
 	if caseID == 0 {
-		if next, ok := domain.NextPendingCase(results, 0); ok {
+		if next, ok := domain.NextPendingCase(results, 0, p.User.ID); ok {
 			caseID = next
 		} else if len(results) > 0 {
 			caseID = results[0].CaseID
@@ -89,13 +94,17 @@ func (s *Server) handleExecutionDetail(w http.ResponseWriter, r *http.Request) {
 		}
 		data.Current = &result
 		data.Version = &version
+		if data.Docs, err = s.svc.DocsForTags(r.Context(), *p.User, project.ID, version.Tags); err != nil {
+			s.fail(w, r, err)
+			return
+		}
 
-		if next, ok := domain.NextPendingCase(results, caseID); ok && next != caseID {
+		if next, ok := domain.NextPendingCase(results, caseID, p.User.ID); ok && next != caseID {
 			data.NextCase = next
 		}
 
-		if access.CanEdit() {
-			if data.Members, err = s.svc.ListProjectMembers(r.Context(), *p.User, project.ID); err != nil {
+		if access.Can(domain.RunTests) {
+			if data.People, err = s.svc.CaseAssignees(r.Context(), *p.User, project.ID); err != nil {
 				s.fail(w, r, err)
 				return
 			}
@@ -148,7 +157,7 @@ func (s *Server) handleExecutionRecord(w http.ResponseWriter, r *http.Request) {
 
 	s.setFlash(w, "success", "exec.recorded")
 
-	if next, ok := domain.NextPendingCase(results, caseID); ok {
+	if next, ok := domain.NextPendingCase(results, caseID, p.User.ID); ok {
 		http.Redirect(w, r, executionCasePath(project.ID, runID, executionID, next), http.StatusSeeOther)
 		return
 	}
@@ -283,16 +292,18 @@ func (s *Server) handleAttachmentDownload(w http.ResponseWriter, r *http.Request
 	if attachment.Mime != "" {
 		w.Header().Set("Content-Type", attachment.Mime)
 	}
-	// Imagens aparecem na tela; o resto é baixado com o nome original.
-	if !attachment.IsImage() {
-		w.Header().Set("Content-Disposition", "attachment; filename*=UTF-8''"+urlEncode(attachment.Filename))
+	// Imagem, vídeo e PDF abrem no navegador; o resto é baixado com o nome
+	// original.
+	disposition := "attachment"
+	if attachment.Inline() {
+		disposition = "inline"
 	}
-	w.Header().Set("Content-Length", strconv.FormatInt(attachment.Size, 10))
+	w.Header().Set("Content-Disposition", disposition+"; filename*=UTF-8''"+urlEncode(attachment.Filename))
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 
-	if _, err := copyTo(w, content); err != nil {
-		s.log.WarnContext(r.Context(), "falha ao enviar anexo", "erro", err, "anexo", id)
-	}
+	// ServeContent responde a pedidos de trecho, sem os quais o vídeo não avança
+	// e nem toca no Safari.
+	http.ServeContent(w, r, "", attachment.CreatedAt, content)
 }
 
 func (s *Server) handleAttachmentDelete(w http.ResponseWriter, r *http.Request) {

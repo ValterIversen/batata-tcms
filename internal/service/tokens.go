@@ -2,8 +2,6 @@ package service
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"errors"
 	"strings"
 
@@ -17,13 +15,6 @@ var ErrInvalidToken = errors.New("token de API inválido")
 // tokenPrefix identifica os tokens do Batata em ferramentas de varredura de
 // segredos.
 const tokenPrefix = "batata_"
-
-// hashToken guarda apenas o resumo do token. Como o valor é aleatório e longo,
-// SHA-256 sem salt basta: não há o que adivinhar por força bruta.
-func hashToken(token string) string {
-	sum := sha256.Sum256([]byte(token))
-	return hex.EncodeToString(sum[:])
-}
 
 // CreateAPIToken gera um token pessoal e devolve o valor em texto, que só
 // aparece uma vez.
@@ -41,7 +32,7 @@ func (s *Services) CreateAPIToken(ctx context.Context, actor domain.User, name s
 	}
 	value := tokenPrefix + random
 
-	token, err := s.store.CreateAPIToken(ctx, actor.ID, name, hashToken(value), value[:14], s.now())
+	token, err := s.store.CreateAPIToken(ctx, actor.ID, name, auth.HashToken(value), value[:14], s.now())
 	if err != nil {
 		return domain.APIToken{}, "", err
 	}
@@ -74,7 +65,7 @@ func (s *Services) AuthenticateToken(ctx context.Context, value string) (domain.
 		return domain.User{}, ErrInvalidToken
 	}
 
-	token, err := s.store.APITokenByHash(ctx, hashToken(value))
+	token, err := s.store.APITokenByHash(ctx, auth.HashToken(value))
 	if err != nil {
 		if errIsNotFound(err) {
 			return domain.User{}, ErrInvalidToken
@@ -95,5 +86,6 @@ func (s *Services) AuthenticateToken(ctx context.Context, value string) (domain.
 		return domain.User{}, err
 	}
 
+	user.Via = token.Name
 	return user, nil
 }

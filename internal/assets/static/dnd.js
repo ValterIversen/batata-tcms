@@ -1,7 +1,9 @@
-// Arrastar e soltar da árvore de casos de teste.
+// Arrastar e soltar das árvores de casos de teste e de documentação.
 //
-// Itens arrastáveis declaram data-drag-kind ("case" ou "suite") e data-drag-id.
-// Alvos declaram data-drop-suite com o id da suíte de destino ("0" = raiz).
+// Itens arrastáveis declaram data-drag-kind ("case", "suite" ou "doc") e
+// data-drag-id. Alvos declaram data-drop-target com o id do destino ("0" = raiz)
+// e, para cada tipo que aceitam, o endereço em data-drop-<tipo>-url, nele mesmo
+// ou num elemento acima.
 // O move é enviado ao servidor e a página recarrega para refletir a nova
 // ordem — mais simples e confiável do que remontar a árvore no navegador.
 (function () {
@@ -15,7 +17,12 @@
   }
 
   function targetOf(element) {
-    return element.closest("[data-drop-suite]");
+    return element.closest("[data-drop-target]");
+  }
+
+  // Soltar algo sobre ele mesmo não faz nada.
+  function onItself(target) {
+    return dragged.kind !== "case" && target.dataset.dropTarget === dragged.id;
   }
 
   document.addEventListener("dragstart", function (event) {
@@ -43,8 +50,7 @@
     var target = targetOf(event.target);
     if (!target) return;
 
-    // Soltar a suíte sobre ela mesma não faz nada.
-    if (dragged.kind === "suite" && target.dataset.dropSuite === dragged.id) return;
+    if (onItself(target)) return;
 
     event.preventDefault();
     event.dataTransfer.dropEffect = "move";
@@ -67,35 +73,46 @@
     event.preventDefault();
     clearHighlight();
 
-    var suiteID = target.dataset.dropSuite;
+    if (onItself(target)) {
+      dragged = null;
+      return;
+    }
     var item = dragged;
     dragged = null;
 
-    if (item.kind === "suite" && suiteID === item.id) return;
-
     var body = new URLSearchParams();
     body.set("_csrf", csrfToken());
-    body.set("suite_id", suiteID);
+    body.set(item.kind === "doc" ? "parent_id" : "suite_id", target.dataset.dropTarget);
 
-    var url =
-      item.kind === "case"
-        ? target.dataset.dropCaseUrl.replace("__id__", item.id)
-        : target.dataset.dropSuiteUrl.replace("__id__", item.id);
+    var url = dropURL(target, item.kind);
+    if (!url) return;
+    url = url.replace("__id__", item.id);
 
     fetch(url, {
       method: "POST",
       body: body,
       headers: { "X-CSRF-Token": csrfToken() },
       credentials: "same-origin",
+      // Um destino recusado responde com redirecionamento e uma mensagem. Quem
+      // precisa mostrá-la é a página recarregada, e não este pedido.
+      redirect: "manual",
     }).then(function (response) {
-      if (response.ok) {
+      if (response.ok || response.type === "opaqueredirect") {
         window.location.reload();
       }
     });
   });
 
+  // O endereço fica no próprio alvo ou num elemento acima dele, quando todos
+  // os alvos de uma árvore usam o mesmo.
+  function dropURL(target, kind) {
+    var attribute = "data-drop-" + kind + "-url";
+    var holder = target.closest("[" + attribute + "]");
+    return holder ? holder.getAttribute(attribute) : "";
+  }
+
   function clearHighlight() {
-    document.querySelectorAll("[data-drop-suite]").forEach(function (element) {
+    document.querySelectorAll("[data-drop-target]").forEach(function (element) {
       element.classList.remove("ring-2", "ring-brand");
     });
   }

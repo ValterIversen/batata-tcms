@@ -93,5 +93,15 @@ func imageMime(header *multipart.FileHeader) string {
 // urlEncode escapa o nome do arquivo no cabeçalho Content-Disposition.
 func urlEncode(value string) string { return url.PathEscape(value) }
 
-// copyTo envia o conteúdo do anexo para a resposta.
-func copyTo(w io.Writer, r io.Reader) (int64, error) { return io.Copy(w, r) }
+// formIDs lê todos os valores de um campo repetido, como uma lista de caixas
+// marcadas, descartando o que não for número.
+func formIDs(r *http.Request, field string) []int64 {
+	_ = r.FormValue(field) // garante o formulário lido
+	ids := make([]int64, 0, len(r.Form[field]))
+	for _, raw := range r.Form[field] {
+		if id, err := strconv.ParseInt(raw, 10, 64); err == nil && id > 0 {
+			ids = append(ids, id)
+		}
+	}
+	return ids
+}

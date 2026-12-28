@@ -26,4 +26,6 @@ WHERE project_id = ? AND parent_id IS sqlc.narg(parent_id);
 SELECT COUNT(*) FROM suites WHERE parent_id = ?;
 
 -- name: CountCasesInSuite :one
-SELECT COUNT(*) FROM test_cases WHERE suite_id = ? AND archived_at IS NULL;
+-- Conta também os arquivados: excluir a suíte os apagaria em cascata, junto com
+-- os resultados que eles já têm.
+SELECT COUNT(*) FROM test_cases WHERE suite_id = ?;

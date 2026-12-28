@@ -44,15 +44,17 @@ DELETE FROM test_cases WHERE id = ?;
 
 -- name: CreateCaseVersion :one
 INSERT INTO case_versions (
-    case_id, version, status, title, preconditions,
-    priority, type_id, automated, created_by, created_at, updated_at
-) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    case_id, version, status, title, description, preconditions, test_data,
+    priority, type_id, automated, created_by, via, created_at, updated_at
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 RETURNING *;
 
 -- name: UpdateCaseVersion :one
 UPDATE case_versions SET
     title = ?,
+    description = ?,
     preconditions = ?,
+    test_data = ?,
     priority = ?,
     type_id = ?,
     automated = ?,
@@ -62,6 +64,9 @@ RETURNING *;
 
 -- name: SetCaseVersionStatus :exec
 UPDATE case_versions SET status = ?, updated_at = ? WHERE id = ?;
+
+-- name: CheckCaseVersionDocs :exec
+UPDATE case_versions SET docs_checked_at = ? WHERE id = ?;
 
 -- name: GetCaseVersion :one
 SELECT * FROM case_versions WHERE id = ?;
@@ -102,9 +107,33 @@ SELECT tag FROM case_tags WHERE version_id = ? ORDER BY tag;
 DELETE FROM case_tags WHERE version_id = ?;
 
 -- name: ListProjectTags :many
-SELECT DISTINCT t.tag
-FROM case_tags t
-JOIN case_versions v ON v.id = t.version_id
-JOIN test_cases c ON c.id = v.case_id
-WHERE c.project_id = ?
-ORDER BY t.tag;
+-- Parte do registro e confere, tag por tag, se algum caso a usa: varrer todas
+-- as tags dos casos ficava caro em projetos grandes. O CROSS JOIN fixa a ordem
+-- da tag para o caso; sem ele, uma tag sem uso podia percorrer o projeto todo.
+SELECT g.name
+FROM tags g
+WHERE g.project_id = ?1 AND EXISTS (
+    SELECT 1
+    FROM case_tags t
+    CROSS JOIN case_versions v ON v.id = t.version_id
+    CROSS JOIN test_cases c ON c.id = v.case_id
+    WHERE t.tag = g.name AND c.project_id = ?1
+)
+ORDER BY g.name;
+
+-- name: ListProjectBugTags :many
+SELECT g.name
+FROM tags g
+WHERE g.project_id = ?1 AND EXISTS (
+    SELECT 1
+    FROM bug_tags t
+    CROSS JOIN bugs b ON b.id = t.bug_id
+    WHERE t.tag = g.name AND b.project_id = ?1
+)
+ORDER BY g.name;
+
+-- name: ListTags :many
+SELECT name FROM tags WHERE project_id = ? ORDER BY name;
+
+-- name: CountCaseResults :one
+SELECT COUNT(*) FROM execution_results WHERE case_id = ?;

@@ -24,7 +24,7 @@ templ PlansPage(p Page, data PlansData) {
 					/>
 					{ p.T.T("plans.show_inactive") }
 				</label>
-				if data.Access.CanEdit() {
+				if data.Access.Can(domain.CreatePlans) {
 					<a href={ templ.SafeURL(plansURL(data.Project.ID, "new")) } class="btn-primary btn-sm">
 						@iconPlus()
 						{ p.T.T("plans.new") }
@@ -34,7 +34,7 @@ templ PlansPage(p Page, data PlansData) {
 		}
 		if len(data.Plans) == 0 {
 			@EmptyState(p.T.T("plans.empty"), p.T.T("plans.empty_hint")) {
-				if data.Access.CanEdit() {
+				if data.Access.Can(domain.CreatePlans) {
 					<a href={ templ.SafeURL(plansURL(data.Project.ID, "new")) } class="btn-primary mt-3">
 						@iconPlus()
 						{ p.T.T("plans.new") }
@@ -124,11 +124,13 @@ templ PlanFormPage(p Page, project domain.Project, form Form, plan *domain.TestP
 
 // PlanDetailData é o plano com seus casos e os candidatos a entrar.
 type PlanDetailData struct {
-	Project   domain.Project
-	Access    domain.Access
-	Plan      domain.TestPlan
-	Items     []domain.PlanItem
-	Available []domain.CaseSummary
+	Project domain.Project
+	Access  domain.Access
+	Plan    domain.TestPlan
+	Items   []domain.PlanItem
+	Picker  CasePicker
+	// CanEdit vale para este plano: quem só cria planos edita os próprios.
+	CanEdit bool
 }
 
 templ PlanDetailPage(p Page, data PlanDetailData) {
@@ -145,12 +147,12 @@ templ PlanDetailPage(p Page, data PlanDetailData) {
 					<p class="mt-1 max-w-2xl text-sm text-muted">{ data.Plan.Description }</p>
 				}
 			</div>
-			if data.Access.CanEdit() {
+			if data.CanEdit {
 				<div class="flex gap-2">
 					<a href={ templ.SafeURL(planURL(data.Project.ID, data.Plan.ID, "edit")) } class="btn-secondary btn-sm">
 						{ p.T.T("common.edit") }
 					</a>
-					if data.Access.CanAdmin() {
+					if data.Access.Can(domain.ManageProject) {
 						<form
 							method="post"
 							action={ templ.SafeURL(planURL(data.Project.ID, data.Plan.ID, "delete")) }
@@ -180,9 +182,9 @@ templ PlanDetailPage(p Page, data PlanDetailData) {
 					</tbody>
 				</table>
 			}
-			if data.Access.CanEdit() {
-				<div class="border-line border-t bg-surface-2 px-4 py-4">
-					@addCaseToPlanForm(p, data)
+			if data.CanEdit {
+				<div class="border-line space-y-4 border-t bg-surface-2 px-4 py-4">
+					@casePicker(p, data.Picker)
 				</div>
 			}
 		</section>
@@ -217,7 +219,7 @@ templ planItemRow(p Page, data PlanDetailData, item domain.PlanItem) {
 			</div>
 		</td>
 		<td class="table-cell w-64">
-			if data.Access.CanEdit() {
+			if data.CanEdit {
 				<div class="flex justify-end gap-2">
 					if item.Outdated() {
 						<form method="post" action={ templ.SafeURL(planURL(data.Project.ID, data.Plan.ID, "cases/"+idString(item.CaseID)+"/sync")) }>
@@ -233,26 +235,4 @@ templ planItemRow(p Page, data PlanDetailData, item domain.PlanItem) {
 			}
 		</td>
 	</tr>
-}
-
-templ addCaseToPlanForm(p Page, data PlanDetailData) {
-	if len(data.Available) == 0 {
-		<p class="text-sm text-muted">{ p.T.T("plans.no_ready_cases") }</p>
-	} else {
-		<form method="post" action={ templ.SafeURL(planURL(data.Project.ID, data.Plan.ID, "cases")) } class="flex flex-wrap items-end gap-2">
-			<input type="hidden" name="_csrf" value={ p.CSRF }/>
-			<div class="min-w-64 flex-1">
-				<label class="label text-xs" for="case_id">{ p.T.T("plans.add_case") }</label>
-				<select id="case_id" name="case_id" class="input" required>
-					<option value="">{ p.T.T("plans.select_case") }</option>
-					for _, summary := range data.Available {
-						<option value={ idString(summary.Case.ID) }>
-							{ domain.CaseKey(data.Project.Key, summary.Case.Seq) } — { summary.Version.Title }
-						</option>
-					}
-				</select>
-			</div>
-			<button type="submit" class="btn-primary">{ p.T.T("plans.add_case") }</button>
-		</form>
-	}
 }

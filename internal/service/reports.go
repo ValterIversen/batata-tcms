@@ -2,21 +2,17 @@ package service
 
 import (
 	"context"
+	"slices"
 
 	"github.com/valteriversen/batata-tcms/internal/domain"
 )
 
-// historyLimit é quantas execuções entram no gráfico de evolução. Mais que isso
-// deixa o eixo ilegível.
-const historyLimit = 20
-
-// weeksInReport é o intervalo do gráfico de bugs por semana.
-const weeksInReport = 8
-
-// ProjectReport monta os números do projeto: casos, cobertura, evolução da taxa
-// de aprovação e bugs.
-func (s *Services) ProjectReport(ctx context.Context, actor domain.User, projectID int64) (domain.ProjectReport, error) {
-	if err := s.requireView(ctx, actor, projectID); err != nil {
+// ProjectReport monta os números do projeto no recorte pedido: cobertura,
+// aprovação, bugs e as tabelas por módulo, versão e responsável. Versão ou tag
+// que não existe no projeto é ignorada, e o relatório devolve o filtro que
+// valeu.
+func (s *Services) ProjectReport(ctx context.Context, actor domain.User, projectID int64, filter domain.ReportFilter) (domain.ProjectReport, error) {
+	if err := s.require(ctx, actor, projectID, domain.ViewReports); err != nil {
 		return domain.ProjectReport{}, err
 	}
 
@@ -25,47 +21,56 @@ func (s *Services) ProjectReport(ctx context.Context, actor domain.User, project
 		return domain.ProjectReport{}, err
 	}
 
-	report := domain.ProjectReport{Project: project}
-
-	cases, err := s.store.CountCasesByStatus(ctx, projectID)
+	var data domain.ReportData
+	if data.Versions, err = s.store.ListVersions(ctx, projectID); err != nil {
+		return domain.ProjectReport{}, err
+	}
+	tags, err := s.moduleTags(ctx, projectID)
 	if err != nil {
 		return domain.ProjectReport{}, err
 	}
-	report.TotalCases = cases.Total
-	report.ReadyCases = cases.Ready
-	report.DraftCases = cases.Draft
-	report.AutomatedCase = cases.Automated
 
-	if report.CoveredCases, err = s.store.CountCoveredCases(ctx, projectID); err != nil {
+	if !slices.Contains(data.Versions, filter.Version) {
+		filter.Version = ""
+	}
+	if !slices.Contains(tags, filter.Tag) {
+		filter.Tag = ""
+	}
+
+	// Os meses do relatório são os do fuso do servidor, como as datas na tela.
+	now := s.now().Local()
+	since := filter.Period.Since(now)
+
+	if data.Cases, err = s.store.ReportCases(ctx, projectID, filter.Version, since); err != nil {
+		return domain.ProjectReport{}, err
+	}
+	if data.Executions, err = s.store.ReportExecutions(ctx, projectID, filter, since); err != nil {
+		return domain.ProjectReport{}, err
+	}
+	if data.Bugs, err = s.store.ReportBugs(ctx, projectID); err != nil {
 		return domain.ProjectReport{}, err
 	}
 
-	runs, err := s.store.CountRunsAndExecutions(ctx, projectID)
-	if err != nil {
-		return domain.ProjectReport{}, err
-	}
-	report.TotalRuns = runs.Runs
-	report.TotalExecutions = runs.Executions
-	report.OpenExecutions = runs.OpenExecutions
-
-	if report.History, err = s.store.ExecutionHistory(ctx, projectID, historyLimit); err != nil {
-		return domain.ProjectReport{}, err
-	}
-
-	if report.Bugs, err = s.store.CountBugsBySeverityAndStatus(ctx, projectID); err != nil {
-		return domain.ProjectReport{}, err
-	}
-
-	now := s.now()
-	since := domain.WeekStart(now).AddDate(0, 0, -7*(weeksInReport-1))
-
-	counts, err := s.store.BugsPerWeek(ctx, projectID, since)
-	if err != nil {
-		return domain.ProjectReport{}, err
-	}
-	report.BugsPerWeek = domain.FillWeeks(counts, weeksInReport, now)
-
+	report := domain.BuildReport(data, filter, now)
+	report.Project = project
+	report.Tags = tags
 	return report, nil
+}
+
+// moduleTags junta as tags de módulo dos casos e dos bugs do projeto.
+func (s *Services) moduleTags(ctx context.Context, projectID int64) ([]string, error) {
+	caseTags, err := s.store.ListProjectTags(ctx, projectID)
+	if err != nil {
+		return nil, err
+	}
+	bugTags, err := s.store.ListProjectBugTags(ctx, projectID)
+	if err != nil {
+		return nil, err
+	}
+
+	tags := slices.Concat(domain.ModuleTags(caseTags), domain.ModuleTags(bugTags))
+	slices.Sort(tags)
+	return slices.Compact(tags), nil
 }
 
 // ExecutionReport monta o relatório de uma execução: resultados, falhas e os

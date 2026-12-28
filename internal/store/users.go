@@ -112,6 +112,14 @@ func (s *Store) SetUserActive(ctx context.Context, id int64, active bool, now ti
 	}))
 }
 
+func (s *Store) SetUserTwoFactor(ctx context.Context, id int64, on bool, now time.Time) error {
+	return translate(s.q.SetUserTwoFactor(ctx, sqlcgen.SetUserTwoFactorParams{
+		ID:        id,
+		TwoFactor: boolToInt(on),
+		UpdatedAt: now.Unix(),
+	}))
+}
+
 // DeleteUser nunca remove o Root: a query ignora is_root = 1.
 func (s *Store) DeleteUser(ctx context.Context, id int64) error {
 	return translate(s.q.DeleteUser(ctx, id))
@@ -127,6 +135,7 @@ func userFromRow(row sqlcgen.User) domain.User {
 		Locale:             row.Locale,
 		Theme:              row.Theme,
 		Active:             intToBool(row.Active),
+		TwoFactor:          intToBool(row.TwoFactor),
 		CreatedAt:          toTime(row.CreatedAt),
 		UpdatedAt:          toTime(row.UpdatedAt),
 	}

@@ -1,0 +1,97 @@
+package view
+
+import "github.com/valteriversen/batata-tcms/internal/domain"
+
+// AccountsData é a tela de contas de teste do projeto.
+type AccountsData struct {
+	Project  domain.Project
+	Access   domain.Access
+	Accounts []domain.TestAccount
+	// Form é o formulário com erro; EditingID diz de qual conta ele é, e zero é
+	// a conta nova.
+	Form      Form
+	EditingID int64
+}
+
+templ AccountsPage(p Page, data AccountsData) {
+	@AppLayout(p, p.T.T("accounts.title")) {
+		<div class="max-w-4xl space-y-4">
+			<p class="text-sm text-muted">{ p.T.T("accounts.intro") }</p>
+			if data.Access.Can(domain.ManageCases) {
+				<details class="card p-4" open?={ len(data.Accounts) == 0 || (data.EditingID == 0 && len(data.Form.Errors) > 0) }>
+					<summary class="cursor-pointer text-sm font-semibold">{ p.T.T("accounts.new") }</summary>
+					<p class="mt-2 text-xs text-muted">{ p.T.T("accounts.warning") }</p>
+					@accountForm(p, projectURL(data.Project.ID, "accounts"), accountFormFor(data, 0), "new")
+				</details>
+			}
+			if len(data.Accounts) == 0 {
+				@EmptyState(p.T.T("accounts.empty"), p.T.T("accounts.empty_hint")) {
+				}
+			}
+			for _, account := range data.Accounts {
+				<section class="card p-4">
+					<div class="flex flex-wrap items-center gap-2">
+						<h2 class="font-semibold">{ account.Name }</h2>
+						if account.Environment != "" {
+							<span class="badge bg-surface-3 text-muted">{ account.Environment }</span>
+						}
+						<span class="ml-auto text-xs text-muted">{ countCases(p, account.CaseCount) }</span>
+					</div>
+					@accountCredentials(p, account)
+					if data.Access.Can(domain.ManageCases) {
+						<details class="border-line mt-3 border-t pt-3" open?={ data.EditingID == account.ID }>
+							<summary class="cursor-pointer text-sm text-muted hover:text-body">{ p.T.T("common.edit") }</summary>
+							@accountForm(p, accountURL(data.Project.ID, account.ID), accountFormFor(data, account.ID), idString(account.ID))
+							<form
+								method="post"
+								action={ templ.SafeURL(accountURL(data.Project.ID, account.ID) + "/delete") }
+								onsubmit="return confirm(this.dataset.confirm)"
+								data-confirm={ p.T.T("accounts.confirm_delete", account.CaseCount) }
+								class="mt-2"
+							>
+								<input type="hidden" name="_csrf" value={ p.CSRF }/>
+								<button type="submit" class="btn-danger btn-sm">{ p.T.T("common.delete") }</button>
+							</form>
+						</details>
+					}
+				</section>
+			}
+		</div>
+	}
+}
+
+// accountForm recebe um sufixo porque a tela tem um formulário por conta, e os
+// ids não podem se repetir.
+templ accountForm(p Page, action string, form Form, suffix string) {
+	<form method="post" action={ templ.SafeURL(action) } class="mt-3 grid gap-3 sm:grid-cols-2" autocomplete="off">
+		<input type="hidden" name="_csrf" value={ p.CSRF }/>
+		<div>
+			<label class="label" for={ "name-" + suffix }>{ p.T.T("accounts.name") }</label>
+			<input id={ "name-" + suffix } name="name" type="text" class={ form.InputClass("name") } value={ form.Value("name") } placeholder={ p.T.T("accounts.name_example") } required/>
+			@FieldError(p.T, form, "name")
+		</div>
+		<div>
+			<label class="label" for={ "environment-" + suffix }>{ p.T.T("bugs.environment") }</label>
+			<input id={ "environment-" + suffix } name="environment" type="text" class="input" value={ form.Value("environment") } placeholder="Staging"/>
+		</div>
+		<div>
+			<label class="label" for={ "login-" + suffix }>{ p.T.T("accounts.login") }</label>
+			<input id={ "login-" + suffix } name="login" type="text" class={ form.InputClass("login") } value={ form.Value("login") } autocomplete="off" required/>
+			@FieldError(p.T, form, "login")
+		</div>
+		<div>
+			<label class="label" for={ "password-" + suffix }>{ p.T.T("accounts.password") }</label>
+			<input id={ "password-" + suffix } name="password" type="text" class="input font-mono" value={ form.Value("password") } autocomplete="off" spellcheck="false"/>
+		</div>
+		<div class="sm:col-span-2">
+			<label class="label" for={ "notes-" + suffix }>
+				{ p.T.T("accounts.notes") }
+				<span class="font-normal text-muted">({ p.T.T("common.optional") })</span>
+			</label>
+			<textarea id={ "notes-" + suffix } name="notes" rows="2" class="input">{ form.Value("notes") }</textarea>
+		</div>
+		<div class="sm:col-span-2">
+			<button type="submit" class="btn-primary">{ p.T.T("common.save") }</button>
+		</div>
+	</form>
+}

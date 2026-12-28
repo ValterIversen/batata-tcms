@@ -1,0 +1,88 @@
+package view
+
+import "github.com/valteriversen/batata-tcms/internal/domain"
+
+// CasePicker monta o conjunto de casos de um plano ou de uma run: um por um ou
+// vários de uma vez, por filtro.
+type CasePicker struct {
+	Project domain.Project
+	// Action é o endereço que recebe um caso; com "/filter" no fim, o filtro.
+	Action string
+	// Cases vem cortado quando Total passa do limite do campo de escolha.
+	Cases  []domain.CaseSummary
+	Total  int
+	Suites []*domain.SuiteNode
+	Tags   []string
+	Types  []domain.CaseType
+}
+
+templ casePicker(p Page, data CasePicker) {
+	if data.Total == 0 {
+		<p class="text-sm text-muted">{ p.T.T("plans.no_ready_cases") }</p>
+	} else {
+		if data.Total > len(data.Cases) {
+			<p class="text-sm text-muted">{ p.T.T("picker.too_many", data.Total) }</p>
+		} else {
+			<form method="post" action={ templ.SafeURL(data.Action) } class="flex flex-wrap items-end gap-2">
+				<input type="hidden" name="_csrf" value={ p.CSRF }/>
+				<div class="min-w-56 flex-1">
+					<label class="label text-xs" for="case_id">{ p.T.T("plans.add_case") }</label>
+					<select id="case_id" name="case_id" class="input" required>
+						<option value="">{ p.T.T("plans.select_case") }</option>
+						for _, summary := range data.Cases {
+							<option value={ idString(summary.Case.ID) }>
+								{ domain.CaseKey(data.Project.Key, summary.Case.Seq) } — { summary.Version.Title }
+							</option>
+						}
+					</select>
+				</div>
+				<button type="submit" class="btn-secondary">{ p.T.T("common.add") }</button>
+			</form>
+		}
+		<form method="post" action={ templ.SafeURL(data.Action + "/filter") }>
+			<input type="hidden" name="_csrf" value={ p.CSRF }/>
+			<p class="label text-xs">{ p.T.T("picker.title") }</p>
+			<div class="flex flex-wrap gap-2">
+				<input
+					type="search"
+					name="q"
+					class="input min-w-40 flex-1"
+					placeholder={ p.T.T("picker.text") }
+					aria-label={ p.T.T("picker.text") }
+				/>
+				if len(data.Suites) > 0 {
+					<select name="suite" class="input w-auto max-w-56" aria-label={ p.T.T("suites.one") }>
+						<option value="">{ p.T.T("picker.any_suite") }</option>
+						for _, node := range data.Suites {
+							<option value={ idString(node.Suite.ID) }>{ suiteOptionLabel(node) }</option>
+						}
+					</select>
+				}
+				if len(data.Tags) > 0 {
+					<select name="tag" class="input w-auto max-w-40" aria-label={ p.T.T("cases.tags") }>
+						<option value="">{ p.T.T("cases.all_tags") }</option>
+						for _, tag := range tagOptions(data.Tags, "") {
+							<option value={ tag }>{ tag }</option>
+						}
+					</select>
+				}
+				<select name="priority" class="input w-auto" aria-label={ p.T.T("cases.priority") }>
+					<option value="">{ p.T.T("cases.all_priorities") }</option>
+					for _, priority := range domain.Priorities {
+						<option value={ string(priority) }>{ p.T.T("priority." + string(priority)) }</option>
+					}
+				</select>
+				if len(data.Types) > 0 {
+					<select name="type" class="input w-auto max-w-40" aria-label={ p.T.T("cases.type") }>
+						<option value="">{ p.T.T("cases.all_types") }</option>
+						for _, caseType := range data.Types {
+							<option value={ idString(caseType.ID) }>{ caseType.Name }</option>
+						}
+					</select>
+				}
+				<button type="submit" class="btn-secondary">{ p.T.T("picker.submit") }</button>
+			</div>
+			<p class="hint">{ p.T.T("picker.hint") }</p>
+		</form>
+	}
+}

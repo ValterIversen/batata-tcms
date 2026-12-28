@@ -54,56 +54,58 @@ templ PassRateChart(p Page, points []domain.ExecutionPoint) {
 		<p class="py-6 text-center text-sm text-muted">{ p.T.T("reports.need_more_executions") }</p>
 	} else {
 		<figure>
-			<svg
-				viewBox="0 0 640 200"
-				class="h-48 w-full"
-				role="img"
-				aria-label={ p.T.T("reports.pass_rate_evolution") }
-			>
-				// Linhas de referência em 0, 50 e 100%, bem discretas, com o valor
-				// à esquerda para o eixo não depender de memória.
-				for _, gridline := range []int{0, 50, 100} {
-					<line
-						x1="34"
-						x2="640"
-						y1={ chartY(gridline) }
-						y2={ chartY(gridline) }
-						stroke="currentColor"
-						class="text-line"
-						stroke-width="1"
-					></line>
-					<text
-						x="28"
-						y={ chartY(gridline) }
-						text-anchor="end"
-						dominant-baseline="middle"
-						class="fill-current text-muted"
-						font-size="11"
-					>
-						{ percentLabel(gridline) }
-					</text>
-				}
-				<polyline
-					points={ passRatePolyline(points) }
-					fill="none"
-					stroke="var(--chart-passed)"
-					stroke-width="2"
-					stroke-linejoin="round"
-					stroke-linecap="round"
-				></polyline>
-				for i, point := range points {
-					<circle
-						cx={ chartX(i, len(points)) }
-						cy={ chartY(point.PassRate()) }
-						r="4.5"
-						fill="var(--chart-passed)"
-						stroke="var(--surface)"
+			@chartScroll() {
+				<svg
+					viewBox="0 0 800 200"
+					class="w-full min-w-160"
+					role="img"
+					aria-label={ p.T.T("reports.pass_rate_evolution") }
+				>
+					// Linhas de referência em 0, 50 e 100%, bem discretas, com o valor
+					// à esquerda para o eixo não depender de memória.
+					for _, gridline := range []int{0, 50, 100} {
+						<line
+							x1="34"
+							x2="800"
+							y1={ chartY(gridline) }
+							y2={ chartY(gridline) }
+							stroke="currentColor"
+							class="text-line"
+							stroke-width="1"
+						></line>
+						<text
+							x="28"
+							y={ chartY(gridline) }
+							text-anchor="end"
+							dominant-baseline="middle"
+							class="fill-current text-muted"
+							font-size="11"
+						>
+							{ percentLabel(gridline) }
+						</text>
+					}
+					<polyline
+						points={ passRatePolyline(points) }
+						fill="none"
+						stroke="var(--chart-passed)"
 						stroke-width="2"
-					>
-						<title>{ pointTooltip(p, point) }</title>
-					</circle>
-				}
-			</svg>
+						stroke-linejoin="round"
+						stroke-linecap="round"
+					></polyline>
+					for i, point := range points {
+						<circle
+							cx={ chartX(i, len(points)) }
+							cy={ chartY(point.PassRate()) }
+							r="4.5"
+							fill="var(--chart-passed)"
+							stroke="var(--surface)"
+							stroke-width="2"
+						>
+							<title>{ pointTooltip(p, point) }</title>
+						</circle>
+					}
+				</svg>
+			}
 			<figcaption class="mt-1 flex justify-between text-xs text-muted">
 				<span>{ shortExecutionLabel(points[0]) }</span>
 				<span class="font-medium text-body">
@@ -136,37 +138,57 @@ templ BarChart(bars []Bar) {
 	</ul>
 }
 
-// WeeklyChart mostra a contagem por semana em colunas.
-templ WeeklyChart(p Page, points []domain.WeekPoint) {
+// MonthlyChart mostra, em colunas lado a lado, quantos bugs entraram e quantos
+// foram corrigidos em cada mês. O valor vai escrito sobre cada coluna, para a
+// leitura não depender da cor.
+templ MonthlyChart(p Page, points []domain.MonthPoint) {
 	if len(points) == 0 {
 		<p class="py-6 text-center text-sm text-muted">{ p.T.T("reports.no_data") }</p>
 	} else {
-		<figure>
-			<div class="flex h-32 gap-1.5">
+		@chartScroll() {
+			<ul class="flex">
 				for _, point := range points {
-					// A coluna ocupa toda a altura e alinha o conteúdo embaixo, para
-					// que a altura em porcentagem da barra tenha contra o que medir.
-					<div class="flex h-full flex-1 flex-col justify-end gap-1">
-						<span class="text-center text-xs font-medium tabular-nums text-muted">
-							if point.Count > 0 {
-								{ countLabel(point.Count) }
-							} else {
-								&nbsp;
-							}
-						</span>
-						<span
-							class="w-full rounded-t"
-							style={ columnStyle(point.Count, domain.MaxCount(points)) }
-							title={ weekTooltip(p, point) }
-						></span>
-					</div>
+					<li class="min-w-14 flex-1">
+						<div class="border-line flex h-36 justify-center gap-0.5 border-b">
+							@monthColumn(p.T.T("reports.created"), "var(--chart-failed)", point, point.Created, maxPerMonth(points), p)
+							@monthColumn(p.T.T("reports.fixed"), "var(--chart-passed)", point, point.Fixed, maxPerMonth(points), p)
+						</div>
+						<p class="mt-1 text-center text-xs text-muted">{ monthLabel(p, point.Start) }</p>
+					</li>
 				}
-			</div>
-			<div class="mt-1 flex gap-1.5 text-center text-xs text-muted">
-				for _, point := range points {
-					<span class="flex-1">{ shortDate(point.Start) }</span>
-				}
-			</div>
-		</figure>
+			</ul>
+		}
 	}
+}
+
+// chartScroll deixa o gráfico rolar de lado em tela estreita e abre no fim dele,
+// onde está o mais recente.
+templ chartScroll() {
+	<div class="relative overflow-x-auto" x-data x-init="$el.scrollLeft = $el.scrollWidth">
+		{ children... }
+	</div>
+}
+
+templ monthColumn(label, color string, point domain.MonthPoint, value, highest int, p Page) {
+	<div
+		class="flex h-full w-5 flex-col justify-end text-center text-xs tabular-nums"
+		title={ monthLabel(p, point.Start) + " · " + label + ": " + countLabel(value) }
+	>
+		<span class="sr-only">{ label }</span>
+		<span class={ templ.KV("text-muted", value == 0) }>{ countLabel(value) }</span>
+		<span class="rounded-t" style={ columnStyle(value, highest, color) }></span>
+	</div>
+}
+
+templ monthlyLegend(p Page) {
+	<ul class="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted">
+		<li class="flex items-center gap-1.5">
+			<span class="size-2.5 rounded-sm" style={ swatchStyle("var(--chart-failed)") }></span>
+			{ p.T.T("reports.created") }
+		</li>
+		<li class="flex items-center gap-1.5">
+			<span class="size-2.5 rounded-sm" style={ swatchStyle("var(--chart-passed)") }></span>
+			{ p.T.T("reports.fixed") }
+		</li>
+	</ul>
 }

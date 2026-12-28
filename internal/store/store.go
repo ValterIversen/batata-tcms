@@ -1,6 +1,7 @@
 package store
 
 import (
+	"context"
 	"database/sql"
 	"errors"
 	"strings"
@@ -22,6 +23,20 @@ func New(db *sql.DB) *Store {
 }
 
 func (s *Store) DB() *sql.DB { return s.db }
+
+// inTx roda fn em uma transação, desfeita se ela devolver erro.
+func (s *Store) inTx(ctx context.Context, fn func(tx *sql.Tx) error) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+
+	if err := fn(tx); err != nil {
+		return translate(err)
+	}
+	return tx.Commit()
+}
 
 // translate converte erros do driver nos erros de domínio equivalentes.
 func translate(err error) error {

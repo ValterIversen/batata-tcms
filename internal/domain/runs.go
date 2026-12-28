@@ -1,6 +1,10 @@
 package domain
 
-import "time"
+import (
+	"path/filepath"
+	"strings"
+	"time"
+)
 
 // ResultStatus é o status de um caso dentro de uma execução.
 type ResultStatus string
@@ -47,8 +51,15 @@ type Run struct {
 	Archived    bool
 	ArchivedAt  time.Time
 	CaseCount   int
+	Assignees   []Assignee
 	CreatedAt   time.Time
 	UpdatedAt   time.Time
+}
+
+// Assignee é quem responde por uma run, um caso em execução ou um bug.
+type Assignee struct {
+	ID   int64
+	Name string
 }
 
 // RunCase é um caso do conjunto da run, com a versão fixada.
@@ -67,10 +78,12 @@ type RunCase struct {
 
 // Execution é uma tentativa numerada de rodar a run.
 type Execution struct {
-	ID        int64
-	RunID     int64
-	Number    int64
-	Status    ExecutionStatus
+	ID     int64
+	RunID  int64
+	Number int64
+	Status ExecutionStatus
+	// Build é a versão testada nesta execução.
+	Build     string
 	CreatedBy *int64
 	ClosedAt  time.Time
 	CreatedAt time.Time
@@ -95,6 +108,7 @@ type Result struct {
 	ExecutedBy     *int64
 	ExecutedByName string
 	ExecutedAt     time.Time
+	Via            string
 	UpdatedAt      time.Time
 
 	Seq       int64
@@ -135,6 +149,33 @@ func (a Attachment) IsImage() bool {
 	return false
 }
 
+// IsVideo permite assistir à gravação na própria tela.
+func (a Attachment) IsVideo() bool {
+	return a.Mime == "video/mp4" || a.Mime == "video/webm" || a.Mime == "video/quicktime"
+}
+
+// Inline diz se o navegador pode abrir o arquivo em vez de baixá-lo. Só entram
+// formatos que não executam nada na página.
+func (a Attachment) Inline() bool {
+	return a.IsImage() || a.IsVideo() || a.Mime == "application/pdf"
+}
+
+// attachmentTypes são os formatos de evidência mais comuns.
+var attachmentTypes = map[string]string{
+	".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif", ".webp": "image/webp",
+	".mp4": "video/mp4", ".webm": "video/webm", ".mov": "video/quicktime",
+	".pdf": "application/pdf", ".csv": "text/csv", ".txt": "text/plain", ".log": "text/plain", ".json": "application/json",
+}
+
+// AttachmentMime decide o tipo do arquivo pela extensão. O tipo declarado só
+// vale para as demais: o curl, por exemplo, manda vídeos sem tipo nenhum.
+func AttachmentMime(filename, declared string) string {
+	if known, ok := attachmentTypes[strings.ToLower(filepath.Ext(filename))]; ok {
+		return known
+	}
+	return declared
+}
+
 // Progress resume como está a execução.
 type Progress struct {
 	Total   int
@@ -161,6 +202,37 @@ func (p Progress) PassRate() int {
 	return p.Passed * 100 / executed
 }
 
+// Add soma dois resumos.
+func (p Progress) Add(other Progress) Progress {
+	return Progress{
+		Total:   p.Total + other.Total,
+		Passed:  p.Passed + other.Passed,
+		Failed:  p.Failed + other.Failed,
+		Blocked: p.Blocked + other.Blocked,
+		Skipped: p.Skipped + other.Skipped,
+		NotRun:  p.NotRun + other.NotRun,
+	}
+}
+
+// Count soma n resultados de uma situação.
+func (p *Progress) Count(status ResultStatus, n int) {
+	switch status {
+	case ResultPassed:
+		p.Passed += n
+	case ResultFailed:
+		p.Failed += n
+	case ResultBlocked:
+		p.Blocked += n
+	case ResultSkipped:
+		p.Skipped += n
+	case ResultNotRun:
+		p.NotRun += n
+	default:
+		return
+	}
+	p.Total += n
+}
+
 // Percent devolve a fatia de um total, usada nas barras de progresso.
 func Percent(part, total int) int {
 	if total <= 0 {
@@ -183,28 +255,39 @@ func NewProgress(counts map[ResultStatus]int) Progress {
 }
 
 // NextPendingCase devolve o próximo caso ainda não executado, para a tela de
-// execução avançar sozinha depois de cada marcação.
-func NextPendingCase(results []Result, afterCaseID int64) (int64, bool) {
-	// Procura depois do caso atual.
-	seen := afterCaseID == 0
-	for _, r := range results {
-		if !seen {
-			if r.CaseID == afterCaseID {
-				seen = true
-			}
+// execução avançar sozinha depois de cada marcação. Quem está executando recebe
+// primeiro os casos atribuídos a si, depois os sem responsável e só então os
+// dos outros. O caso atual nunca é o próximo.
+func NextPendingCase(results []Result, afterCaseID, userID int64) (int64, bool) {
+	rank := func(r Result) int {
+		switch {
+		case r.AssigneeID == nil:
+			return 1
+		case *r.AssigneeID == userID:
+			return 0
+		default:
+			return 2
+		}
+	}
+
+	// A procura começa logo depois do caso atual e dá a volta na lista.
+	start := 0
+	for i, r := range results {
+		if r.CaseID == afterCaseID {
+			start = i + 1
+			break
+		}
+	}
+
+	best, bestRank := int64(0), 3
+	for i := range results {
+		r := results[(start+i)%len(results)]
+		if r.Status.Executed() || r.CaseID == afterCaseID {
 			continue
 		}
-		if !r.Status.Executed() {
-			return r.CaseID, true
+		if current := rank(r); current < bestRank {
+			best, bestRank = r.CaseID, current
 		}
 	}
-
-	// Se não houver, volta ao início.
-	for _, r := range results {
-		if !r.Status.Executed() {
-			return r.CaseID, true
-		}
-	}
-
-	return 0, false
+	return best, bestRank < 3
 }

@@ -1,8 +1,13 @@
 /bin/
 /data/
+/data-demo/
 /dist/
+/e2e/node_modules/
+/e2e/test-results/
+/.playwright-mcp/
 # Gerados pelo build: `make generate` recria os dois.
 *_templ.go
 internal/assets/static/app.css
 .env
 .DS_Store
+.claude/settings.json
