@@ -8,9 +8,6 @@
 /e2e/node_modules/
 /e2e/test-results/
 /.playwright-mcp/
-# Sobras da versão em Go.
-/bin/batata
-/bin/tailwindcss
 .env
 .DS_Store
 .claude/settings.json

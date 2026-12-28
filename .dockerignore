@@ -15,6 +15,4 @@ docs
 !README.md
 .env
 .DS_Store
-bin/batata
-bin/tailwindcss
 bin/demo.ts

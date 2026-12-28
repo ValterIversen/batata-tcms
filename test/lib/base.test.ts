@@ -19,7 +19,7 @@ test('senhas', async () => {
   assert.ok(await verifyPassword('senha-secreta-123', hash));
   assert.ok(!(await verifyPassword('senha-errada', hash)));
   assert.notEqual(await hashPassword('senha-secreta-123'), hash, 'cada resumo tem o próprio sal');
-  // Um resumo gravado pela versão em Go continua valendo.
+  // Um resumo gravado pela versão 1 continua valendo.
   assert.ok(await verifyPassword('senha', '$argon2id$v=19$m=19456,t=2,p=1$4W5UNKNR8QYNZ/Hqo1Ecrw$Z91t8G5E31R6NmLEfyLnQgzyVmBoL4nkt51yidgHLU4'));
   for (const broken of ['', 'texto-qualquer', '$argon2id$v=19$m=1024$abc']) assert.ok(!(await verifyPassword('x', broken)), broken);
   assert.equal(temporaryPassword().length, 12);

@@ -154,8 +154,8 @@ export function openDatabase(file: string): Db {
 // codeMigrations são as poucas migrations que não dá para fazer em SQL.
 const codeMigrations: Record<number, (db: Db) => void> = { 15: hashSessionIds };
 
-// migrate aplica o que falta, na ordem. A tabela de controle é a mesma que o
-// goose criava na versão em Go, então um banco de lá abre aqui sem conversão.
+// migrate aplica o que falta, na ordem. A tabela de controle é a mesma da
+// versão 1, então um banco dela abre aqui sem conversão. Por isso o nome não muda.
 export function migrate(db: Db, upTo = Infinity): void {
   const folder = resourcePath('lib', 'store', 'migrations');
   const files = new Map(
