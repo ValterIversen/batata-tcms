@@ -9,7 +9,8 @@ const shortcuts: Record<string, string> = { p: 'passed', f: 'failed', b: 'blocke
 export function Shortcuts() {
   useEffect(() => {
     const press = (event: KeyboardEvent) => {
-      if (event.ctrlKey || event.metaKey || event.altKey) return;
+      // Segurar a tecla repete o evento, e a repetição marcaria também o caso seguinte.
+      if (event.repeat || event.ctrlKey || event.metaKey || event.altKey) return;
       if (['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName ?? '')) return;
       const status = shortcuts[event.key.toLowerCase()];
       const button = document.getElementById(status ? `status-${status}` : event.key === 'ArrowRight' ? 'next-case' : '');

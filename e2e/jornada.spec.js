@@ -167,8 +167,13 @@ test('monta o plano e a run, e executa pelo teclado', async () => {
   await page.getByRole('button', { name: 'Nova execução' }).click();
 
   await expect(page.locator('h3').filter({ hasText: 'Fechar pedido com Pix' })).toBeVisible();
-  await page.keyboard.press('p');
+  // Segurar a tecla marca um caso só: a repetição não pode cair no seguinte.
+  await page.keyboard.down('p');
   await expect(page.locator('h3').filter({ hasText: 'Cancelar pedido pago' })).toBeVisible();
+  await page.keyboard.down('p');
+  await page.keyboard.up('p');
+  await page.waitForTimeout(500);
+  await expect(page.getByText('1/2')).toBeVisible();
   await page.keyboard.press('f');
   await expect(page.getByText('2/2')).toBeVisible();
 });
