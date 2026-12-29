@@ -241,6 +241,10 @@ npm run screenshots  # refaz as imagens deste README com a loja fictícia
 npm run dist         # monta o pacote em dist/batata-tcms.tar.gz
 ```
 
+O `npm run dev` e o `npm start` leem o `.env` desta pasta, se houver um: é onde fica, por
+exemplo, a configuração de [e-mail](docs/DEPLOY.md#e-mail). O que já estiver no ambiente
+vale mais que o arquivo, e uma mudança nele só vale depois de subir de novo.
+
 O `e2e` e o `screenshots` usam o navegador do Playwright, que se instala com
 `cd e2e && npm ci && npx playwright install chromium`. Para usar o Chrome da máquina,
 defina `E2E_CHANNEL=chrome`.

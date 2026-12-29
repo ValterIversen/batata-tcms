@@ -118,7 +118,8 @@ Com e-mail:
 
 No Docker, elas vão no `.env`. No systemd, guarde-as em `/etc/batata.env`, legível
 só pelo root, com o remetente entre aspas, e aponte o arquivo no serviço com
-`EnvironmentFile=/etc/batata.env`.
+`EnvironmentFile=/etc/batata.env`. A partir do código, o `npm run dev` e o `npm start`
+leem o `.env` da pasta do projeto.
 
 Qualquer servidor SMTP serve. Nos provedores mais comuns:
 
