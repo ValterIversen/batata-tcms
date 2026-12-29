@@ -82,7 +82,7 @@ export function RunForm({ projectId, run }: { projectId: number; run?: Run }) {
 }
 
 const resultColor: Record<ResultStatus, string> = {
-  passed: 'bg-accent/15 text-accent-text', failed: 'bg-danger/10 text-danger', blocked: 'bg-brand/15 text-brand-text',
+  passed: 'bg-passed/15 text-passed-text', failed: 'bg-danger/10 text-danger', blocked: 'bg-blocked/15 text-blocked-text',
   skipped: 'bg-surface-3 text-muted', not_run: 'bg-surface-3 text-muted',
 };
 

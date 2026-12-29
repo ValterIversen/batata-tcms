@@ -48,6 +48,9 @@
   --chart-blocked: #3b6fd4;
   --chart-skipped: #94a3b8;
   --chart-notrun: #e2e8f0;
+  /* As mesmas cores como texto, legíveis sobre o próprio tom claro. */
+  --passed-text: color-mix(in oklab, var(--chart-passed) 75%, var(--text));
+  --blocked-text: color-mix(in oklab, var(--chart-blocked) 75%, var(--text));
 
   /* Gravidade é magnitude: um matiz só, do claro ao escuro. */
   --chart-sev-low: #f9cdbf;
@@ -76,6 +79,8 @@
   --chart-blocked: #5688e9;
   --chart-skipped: #64748b;
   --chart-notrun: #23304d;
+  --passed-text: color-mix(in oklab, var(--chart-passed) 75%, var(--text));
+  --blocked-text: color-mix(in oklab, var(--chart-blocked) 75%, var(--text));
 
   --chart-sev-low: #52362c;
   --chart-sev-medium: #8f5340;
@@ -97,6 +102,11 @@
   --color-body: var(--text);
   --color-muted: var(--text-muted);
   --color-danger: var(--danger);
+  /* Resultado de teste: não segue a paleta da organização. */
+  --color-passed: var(--chart-passed);
+  --color-passed-text: var(--passed-text);
+  --color-blocked: var(--chart-blocked);
+  --color-blocked-text: var(--blocked-text);
 
   --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
 }

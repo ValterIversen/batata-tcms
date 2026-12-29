@@ -30,9 +30,9 @@ export const BugStatusBadge = ({ status }: { status: BugStatus }) => (
 // ProgressBar desenha a distribuição dos resultados em uma barra única.
 export const ProgressBar = ({ progress }: { progress: Progress }) => (
   <div className="mt-2 flex h-1.5 overflow-hidden rounded-full bg-surface-3" role="img">
-    <div className="bg-accent" style={{ width: `${percent(progress.passed, progress.total)}%` }} />
+    <div className="bg-passed" style={{ width: `${percent(progress.passed, progress.total)}%` }} />
     <div className="bg-danger" style={{ width: `${percent(progress.failed, progress.total)}%` }} />
-    <div className="bg-brand" style={{ width: `${percent(progress.blocked, progress.total)}%` }} />
+    <div className="bg-blocked" style={{ width: `${percent(progress.blocked, progress.total)}%` }} />
     <div className="bg-muted" style={{ width: `${percent(progress.skipped, progress.total)}%` }} />
   </div>
 );

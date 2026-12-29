@@ -30,7 +30,7 @@ interface Props {
 }
 
 const dotColor: Record<ResultStatus, string> = {
-  passed: 'bg-accent', failed: 'bg-danger', blocked: 'bg-brand', skipped: 'bg-muted', not_run: 'bg-surface-3 border border-line',
+  passed: 'bg-passed', failed: 'bg-danger', blocked: 'bg-blocked', skipped: 'bg-muted', not_run: 'bg-surface-3 border border-line',
 };
 
 const buttonColor: Record<string, string> = {
